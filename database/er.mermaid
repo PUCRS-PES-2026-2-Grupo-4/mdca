@@ -1,0 +1,58 @@
+erDiagram
+    CONTA {
+        int id PK
+        int projeto
+        string nome
+        string numero
+        string banco
+        string agencia
+    }
+
+    CATEGORIA {
+        int id PK
+        string nome
+    }
+
+    LANCAMENTO {
+        int id PK
+        int conta FK
+        int idLancamentoPar FK
+        string status
+        decimal valor
+        date data
+        string tipo
+        string observacoes
+        int idCategoria FK
+        int idOrcamento FK
+    }
+
+    ANEXO {
+        int id PK
+        string url
+        int idOrcamento FK
+        int idLancamento FK
+    }
+
+    ORCAMENTO {
+        int id PK
+        int projeto FK
+        int conta FK
+        decimal verba
+    }
+
+    ORCAMENTO_ITEM {
+        int orcamento PK, FK
+        int idCategoria PK, FK
+        string observacoes
+        decimal valor
+    }
+
+    CATEGORIA ||--o{ LANCAMENTO : "1:N"
+    CONTA ||--o{ LANCAMENTO : "1:N"
+    LANCAMENTO ||--o| LANCAMENTO : "par de transferencia"
+    ORCAMENTO ||--o{ ORCAMENTO_ITEM : "1:N"
+    CATEGORIA ||--o{ ORCAMENTO_ITEM : "1:N"
+    CONTA ||--o{ ORCAMENTO : "1:N"
+    LANCAMENTO ||--o{ ANEXO : "1:N"
+    ORCAMENTO ||--o{ ANEXO : "1:N"
+    ORCAMENTO ||--o{ LANCAMENTO : "1:N"
