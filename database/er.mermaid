@@ -16,21 +16,21 @@ erDiagram
     LANCAMENTO {
         int id PK
         int conta FK
-        int idLancamentoPar FK
+        int lancamentoPar FK
         string status
         decimal valor
         date data
         string tipo
         string observacoes
-        int idCategoria FK
-        int idOrcamento FK
+        int categoria FK
+        int orcamento FK
     }
 
     ANEXO {
         int id PK
         string url
-        int idOrcamento FK
-        int idLancamento FK
+        int orcamento FK
+        int lancamento FK
     }
 
     ORCAMENTO {
@@ -42,7 +42,7 @@ erDiagram
 
     ORCAMENTO_ITEM {
         int orcamento PK, FK
-        int idCategoria PK, FK
+        int categoria PK, FK
         string observacoes
         decimal valor
     }
