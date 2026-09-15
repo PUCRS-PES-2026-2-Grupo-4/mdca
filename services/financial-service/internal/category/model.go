@@ -1,0 +1,10 @@
+package category
+
+import "github.com/uptrace/bun"
+
+type Category struct {
+	bun.BaseModel `bun:"table:categories,alias:c"`
+
+	ID   int64  `bun:",pk,autoincrement" json:"id"`
+	Name string `bun:"name,notnull" json:"name"`
+}

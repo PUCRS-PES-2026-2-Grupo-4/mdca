@@ -1,0 +1,51 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/config"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/database"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/migrations"
+	"github.com/uptrace/bun/migrate"
+)
+
+func main() {
+	if len(os.Args) != 2 {
+		log.Fatal("usage: go run ./cmd/migrate [up|down]")
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	db, err := database.Open(cfg.DatabaseURL)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	ctx := context.Background()
+	migrator := migrate.NewMigrator(db, migrations.Migrations)
+	if err := migrator.Init(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	switch os.Args[1] {
+	case "up":
+		group, err := migrator.Migrate(ctx)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("migration group applied: %s\n", group)
+	case "down":
+		group, err := migrator.Rollback(ctx)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("migration group rolled back: %s\n", group)
+	default:
+		log.Fatalf("unknown command %q; use up or down", os.Args[1])
+	}
+}

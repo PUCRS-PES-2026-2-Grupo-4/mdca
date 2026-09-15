@@ -6,9 +6,10 @@ COPY go.mod go.sum ./
 
 RUN go mod download
 
-COPY main.go ./
+COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -o mdca -ldflags="-s -w" .
+RUN CGO_ENABLED=0 GOOS=linux go build -o financial-service -ldflags="-s -w" ./cmd/api && \
+    CGO_ENABLED=0 GOOS=linux go build -o financial-migrate -ldflags="-s -w" ./cmd/migrate
 
 FROM alpine:latest
 
@@ -18,10 +19,11 @@ RUN adduser -D -H -h /app appuser
 
 WORKDIR /app
 
-COPY --from=builder /app/mdca .
+COPY --from=builder /app/financial-service .
+COPY --from=builder /app/financial-migrate .
 
 RUN chown -R appuser:appuser /app
 
 USER appuser
 
-ENTRYPOINT ["/app/mdca"]
+ENTRYPOINT ["/app/financial-service"]
