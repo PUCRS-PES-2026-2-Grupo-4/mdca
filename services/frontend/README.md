@@ -29,10 +29,12 @@ frontend/
     ├── main.tsx              # ponto de entrada: monta o React e importa os estilos globais
     ├── app.tsx               # providers globais (QueryClientProvider, RouterProvider)
     ├── router.tsx            # cria o router e junta as rotas de cada domínio
+    ├── root-route.tsx        # rota raiz (pai de todos os route.tsx) e tipo do contexto do router
     │
     ├── api/                  # TODAS as chamadas ao backend
     │   ├── client/           # cliente HTTP compartilhado
-    │   │   └── index.ts
+    │   │   ├── index.ts
+    │   │   └── query-client.ts   # instância única do QueryClient (TanStack Query)
     │   └── services/         # APIs do backend separadas por domínio
     │       ├── auth/
     │       ├── financeiro/
@@ -49,14 +51,19 @@ frontend/
     │   │   └── styles.css
     │   ├── financeiro/
     │   │   ├── route.tsx
-    │   │   └── visao-geral/
-    │   │       ├── index.tsx
-    │   │       └── styles.css
+    │   │   ├── visao-geral/      # cada tela: index.tsx + styles.css
+    │   │   ├── lancamentos/
+    │   │   ├── pendencias/
+    │   │   ├── orcamento/
+    │   │   ├── parceiros/
+    │   │   ├── relatorios/
+    │   │   └── auditoria/
     │   └── gestao/
     │       ├── route.tsx
-    │       └── visao-geral/
-    │           ├── index.tsx
-    │           └── styles.css
+    │       ├── visao-geral/
+    │       ├── projetos/
+    │       ├── beneficiarios/
+    │       └── equipe/
     │
     ├── components/           # componentes compartilhados, agrupados por tipo
     │   ├── buttons/
@@ -122,22 +129,40 @@ rota**, definida em `route.tsx`.
 - `pages/<domínio>/<tela>/styles.css`: estilos específicos da tela, só quando daisyUI e as
   classes do Tailwind não bastam.
 
-O `src/router.tsx` **não define telas**. Ele só cria a rota raiz, junta os `route.tsx` de
-cada domínio e cria o router:
+O `src/router.tsx` **não define telas**. Ele só junta os `route.tsx` de cada domínio abaixo
+da rota raiz e cria o router. A rota raiz fica em `src/root-route.tsx`, e não no
+`router.tsx`, para os `route.tsx` importarem dela sem criar import circular.
 
-```
-router.tsx
-└── rootRoute
-    ├── login/route.tsx        → /login
-    ├── financeiro/route.tsx   → /financeiro/visao-geral, ...
-    └── gestao/route.tsx       → /gestao/visao-geral, ...
-```
+| URL | Tela |
+|-----|------|
+| `/` | redireciona para `/login` |
+| `/login` | `pages/login` |
+| `/financeiro` | redireciona para `/financeiro/visao-geral` |
+| `/financeiro/visao-geral` | `pages/financeiro/visao-geral` |
+| `/financeiro/lancamentos` | `pages/financeiro/lancamentos` |
+| `/financeiro/pendencias` | `pages/financeiro/pendencias` |
+| `/financeiro/orcamento` | `pages/financeiro/orcamento` |
+| `/financeiro/parceiros` | `pages/financeiro/parceiros` |
+| `/financeiro/relatorios` | `pages/financeiro/relatorios` |
+| `/financeiro/auditoria` | `pages/financeiro/auditoria` |
+| `/gestao` | redireciona para `/gestao/visao-geral` |
+| `/gestao/visao-geral` | `pages/gestao/visao-geral` |
+| `/gestao/projetos` | `pages/gestao/projetos` |
+| `/gestao/beneficiarios` | `pages/gestao/beneficiarios` |
+| `/gestao/equipe` | `pages/gestao/equipe` |
+
+Cada domínio tem uma rota de layout (`/financeiro`, `/gestao`) que renderiza um `<Outlet />`.
+É nela que entra o layout compartilhado das telas do domínio, como a navegação lateral.
 
 Para criar uma tela nova:
 
 1. Crie `pages/<domínio>/<tela>/index.tsx`.
-2. Registre a sub-rota no `route.tsx` do domínio.
-3. Se o domínio for novo, crie `pages/<domínio>/route.tsx` e adicione-o em `router.tsx`.
+2. No `route.tsx` do domínio, crie a rota com `getParentRoute` apontando para o layout do
+   domínio e adicione-a no `addChildren`.
+3. Se o domínio for novo, crie `pages/<domínio>/route.tsx` com `getParentRoute: () => rootRoute`
+   e adicione-o em `rootRoute.addChildren([...])` no `router.tsx`.
+
+Os links são tipados: `<Link to="/financeiro/lancamentos" />` só compila se a rota existir.
 
 Telas **compõem componentes de `components/`**. Se você está escrevendo um botão, tabela ou
 dropdown dentro de uma página, ele provavelmente deveria estar em `components/`.
