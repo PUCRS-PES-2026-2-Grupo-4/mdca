@@ -1,0 +1,76 @@
+# ─────────────────────────────────────────────
+# MDCA – Root Makefile
+# ─────────────────────────────────────────────
+# Usage:
+#   make install          Install deps for ALL workspaces (Go + npm + Python/uv)
+#   make install-go       Install Go module deps only
+#   make install-npm      Install npm workspace deps only
+#   make install-python   Install Python/uv workspace deps only
+#
+#   make up               docker compose up (build + detach)
+#   make down             docker compose down
+#   make build            docker compose build
+#   make logs             docker compose logs -f
+#   make restart          docker compose down + up
+#
+#   make clean            Remove build artifacts & caches
+# ─────────────────────────────────────────────
+
+.PHONY: install install-go install-npm install-python \
+        up down build logs restart ps clean
+
+# ──── Dependencies ──────────────────────────
+
+## Install ALL workspace dependencies
+install: install-go install-npm install-python
+
+## Install Go module dependencies (go.work)
+install-go:
+	@echo "──▶ Installing Go dependencies…"
+	go work sync
+	go mod download
+
+## Install npm workspace dependencies (package.json workspaces)
+install-npm:
+	@echo "──▶ Installing npm dependencies…"
+	npm install
+
+## Install Python/uv workspace dependencies (pyproject.toml)
+install-python:
+	@echo "──▶ Installing Python/uv dependencies…"
+	uv sync
+
+# ──── Docker Compose ───────────────────────
+
+## Build and start all containers in detached mode
+up:
+	docker compose up --build -d
+
+## Stop and remove containers, networks
+down:
+	docker compose down
+
+## Build (or rebuild) images without starting containers
+build:
+	docker compose build
+
+## Follow container logs
+logs:
+	docker compose logs -f
+
+## Restart all services (down + up)
+restart: down up
+
+## Show running containers
+ps:
+	docker compose ps
+
+# ──── Cleanup ──────────────────────────────
+
+## Remove build artifacts and caches
+clean:
+	@echo "──▶ Cleaning up…"
+	rm -rf node_modules services/frontend/node_modules services/frontend/dist
+	go clean -cache -modcache
+	rm -rf .venv packages/*/.venv services/management-service/.venv
+	@echo "✔ Done"
