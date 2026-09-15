@@ -1,0 +1,44 @@
+/*
+ * primary   → Gestão de Projetos
+ * secondary → Gestão Financeira
+ */
+@plugin "daisyui/theme" {
+  name: "dark";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: #0a1128;
+  --color-base-200: #111827;
+  --color-base-300: #1a2235;
+  --color-base-content: #ffffff;
+
+  --color-primary: #7d84b2;
+  --color-primary-content: #ffffff;
+  --color-secondary: #8dab7f;
+  --color-secondary-content: #0a1128;
+  --color-accent: #cfee9e;
+  --color-accent-content: #0a1128;
+  --color-neutral: #1a2235;
+  --color-neutral-content: #ffffff;
+
+  --color-info: #8fa6bc;
+  --color-info-content: #0a1128;
+  --color-success: #8dab7f;
+  --color-success-content: #0a1128;
+  --color-warning: #e8b86a;
+  --color-warning-content: #0a1128;
+  --color-error: #e05555;
+  --color-error-content: #ffffff;
+
+  --radius-selector: 0.875rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.25rem;
+
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
