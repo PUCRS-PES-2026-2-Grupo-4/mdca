@@ -66,19 +66,25 @@ frontend/
     │       └── equipe/
     │
     ├── components/           # componentes compartilhados, agrupados por tipo
-    │   ├── buttons/
-    │   │   └── small-button/
-    │   │       ├── index.tsx
-    │   │       └── styles.css
+    │   ├── brand/logo/
+    │   ├── buttons/button/
+    │   ├── cards/
+    │   │   ├── card/
+    │   │   └── option-card/
+    │   ├── icons/
+    │   │   ├── grid-icon/
+    │   │   └── money-icon/
+    │   ├── inputs/text-field/
+    │   ├── toggles/theme-toggle/
     │   ├── tables/
     │   ├── charts/
     │   └── dropdown/
     │
     └── styles/               # estilos globais e temas da UI
-        ├── index.css         # importa Tailwind, daisyUI e os temas
+        ├── index.css         # importa Tailwind, daisyUI, temas e fontes
         └── themes/
-            ├── light.css
-            └── dark.css
+            ├── dark.css      # tema padrão
+            └── light.css
 ```
 
 ---
@@ -177,7 +183,21 @@ daisyUI.
 - **Cada subdiretório de `components/` é um tipo de componente**: `buttons/`, `tables/`,
   `charts/`, `dropdown/`...
 - Dentro do tipo, cada componente tem sua pasta em kebab-case com `index.tsx` e, se preciso,
-  `styles.css`: `components/buttons/small-button/index.tsx`.
+  `styles.css`: `components/buttons/button/index.tsx`.
+- Estilize com as classes do daisyUI (`btn`, `card`, `input`, `fieldset`...) e utilitários
+  do Tailwind. Variações de cor viram props (`color="primary"`), mapeadas para classes
+  **completas** no componente: o Tailwind não gera classes montadas por concatenação, como
+  `` `btn-${color}` ``.
+
+| Componente | Uso |
+|------------|-----|
+| `brand/logo` | Logo da plataforma |
+| `buttons/button` | Botão (`color`: `default`, `primary`, `secondary`, `neutral`; `block`) |
+| `cards/card` | Container com fundo e borda do tema |
+| `cards/option-card` | Card selecionável (radio) com ícone, título e cor |
+| `icons/*` | Ícones SVG que usam `currentColor` |
+| `inputs/text-field` | Campo de texto com label |
+| `toggles/theme-toggle` | Alterna entre os temas `dark` e `light` |
 - **Se nenhum componente existente atende o caso de uso**, crie um novo **aqui** (e não
   dentro da página), pensando que ele será reutilizado por outras telas:
   - receba dados e callbacks por props, sem chamar `api/` diretamente;
@@ -195,37 +215,26 @@ tokens visuais compartilhados ficam em `src/styles/`.
 #### `styles/index.css`
 
 CSS global, importado uma única vez em `main.tsx`. Carrega o Tailwind, o plugin do daisyUI
-e os temas:
-
-```css
-@import "tailwindcss";
-@plugin "daisyui" {
-  themes: false; /* usa só os temas do projeto */
-}
-
-@import "./themes/light.css";
-@import "./themes/dark.css";
-```
+(com `themes: false`, para usar só os temas do projeto), os temas e as fontes (`font-sans`
+= DM Sans, `font-display` = Fraunces). As fontes são carregadas do Google Fonts no
+`index.html`.
 
 #### `styles/themes/<tema>.css`
 
-Um arquivo por tema, com a paleta e os tokens da UI (cores, raios de borda, tamanhos):
+Um arquivo por tema, com a paleta e os tokens da UI (cores, raios de borda, tamanhos). O
+tema `dark` é o padrão. O `light` é aplicado pelo `theme-toggle`, via `theme-controller` do
+daisyUI.
 
-```css
-@plugin "daisyui/theme" {
-  name: "light";
-  default: true;
-  color-scheme: light;
+Cores semânticas, com os valores do protótipo do Figma:
 
-  --color-primary: oklch(55% 0.3 240);
-  --color-primary-content: oklch(98% 0.01 240);
-  --color-base-100: oklch(98% 0.02 240);
-  /* ...secondary, accent, neutral, info, success, warning, error */
-
-  --radius-box: 0.5rem;
-  --radius-field: 0.25rem;
-}
-```
+| Token | Significado | Cor |
+|-------|-------------|-----|
+| `primary` | Gestão de Projetos | `#7D84B2` |
+| `secondary` | Gestão Financeira | `#8DAB7F` |
+| `accent` | destaque | `#CFEE9E` (dark) / `#8FA6BC` (light) |
+| `info` | informativo | `#8FA6BC` |
+| `error` | erros | `#E05555` |
+| `base-100/200/300` | fundo da página / cards / campos | `#0A1128` `#111827` `#1A2235` (dark) |
 
 Regras:
 
@@ -239,7 +248,7 @@ Regras:
 
 ## Convenções gerais
 
-- **Nomes de pastas e arquivos:** kebab-case (`visao-geral`, `small-button`,
+- **Nomes de pastas e arquivos:** kebab-case (`visao-geral`, `option-card`,
   `criar-lancamento.ts`).
 - **Componente de pasta:** o arquivo principal é sempre `index.tsx`. Estilos locais ficam
   em `styles.css`, ao lado dele.
