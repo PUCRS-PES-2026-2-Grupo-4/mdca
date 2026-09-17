@@ -1,13 +1,12 @@
 
 x-service-environment: &service-environment
-  DATABASE_URL: postgres://{POSTGRES_USER:-user}:{POSTGRES_PASSWORD:-password}@db:5432/{POSTGRES_DB}
+  DATABASE_URL: postgres://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-mydb}?sslmode=disable
 
 x-service-dependencies: &service-dependencies
   db:
     condition: service_healthy
 
 services:
-
   db:
     image: postgres:16-alpine
     container_name: postgres_db
@@ -26,15 +25,39 @@ services:
       retries: 5
 
   financial-service:
-    build: ./services/financial-service/Dockerfile
+    build:
+      context: ./services/financial-service
+      dockerfile: Dockerfile
     container_name: financial_service
+    environment:
+      <<: *service-environment
+      HTTP_PORT: 8080
+    depends_on:
+      db:
+        condition: service_healthy
+      financial-migrate:
+        condition: service_completed_successfully
+    ports:
+      - "${FINANCIAL_SERVICE_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  financial-migrate:
+    build:
+      context: ./services/financial-service
+      dockerfile: Dockerfile
     environment:
       <<: *service-environment
     depends_on:
       <<: *service-dependencies
-    ports:
-      - "8080:8080"
-  
+    entrypoint: ["/app/financial-migrate"]
+    command: ["up"]
+    restart: "no"
+
   management-service:
     build: ./services/management-service/Dockerfile
     container_name: management_service
@@ -44,7 +67,8 @@ services:
       <<: *service-dependencies
     ports:
       - "8081:8081"
-  
+    profiles: ["pending"]
+
   auth-service:
     build: ./services/auth-service/Dockerfile
     container_name: auth_service
@@ -54,7 +78,8 @@ services:
       <<: *service-dependencies
     ports:
       - "8082:8082"
-  
+    profiles: ["pending"]
+
   frontend:
     build: ./services/frontend/Dockerfile
     container_name: frontend
@@ -62,6 +87,7 @@ services:
       - "3000:3000"
     depends_on:
       <<: *service-dependencies
+    profiles: ["pending"]
 
 volumes:
   db_data:

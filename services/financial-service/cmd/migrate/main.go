@@ -38,11 +38,19 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		if group == nil || group.IsZero() {
+			fmt.Println("no pending migrations")
+			return
+		}
 		fmt.Printf("migration group applied: %s\n", group)
 	case "down":
 		group, err := migrator.Rollback(ctx)
 		if err != nil {
 			log.Fatal(err)
+		}
+		if group == nil || group.IsZero() {
+			fmt.Println("no migration group to roll back")
+			return
 		}
 		fmt.Printf("migration group rolled back: %s\n", group)
 	default:
