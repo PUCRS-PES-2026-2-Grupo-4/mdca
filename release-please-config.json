@@ -6,7 +6,7 @@
       "bump-minor-pre-major": true
     },
     "services/management-service": {
-      "release-type": "simple",
+      "release-type": "python",
       "component": "management-service",
       "bump-minor-pre-major": true
     },
