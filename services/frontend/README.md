@@ -65,6 +65,8 @@ frontend/
     │       ├── beneficiarios/
     │       └── equipe/
     │
+    ├── lib/                  # funções puras compartilhadas (formatação, datas, regras)
+    │
     ├── components/           # componentes compartilhados, agrupados por tipo
     │   ├── brand/logo/
     │   ├── buttons/button/
@@ -188,6 +190,33 @@ daisyUI.
   do Tailwind. Variações de cor viram props (`color="primary"`), mapeadas para classes
   **completas** no componente: o Tailwind não gera classes montadas por concatenação, como
   `` `btn-${color}` ``.
+- **Se nenhum componente existente atende o caso de uso**, crie um novo **aqui** (e não
+  dentro da página), pensando que ele será reutilizado por outras telas.
+- Se o tipo ainda não existe, crie o subdiretório (ex.: `components/modals/`).
+
+#### Quando um componente é genérico
+
+Um componente de `components/` não sabe o que está exibindo. Antes de abrir o PR, confira:
+
+- **Teste do nome da prop:** se uma prop, um tipo ou um texto interno cita `lancamento`,
+  `projeto`, `beneficiario`, `parceiro` ou qualquer outro conceito do domínio, o componente
+  não é genérico. Ele recebe `items`, `columns`, `fields`, `options`, `value`.
+- **Não chama o backend:** nada de `api/` nem de TanStack Query dentro do componente. Quem
+  busca os dados é a página.
+- **Não conhece rota nem URL:** não usa `useNavigate`, não lê search params e não guarda
+  estado de filtro. O componente é controlado por `value` e `onChange`; a página decide o
+  que fazer com isso, inclusive refletir na URL. A exceção é a navegação, que recebe os
+  destinos por prop (`to`) e usa o `<Link>` do router.
+- **Não converte regra de negócio:** mapear status para cor, calcular intervalo de datas ou
+  formatar um registro do domínio é trabalho da página, ou de uma função em `lib/`.
+- **Formato tem padrão, não valor fixo:** moeda e locale viram props com padrão
+  (`currency="BRL"`, `locale="pt-BR"`), em vez de ficarem presos no componente.
+- **Sem cor fixa:** use as cores do tema (veja abaixo).
+
+Um componente que não passa nesses testes provavelmente é de tela, e deve ficar em
+`pages/<domínio>/`. A exceção conhecida é `layout/`, que é específico da aplicação por
+natureza: o shell e a navegação lateral conhecem os módulos do MDCA, mas ainda recebem os
+itens por prop.
 
 | Componente | Uso |
 |------------|-----|
@@ -198,12 +227,6 @@ daisyUI.
 | `icons/*` | Ícones SVG que usam `currentColor` |
 | `inputs/text-field` | Campo de texto com label |
 | `toggles/theme-toggle` | Alterna entre os temas `dark` e `light` |
-- **Se nenhum componente existente atende o caso de uso**, crie um novo **aqui** (e não
-  dentro da página), pensando que ele será reutilizado por outras telas:
-  - receba dados e callbacks por props, sem chamar `api/` diretamente;
-  - não use textos ou regras de negócio de um domínio específico;
-  - use as cores do tema (veja abaixo), nunca cores fixas.
-- Se o tipo ainda não existe, crie o subdiretório (ex.: `components/modals/`).
 
 ---
 
