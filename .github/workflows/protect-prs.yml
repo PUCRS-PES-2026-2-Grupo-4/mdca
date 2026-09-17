@@ -1,0 +1,16 @@
+name: Protect Main Branch
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  block-direct-push:
+    runs-on: ubuntu-latest
+    if: github.event.head_commit != null && !contains(github.event.head_commit.message, 'Merge pull request')
+    steps:
+      - name: Reject direct push
+        run: |
+          echo "::error::Direct pushes to the main branch are not allowed. Please use a pull request."
+          exit 1

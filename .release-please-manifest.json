@@ -1,0 +1,6 @@
+{
+  "services/financial-service": "0.1.0",
+  "services/management-service": "0.1.0",
+  "services/auth-service": "0.1.0",
+  "services/frontend": "0.1.0"
+}

@@ -1,0 +1,25 @@
+{
+  "packages": {
+    "services/financial-service": {
+      "release-type": "simple",
+      "component": "financial-service",
+      "bump-minor-pre-major": true
+    },
+    "services/management-service": {
+      "release-type": "python",
+      "component": "management-service",
+      "bump-minor-pre-major": true
+    },
+    "services/auth-service": {
+      "release-type": "simple",
+      "component": "auth-service",
+      "bump-minor-pre-major": true
+    },
+    "services/frontend": {
+      "release-type": "node",
+      "component": "frontend",
+      "bump-minor-pre-major": true
+    }
+  },
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json"
+}
