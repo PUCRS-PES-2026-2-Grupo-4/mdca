@@ -25,12 +25,19 @@ Este repositório utiliza [Conventional Commits](https://www.conventionalcommits
 
 ### Escopos válidos
 
-O escopo **deve** ser um dos nomes dos serviços:
+O escopo **deve** ser um dos valores abaixo:
 
+**Serviços** (geram release):
 - `financial-service`
 - `management-service`
 - `auth-service`
 - `frontend`
+
+**Gerais** (sem release):
+- `repo` — mudanças na raiz do projeto (configs, Makefile, etc.)
+- `ci` — workflows, pipelines
+- `docs` — documentação geral
+- `infra` — docker-compose, infraestrutura
 
 ### Tipos permitidos
 
@@ -52,11 +59,17 @@ O escopo **deve** ser um dos nomes dos serviços:
 ### Exemplos
 
 ```bash
-# ✅ Válidos
+# ✅ Válidos — serviços
 git commit -m "feat(financial-service): adiciona endpoint de relatórios"
 git commit -m "fix(frontend): corrige renderização do dashboard"
 git commit -m "docs(auth-service): atualiza README do serviço"
 git commit -m "feat(management-service)!: altera schema do banco"
+
+# ✅ Válidos — gerais
+git commit -m "ci(ci): adiciona workflow de proteção da main"
+git commit -m "chore(repo): atualiza .gitignore"
+git commit -m "docs(docs): atualiza README principal"
+git commit -m "fix(infra): corrige docker-compose"
 
 # ❌ Inválidos
 git commit -m "feat: sem escopo"                    # escopo obrigatório
