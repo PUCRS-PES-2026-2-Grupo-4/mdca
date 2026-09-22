@@ -12,12 +12,15 @@
 #   make build            docker compose build
 #   make logs             docker compose logs -f
 #   make restart          docker compose down + up
+#   make migrate          Apply pending financial-service migrations
+#   make migrate-down     Roll back the last financial-service migration group
+#   make db-shell         Open psql in the Compose PostgreSQL container
 #
 #   make clean            Remove build artifacts & caches
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up down build logs restart ps clean
+        up down build logs restart ps migrate migrate-down db-shell clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -64,6 +67,18 @@ restart: down up
 ## Show running containers
 ps:
 	docker compose ps
+
+## Apply pending financial-service migrations
+migrate:
+	docker compose run --rm financial-migrate up
+
+## Roll back the last financial-service migration group
+migrate-down:
+	docker compose run --rm financial-migrate down
+
+## Open a PostgreSQL shell using the configured Compose credentials
+db-shell:
+	docker compose exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
 # ──── Cleanup ──────────────────────────────
 

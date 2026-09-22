@@ -1,3 +1,7 @@
 # Node.js dependencies and generated lockfiles
 node_modules/
 package-lock.json
+
+# Local environment overrides
+.env
+.env.*

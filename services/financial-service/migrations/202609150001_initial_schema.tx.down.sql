@@ -1,0 +1,6 @@
+DROP TABLE IF EXISTS attachments;
+DROP TABLE IF EXISTS transactions;
+DROP TABLE IF EXISTS budget_items;
+DROP TABLE IF EXISTS budgets;
+DROP TABLE IF EXISTS categories;
+DROP TABLE IF EXISTS accounts;
