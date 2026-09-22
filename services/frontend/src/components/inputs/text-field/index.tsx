@@ -1,16 +1,38 @@
 import type { InputHTMLAttributes } from 'react'
+import FieldMessage from '../field-message/index.tsx'
 
-type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
+export type TextFieldSize = 'sm' | 'md' | 'lg'
+
+export type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & {
   label: string
+  hint?: string
+  error?: string
+  size?: TextFieldSize
 }
 
-function TextField({ label, className = '', ...props }: TextFieldProps) {
+const sizeClasses: Record<TextFieldSize, string> = {
+  sm: 'input-sm',
+  md: '',
+  lg: 'input-lg',
+}
+
+function TextField({ label, hint, error, size = 'md', id, name, className = '', ...rest }: TextFieldProps) {
+  const inputId = id ?? name
+  const message = error ?? hint
+
   return (
     <fieldset className="fieldset">
-      <legend className="fieldset-legend text-xs font-semibold uppercase tracking-[0.14em] text-base-content/50">
+      <label className="fieldset-label" htmlFor={inputId}>
         {label}
-      </legend>
-      <input className={`input w-full ${className}`} {...props} />
+      </label>
+      <input
+        id={inputId}
+        name={name}
+        className={`input w-full ${sizeClasses[size]} ${error ? 'input-error' : ''} ${className}`}
+        aria-invalid={Boolean(error)}
+        {...rest}
+      />
+      <FieldMessage message={message} error={Boolean(error)} />
     </fieldset>
   )
 }
