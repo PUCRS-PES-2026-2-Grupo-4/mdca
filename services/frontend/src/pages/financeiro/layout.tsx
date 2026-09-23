@@ -1,11 +1,10 @@
 import { Outlet } from '@tanstack/react-router';
 import { Sidebar } from '../../components/layout/sidebar';
-import { GridIcon } from '../../components/icons/grid-icon';
-import { MoneyIcon } from '../../components/icons/money-icon';
 
+/*icons can be easily added to the sidebar items by importing them and adding them to the items array*/
 const financeiroItems = [
-  { label: 'Visão Geral', to: '/financeiro/visao-geral', icon: <GridIcon /> },
-  { label: 'Lançamentos', to: '/financeiro/lancamentos', icon: <MoneyIcon /> },
+  { label: 'Visão Geral', to: '/financeiro/visao-geral',},
+  { label: 'Lançamentos', to: '/financeiro/lancamentos', },
   { label: 'Pendências', to: '/financeiro/pendencias' },
   { label: 'Orçamento', to: '/financeiro/orcamento' },
   { label: 'Parceiros', to: '/financeiro/parceiros' },

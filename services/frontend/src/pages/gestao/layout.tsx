@@ -1,9 +1,9 @@
 import { Outlet } from '@tanstack/react-router'
 import { Sidebar } from '../../components/layout/sidebar'
-import { GridIcon } from '../../components/icons/grid-icon'
 
+/*icons can be easily added to the sidebar items by importing them and adding them to the items array*/
 const gestaoItems = [
-  { label: 'Visão Geral', to: '/gestao/visao-geral', icon: <GridIcon /> },
+  { label: 'Visão Geral', to: '/gestao/visao-geral' },
   { label: 'Projetos', to: '/gestao/projetos' },
   { label: 'Beneficiários', to: '/gestao/beneficiarios' },
   { label: 'Equipe', to: '/gestao/equipe' },
