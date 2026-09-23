@@ -36,6 +36,7 @@ function Titulo({ children }: { children: string }) {
   )
 }
 <<<<<<< HEAD
+<<<<<<< HEAD
 
 function obterMesAnoAtual(): string {
   return (
@@ -47,6 +48,8 @@ function obterMesAnoAtual(): string {
 }
 =======
 >>>>>>> 34a3f43 (feat(frontend): create 'visão geral - gestão' page)
+=======
+>>>>>>> fa2b715 (feat(frontend): create 'visão geral - gestão' page)
 
 function GestaoVisaoGeral() {
   const emAndamento = projetos.filter((projeto) => projeto.status === 'andamento')
@@ -80,6 +83,7 @@ function GestaoVisaoGeral() {
       <header className="flex items-start justify-between">
         <div>
 <<<<<<< HEAD
+<<<<<<< HEAD
           <PageHeader title="Visão geral" subtitle={obterMesAnoAtual()} />
           {/* <h1 className="mb-1 text-3xl">Visão Geral</h1>
           <p className="text-sm text-info">{periodo}</p> */}
@@ -87,6 +91,10 @@ function GestaoVisaoGeral() {
           <h1 className="mb-1 text-3xl">Visão Geral</h1>
           <p className="text-sm text-info">{periodo}</p>
 >>>>>>> 34a3f43 (feat(frontend): create 'visão geral - gestão' page)
+=======
+          <h1 className="mb-1 text-3xl">Visão Geral</h1>
+          <p className="text-sm text-info">{periodo}</p>
+>>>>>>> fa2b715 (feat(frontend): create 'visão geral - gestão' page)
         </div>
         <ThemeToggle />
       </header>
