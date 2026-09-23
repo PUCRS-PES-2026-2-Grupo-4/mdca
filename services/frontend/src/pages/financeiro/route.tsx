@@ -1,4 +1,4 @@
-import { createRoute, Outlet, redirect } from '@tanstack/react-router'
+import { createRoute, redirect } from '@tanstack/react-router'
 import { rootRoute } from '../../root-route.tsx'
 import FinanceiroAuditoria from './auditoria/index.tsx'
 import FinanceiroLancamentos from './lancamentos/index.tsx'
@@ -7,11 +7,12 @@ import FinanceiroParceiros from './parceiros/index.tsx'
 import FinanceiroPendencias from './pendencias/index.tsx'
 import FinanceiroRelatorios from './relatorios/index.tsx'
 import FinanceiroVisaoGeral from './visao-geral/index.tsx'
+import { FinanceiroLayout } from './layout.tsx'
 
 const financeiroLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'financeiro',
-  component: () => <Outlet />,
+  component: FinanceiroLayout
 })
 
 const indexRoute = createRoute({
@@ -64,7 +65,7 @@ const auditoriaRoute = createRoute({
   component: FinanceiroAuditoria,
 })
 
-export const financeiroRoute = financeiroLayoutRoute.addChildren([
+const financeiroRoute = financeiroLayoutRoute.addChildren([
   indexRoute,
   visaoGeralRoute,
   lancamentosRoute,
@@ -74,3 +75,5 @@ export const financeiroRoute = financeiroLayoutRoute.addChildren([
   relatoriosRoute,
   auditoriaRoute,
 ])
+
+export { financeiroRoute }
