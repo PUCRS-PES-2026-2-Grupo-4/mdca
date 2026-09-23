@@ -50,6 +50,9 @@ htmlcov/
 .pyre/
 .typeguard_cache/
 
+# Ruff
+.ruff_cache/
+
 # Ferramentas e IDEs
 .idea/
 .vscode/

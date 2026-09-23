@@ -1,29 +1,49 @@
-FROM python:3.11-slim
+# =============================================================================
+# Multi-stage Dockerfile for Management Service
+# =============================================================================
 
-# Define o diretório de trabalho dentro do container
+# ---- Builder Stage ----
+FROM python:3.11-slim AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
 WORKDIR /app
 
-# Instala as dependências de sistema necessárias (ex: compilação C para drivers do Postgres)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq-dev \
-    gcc \
+    gcc libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Caso seja adicionado um requirements.txt no futuro, basta descomentar:
-# COPY requirements.txt .
-# RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt .
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
-# Instala o driver psycopg para o PostgreSQL
-RUN pip install --no-cache-dir "psycopg[binary]"
 
-# Copia todo o código-fonte atual para dentro do container
-COPY . /app
+# ---- Runtime Stage ----
+FROM python:3.11-slim AS runtime
 
-# A porta mapeada no docker-compose é a 8081
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/home/appuser/.local/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 curl \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd -r appgroup && useradd -r -g appgroup -d /home/appuser -m appuser
+
+WORKDIR /app
+
+COPY --from=builder /install /usr/local
+COPY --chown=appuser:appgroup src/ ./src/
+COPY --chown=appuser:appgroup .env.example ./
+
+USER appuser
+
 EXPOSE 8081
 
-# Como ainda não temos uma API (ex: FastAPI ou Flask) implementada num main.py,
-# rodamos um servidor HTTP simples na porta correta para manter o container vivo
-# e atender ao mapeamento de porta do docker-compose.
-# Quando a API for criada, substitua esta linha (ex: CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8081"]).
-CMD ["python", "-m", "http.server", "8081"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8081/health || exit 1
+
+CMD ["uvicorn", "management_service.main:app", "--host", "0.0.0.0", "--port", "8081"]
