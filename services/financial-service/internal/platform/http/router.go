@@ -7,6 +7,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction"
 )
 
 func NewRouter(db *bun.DB) http.Handler {
@@ -17,5 +18,6 @@ func NewRouter(db *bun.DB) http.Handler {
 	})
 	api := router.Group("/api/v1")
 	category.NewHandler(category.NewRepository(db)).RegisterRoutes(api)
+	transaction.NewHandler(transaction.NewRepository(db)).RegisterRoutes(api)
 	return router
 }
