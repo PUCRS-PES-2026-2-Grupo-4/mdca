@@ -5,9 +5,11 @@ import Logo from '../../components/brand/logo/index.tsx'
 import Button, { type ButtonColor, type ButtonVariant } from '../../components/buttons/button/index.tsx'
 import IconButton from '../../components/buttons/icon-button/index.tsx'
 import Card from '../../components/cards/card/index.tsx'
+import BarList from '../../components/charts/bar-list/index.tsx'
 import OptionCard from '../../components/cards/option-card/index.tsx'
 import StatCard from '../../components/cards/stat-card/index.tsx'
 import { LegendItem } from '../../components/data-display/legend/index.tsx'
+import ProgressBar from '../../components/data-display/progress-bar/index.tsx'
 import { useToast } from '../../components/feedback/toast/toast-context.ts'
 import ChipGroup from '../../components/filters/chip-group/index.tsx'
 import FilterBar from '../../components/filters/filter-bar/index.tsx'
@@ -106,6 +108,7 @@ function Variacao({ rotulo, children }: { rotulo: string; children: ReactNode })
 function Componentes() {
   const [theme, setTheme] = useTheme()
   const [modulo, setModulo] = useState<Modulo>('secondary')
+  const [barraClicada, setBarraClicada] = useState<string | null>(null)
   const { showToast } = useToast()
 
   const [texto, setTexto] = useState('Doação mensal — Parceiro A')
@@ -443,6 +446,66 @@ function Componentes() {
             <StatCard label="Entradas pagas" value="R$ 66.200,00" sub="12 lançamentos" tone="success" />
             <StatCard label="Saídas pagas" value="R$ 42.690,00" tone="error" />
             <StatCard label="Saldo" value="R$ 23.510,00" sub="+18% sobre julho" tone={modulo} />
+          </Demo>
+
+          <Demo nome="ProgressBar" pasta="data-display/progress-bar" classes="progress · progress-*">
+            <div className="grid w-full gap-6 md:grid-cols-2">
+              <Variacao rotulo="Cores">
+                <div className="w-full space-y-3">
+                  {(['neutral', 'primary', 'secondary', 'success', 'warning', 'error'] as const).map((cor) => (
+                    <ProgressBar key={cor} label={cor} valueLabel="60%" value={60} color={cor} />
+                  ))}
+                </div>
+              </Variacao>
+              <Variacao rotulo="Tamanhos e limites">
+                <div className="w-full space-y-3">
+                  <ProgressBar label="xs · 0%" valueLabel="0%" value={0} size="xs" color={modulo} />
+                  <ProgressBar label="sm · 50%" valueLabel="50%" value={50} size="sm" color={modulo} />
+                  <ProgressBar label="md · 100%" valueLabel="100%" value={100} size="md" color={modulo} />
+                  <ProgressBar label="Acima do máximo (130 de 100)" valueLabel="130%" value={130} color="error" />
+                  <ProgressBar ariaLabel="Sem rótulo" value={35} color={modulo} />
+                </div>
+              </Variacao>
+            </div>
+          </Demo>
+
+          <Demo nome="BarList" pasta="charts/bar-list" classes="progress">
+            <div className="grid w-full gap-6 md:grid-cols-3">
+              <Variacao rotulo="Estático, com rodapé">
+                <div className="w-full">
+                  <BarList
+                    color="error"
+                    items={[
+                      { id: 'pessoal', label: 'Pessoal', value: 28500, valueLabel: 'R$ 28.500', hint: '63%' },
+                      { id: 'infra', label: 'Infra', value: 14190, valueLabel: 'R$ 14.190', hint: '31%' },
+                      { id: 'operacoes', label: 'Operações', value: 3200, valueLabel: 'R$ 3.200', hint: '7%' },
+                    ]}
+                    footer={<span className="flex justify-between"><span>Total</span><strong>R$ 45.890</strong></span>}
+                  />
+                </div>
+              </Variacao>
+              <Variacao rotulo="Clicável">
+                <div className="w-full space-y-2">
+                  <BarList
+                    color={modulo}
+                    items={[
+                      { id: 'Doações', label: 'Doações', value: 16200, valueLabel: 'R$ 16.200' },
+                      { id: 'Patrocínio', label: 'Patrocínio', value: 42000, valueLabel: 'R$ 42.000' },
+                      { id: 'Editais', label: 'Editais', value: 25000, valueLabel: 'R$ 25.000' },
+                    ]}
+                    onItemClick={setBarraClicada}
+                  />
+                  <p className="text-xs text-base-content/60">
+                    {barraClicada ? `Clicou em: ${barraClicada}` : 'Clique num item.'}
+                  </p>
+                </div>
+              </Variacao>
+              <Variacao rotulo="Vazio">
+                <div className="w-full">
+                  <BarList items={[]} emptyMessage="Sem despesas no mês." />
+                </div>
+              </Variacao>
+            </div>
           </Demo>
 
           <Demo nome="List e ListRow" pasta="lists/list · lists/list-row" classes="list · list-row">
