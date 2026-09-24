@@ -1,342 +1,323 @@
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { useState, type ReactNode } from 'react'
+
 import { HOJE_MOCK } from '../../../api/services/financeiro/lancamentos/mock-db.ts'
-import type { Lancamento, TipoLancamento } from '../../../api/services/financeiro/lancamentos/types.ts'
-import {
-  resumoFinanceiroQueryOptions,
-  type ResultadoDoProjeto,
-} from '../../../api/services/financeiro/visao-geral/obter-resumo.ts'
-import StatusBadge from '../../../components/badges/status-badge/index.tsx'
-import StatCard from '../../../components/cards/stat-card/index.tsx'
-import Card from '../../../components/cards/card/index.tsx'
-import BarList from '../../../components/charts/bar-list/index.tsx'
-import ProgressBar, { type ProgressBarColor } from '../../../components/data-display/progress-bar/index.tsx'
-import PeriodStepper from '../../../components/filters/period-stepper/index.tsx'
-import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
-import { PageHeader } from '../../../components/layout/page-header/index.tsx'
-import List from '../../../components/lists/list/index.tsx'
-import ListRow from '../../../components/lists/list-row/index.tsx'
-import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
-import { formatarMoeda, isoParaBR, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
+import type { Lancamento } from '../../../api/services/financeiro/lancamentos/types.ts'
+import { resumoFinanceiroQueryOptions } from '../../../api/services/financeiro/visao-geral/obter-resumo.ts'
 
-const MES_INICIAL = HOJE_MOCK.slice(0, 7)
+import { PageHeader } from '../../../components/layout/page-header'
+import Card from '../../../components/cards/card'
+import List from '../../../components/lists/list'
+import ListRow from '../../../components/lists/list-row'
+import Button from '../../../components/buttons/button'
+import Select from '../../../components/inputs/select'
+import StatusBadge from '../../../components/badges/status-badge'
+import LineChart from '../../../components/charts/line-chart'
 
-// A página é quem conhece o domínio: traduz tipo e uso do orçamento para cores do tema.
-const ICONES_POR_TIPO: Record<TipoLancamento, string> = {
-  entrada: '↑',
-  saida: '↓',
-  planejado: '⏳',
+import StatCard from '../../../components/cards/stat-card'
+import { ArrowUp, ArrowDown } from '../../../components/icons/arrow-icons'
+import { Download } from '../../../components/icons/download-icon'
+  
+const MOCK_STATS = [
+  { label: 'SALDO ATUAL (PAGO)', value: '+R$ 35.210', tone: 'secondary' },
+  { label: 'A RECEBER', value: '+R$ 49.000', tone: 'secondary' },
+  { label: 'A PAGAR', value: '-R$ 61.390', tone: 'error' },
+  { label: 'SALDO PROJETADO - 30D', value: '+R$ 22.820', tone: 'secondary' },
+]
+
+const MOCK_PERIODOS = [
+  { label: 'Atrasadas', value: 'atrasadas' },
+  { label: 'Hoje', value: 'hoje' },
+  { label: '7 dias', value: '7d' },
+  { label: '30 dias', value: '30d' },
+  { label: 'Todas', value: 'todas' },
+]
+
+const MOCK_PROJETOS = [
+  { label: 'Todos os projetos', value: 'todos' },
+  { label: 'Geral', value: 'geral' },
+  { label: 'Reforço Escolar', value: 'reforco' },
+  { label: 'Futsal Comunitário', value: 'futsal' },
+  { label: 'Inclusão Digital', value: 'inclusao' },
+  { label: 'Saúde em Movimento', value: 'saude' },
+]
+
+const MOCK_PROJECAO = [
+  { marco: 'Atrasadas', saldo: 38410 },
+  { marco: 'Hoje', saldo: 35210 },
+  { marco: '+7d', saldo: 33210 },
+  { marco: '+14d', saldo: 29610 },
+  { marco: '+30d', saldo: 22820 },
+]
+
+function obterPeriodo(data: string): string {
+  if (data < HOJE_MOCK) return 'atrasadas'
+  if (data === HOJE_MOCK) return 'hoje'
+
+  const hoje = new Date(`${HOJE_MOCK}T00:00:00`)
+  const vencimento = new Date(`${data}T00:00:00`)
+
+  const diffMs = vencimento.getTime() - hoje.getTime()
+  const diffDias = Math.ceil(diffMs / (1000 * 60 * 60 * 24))
+
+  if (diffDias <= 7) return '7d'
+  return '30d'
 }
 
-function corDoOrcamento(pct: number): ProgressBarColor {
-  if (pct > 100) return 'error'
-  if (pct > 85) return 'warning'
+function rotuloData(data: string): string {
+  if (data < HOJE_MOCK) return 'ATRASADAS'
+  if (data === HOJE_MOCK) return 'HOJE'
 
-  return 'secondary'
+  const dataObj = new Date(`${data}T00:00:00`)
+
+  return dataObj
+    .toLocaleDateString('pt-BR', {
+      weekday: 'short',
+      day: '2-digit',
+      month: '2-digit',
+    })
+    .toUpperCase()
 }
 
-function comSinal(valor: number): string {
+function agruparPorData(lancamentos: Lancamento[]) {
+  const grupos = new Map<string, Lancamento[]>()
+
+  for (const lancamento of lancamentos) {
+    const items = grupos.get(lancamento.data) ?? []
+    items.push(lancamento)
+    grupos.set(lancamento.data, items)
+  }
+
+  return Array.from(grupos.entries())
+    .sort(([dataA], [dataB]) => dataA.localeCompare(dataB))
+    .map(([data, items]) => ({
+      data,
+      dataLabel: rotuloData(data),
+      items,
+    }))
+}
+
+const formatarMoeda = (valor: number) => `R$ ${valor.toLocaleString('pt-BR')}`
+
+function valorDoLancamento(lancamento: Lancamento): string {
+  const valor =
+    lancamento.tipo === 'entrada'
+      ? lancamento.valor
+      : -lancamento.valor
+
   return `${valor >= 0 ? '+' : '−'} ${formatarMoeda(Math.abs(valor))}`
 }
 
-function valorDoLancamento(lancamento: Lancamento): string {
-  return comSinal(lancamento.tipo === 'entrada' ? lancamento.valor : -lancamento.valor)
-}
+export default function PendenciasPage() {
+  const [periodo, setPeriodo] = useState('todas')
+  const [projeto, setProjeto] = useState('todos')
 
-function porcentagem(pct: number): string {
-  return `${Math.round(pct)}%`
-}
-
-type LinhaDoProjeto = ResultadoDoProjeto & { total?: boolean }
-
-function BarrasCarregando() {
-  return (
-    <div className="space-y-4">
-      <div className="skeleton h-8 w-full" />
-      <div className="skeleton h-8 w-full" />
-      <div className="skeleton h-8 w-full" />
-    </div>
+  const { data: resumo, isPending } = useQuery(
+    resumoFinanceiroQueryOptions(HOJE_MOCK.slice(0, 7)),
   )
-}
 
-function Rotulo({ children }: { children: ReactNode }) {
-  return <p className="text-xs uppercase tracking-[0.14em] text-base-content/60">{children}</p>
-}
+  const pendencias = resumo?.proximosVencimentos ?? []
 
-const CLASSE_DO_LINK = 'link link-hover text-sm font-medium text-secondary'
+  const pendenciasFiltradas = useMemo(() => {
+    return pendencias.filter((lancamento) => {
+      const periodoLancamento = obterPeriodo(lancamento.data)
 
-function FinanceiroVisaoGeral() {
-  const navigate = useNavigate()
-  const [mes, setMes] = useState(MES_INICIAL)
-  const { data: resumo, isPending } = useQuery(resumoFinanceiroQueryOptions(mes))
+      const pertenceAoPeriodo =
+        periodo === 'todas' || periodoLancamento === periodo
 
-  const nomeDoMes = mesPorExtensoDoMes(mes)
-  const abrirLancamentos = (filtro: { categoria?: string; projeto?: string }) =>
-    navigate({ to: '/financeiro/lancamentos', search: { mes, ...filtro } })
+      const pertenceAoProjeto =
+        projeto === 'todos' || lancamento.projeto === projeto
 
-  const colunas: DataTableColumn<LinhaDoProjeto>[] = [
-    {
-      key: 'projeto',
-      header: 'Projeto',
-      render: (linha) => <span className={linha.total ? 'font-semibold' : ''}>{linha.projeto}</span>,
-    },
-    {
-      key: 'receitas',
-      header: 'Receitas',
-      align: 'right',
-      render: (linha) => <span className="tabular-nums text-success">{formatarMoeda(linha.receitas)}</span>,
-    },
-    {
-      key: 'despesas',
-      header: 'Despesas',
-      align: 'right',
-      render: (linha) => <span className="tabular-nums text-error">{formatarMoeda(linha.despesas)}</span>,
-    },
-    {
-      key: 'saldo',
-      header: 'Saldo',
-      align: 'right',
-      render: (linha) => (
-        <span className={`tabular-nums font-semibold ${linha.saldo >= 0 ? 'text-secondary' : 'text-error'}`}>
-          {comSinal(linha.saldo)}
-        </span>
-      ),
-    },
-    {
-      key: 'planejado',
-      header: 'Planejado',
-      align: 'right',
-      render: (linha) => <span className="tabular-nums text-warning">{formatarMoeda(linha.planejado)}</span>,
-    },
-  ]
+      return pertenceAoPeriodo && pertenceAoProjeto
+    })
+  }, [pendencias, periodo, projeto])
 
-  const linhasDoProjeto: LinhaDoProjeto[] = resumo?.porProjeto.length
-    ? [...resumo.porProjeto, { projeto: 'Total', ...resumo.totalPorProjeto, total: true }]
-    : []
+  const gruposFiltrados = useMemo(
+    () => agruparPorData(pendenciasFiltradas),
+    [pendenciasFiltradas],
+  )
+
+  const totalFiltrado = pendenciasFiltradas.length
+
+  const handleRegistrarPagamento = (id: string) => {
+    /*
+     * -------------------------------------------------------------
+     * INTEGRAÇÃO COM A API (Quando o backend estiver pronto)
+     * -------------------------------------------------------------
+     * REGRA DE NEGÓCIO: A ação de "Registrar/Marcar como pago" não
+     * deve apenas alterar o status da pendência. O backend (ou a
+     * mutation enviada pelo frontend) deve gerar um novo 'lançamento'
+     * financeiro automaticamente, herdando TODAS as informações da
+     * pendência (valor, tipo, projeto, metadados, etc).
+     *
+     * Substitua o comportamento abaixo por uma mutation do TanStack Query:
+     *
+     * const queryClient = useQueryClient();
+     * const { mutate: pagarPendencia } = useMutation({
+     *   mutationFn: (lancamentoId: number) => pagarLancamento(lancamentoId),
+     *   onSuccess: () => {
+     *     queryClient.invalidateQueries({ queryKey: ['pendencias'] });
+     *     queryClient.invalidateQueries({ queryKey: ['PENDENCIAS'] });
+     *     toast({ type: 'success', message: 'Lançamento gerado com sucesso!' });
+     *   },
+     * });
+     *
+     * pagarPendencia(id);
+     * -------------------------------------------------------------
+     */
+
+    console.log('Registrar pagamento da pendência:', id)
+  }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-10">
-      <div className="space-y-6">
-        <PageHeader title="Visão Geral" />
-        <ActionBar
-          leftContent={
-            <PeriodStepper
-              label={nomeDoMes}
-              onPrevious={() => setMes((atual) => somarMeses(atual, -1))}
-              onNext={() => setMes((atual) => somarMeses(atual, 1))}
-              previousLabel="Mês anterior"
-              nextLabel="Próximo mês"
-            />
-          }
-        />
-      </div>
+    <div className="flex flex-col gap-8 p-6 md:p-8 max-w-7xl mx-auto">
+      <PageHeader title="Pendências" subtitle="Agosto 2026" />
 
-      {/* Resultado do mês */}
-      <section className="space-y-4" aria-label={`Resultado de ${nomeDoMes}`}>
-        <Card>
-          <Rotulo>Resultado · {nomeDoMes}</Rotulo>
-          {resumo ? (
-            <p
-              className={`font-display text-5xl font-light tabular-nums ${
-                resumo.resultado.saldo >= 0 ? 'text-secondary' : 'text-error'
-              }`}
-            >
-              {comSinal(resumo.resultado.saldo)}
-            </p>
-          ) : (
-            <div className="skeleton h-12 w-64" />
-          )}
-          <p className="text-sm text-base-content/60">Saldo do mês selecionado</p>
-        </Card>
-
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label="Entradas"
-            value={resumo ? formatarMoeda(resumo.resultado.entradas) : '—'}
-            sub="Pagas no mês"
-            tone="success"
-          />
-          <StatCard
-            label="Saídas"
-            value={resumo ? formatarMoeda(resumo.resultado.saidas) : '—'}
-            sub="Pagas no mês"
-            tone="error"
-          />
-          <StatCard
-            label="Planejado"
-            value={resumo ? formatarMoeda(resumo.resultado.planejado) : '—'}
-            sub="Pendentes no mês"
-            tone="warning"
-          />
-          <StatCard
-            label="Saldo projetado (30d)"
-            value={resumo ? formatarMoeda(resumo.resultado.saldoProjetado30d) : '—'}
-            sub={`A partir de ${isoParaBR(HOJE_MOCK)}`}
-            tone={resumo && resumo.resultado.saldoProjetado30d < 0 ? 'error' : 'secondary'}
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold tracking-wider text-base-content/60 uppercase">
+            Período
+          </span>
+          <Select
+            label="Período"
+            options={MOCK_PERIODOS}
+            value={periodo}
+            onChange={(e) => setPeriodo(e.target.value)}
           />
         </div>
-      </section>
 
-      <div className="grid gap-6 lg:grid-cols-5">
-        <Card
-          className="lg:col-span-3"
-          title="Últimos lançamentos"
-          actions={
-            <Link className={CLASSE_DO_LINK} to="/financeiro/lancamentos" search={{ mes }}>
-              Ver todos →
-            </Link>
-          }
-        >
-          {isPending || !resumo ? (
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold tracking-wider text-base-content/60 uppercase">
+            Projeto
+          </span>
+          <Select
+            label="Projeto"
+            options={MOCK_PROJETOS}
+            value={projeto}
+            onChange={(e) => setProjeto(e.target.value)}
+          />
+        </div>
+
+        <div className="flex-1" />
+
+        <Button variant="outline" size="sm">
+          <Download className="w-4 h-4 mr-2" />
+          Exportar .ics
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {MOCK_STATS.map((stat, idx) => (
+          <StatCard
+            key={idx}
+            label={stat.label}
+            value={stat.value}
+            tone={stat.tone as any}
+          />
+        ))}
+      </div>
+
+      <Card title="PROJEÇÃO DO SALDO">
+        <LineChart
+          data={MOCK_PROJECAO}
+          xKey="marco"
+          series={[{ key: 'saldo', label: 'Saldo projetado', color: 'secondary' }]}
+          valueFormatter={formatarMoeda}
+        />
+      </Card>
+
+      <Card>
+        <div className="flex flex-col gap-6">
+          <div className="flex justify-between items-end border-b border-base-300 pb-2">
+            <h2 className="text-sm font-semibold tracking-widest text-base-content/70 uppercase">
+              Pendências
+            </h2>
+            <span className="text-sm text-base-content/70">
+              {totalFiltrado} items
+            </span>
+          </div>
+
+          {isPending ? (
             <div className="space-y-3">
-              <div className="skeleton h-12 w-full" />
-              <div className="skeleton h-12 w-full" />
-              <div className="skeleton h-12 w-full" />
+              <div className="skeleton h-16 w-full" />
+              <div className="skeleton h-16 w-full" />
+              <div className="skeleton h-16 w-full" />
+            </div>
+          ) : gruposFiltrados.length === 0 ? (
+            <div className="flex items-center justify-center rounded-lg border border-dashed border-base-300 bg-base-200/50 py-10 text-sm text-base-content/50">
+              Nenhuma pendência para os filtros selecionados.
             </div>
           ) : (
-            <>
-              <List ariaLabel="Últimos lançamentos">
-                {resumo.ultimos.map((lancamento) => (
-                  <ListRow
-                    key={lancamento.id}
-                    icon={ICONES_POR_TIPO[lancamento.tipo]}
-                    title={lancamento.descricao}
-                    meta={`${lancamento.categoria} · ${isoParaBR(lancamento.data)}`}
-                    value={valorDoLancamento(lancamento)}
-                    valueTone={lancamento.tipo === 'entrada' ? 'success' : 'error'}
-                  />
-                ))}
-              </List>
-              <p className="text-sm text-base-content/60">
-                ↻ {resumo.recorrentesAtivos} lançamentos recorrentes ativos
-              </p>
+            gruposFiltrados.map((grupo) => (
+              <div key={grupo.data} className="flex flex-col gap-3">
+                <h3 className="text-xs font-semibold tracking-wider text-base-content/60 uppercase ml-2">
+                  {grupo.dataLabel}
+                </h3>
 
-              <div className="mt-4 flex items-center justify-between gap-4 border-t border-base-300 pt-4">
-                <h3 className="text-lg text-warning">Próximos vencimentos</h3>
-                <Link className={CLASSE_DO_LINK} to="/financeiro/pendencias">Ver pendências →</Link>
-              </div>
-              {resumo.proximosVencimentos.length === 0 ? (
-                <p className="text-sm text-base-content/60">Nenhum lançamento pendente.</p>
-              ) : (
-                <List ariaLabel="Próximos vencimentos">
-                  {resumo.proximosVencimentos.map((lancamento) => (
+                <List>
+                  {grupo.items.map((item) => (
                     <ListRow
-                      key={lancamento.id}
-                      icon={ICONES_POR_TIPO[lancamento.tipo]}
-                      title={lancamento.descricao}
-                      meta={`${lancamento.projeto} · ${
-                        lancamento.data < HOJE_MOCK ? 'venceu em' : 'vence em'
-                      } ${isoParaBR(lancamento.data)}`}
-                      badge={<StatusBadge label="Pendente" color="warning" />}
-                      value={valorDoLancamento(lancamento)}
-                      valueTone="warning"
+                      key={item.id}
+                      icon={
+                        <div
+                          className={`p-2 rounded-full ${
+                            item.tipo === 'entrada'
+                              ? 'bg-base-200 text-secondary'
+                              : 'bg-base-200 text-error'
+                          }`}
+                        >
+                          {item.tipo === 'entrada' ? (
+                            <ArrowUp className="w-4 h-4" />
+                          ) : (
+                            <ArrowDown className="w-4 h-4" />
+                          )}
+                        </div>
+                      }
+                      title={
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-base-content">
+                            {item.descricao}
+                          </span>
+
+                          <StatusBadge
+                            label="Pendente"
+                            color="warning"
+                          />
+                        </div>
+                      }
+                      meta={`${item.projeto} · ${item.categoria} · ${
+                        item.data < HOJE_MOCK ? 'venceu em' : 'vence em'
+                      } ${item.data}`}
+                      value={
+                        <span
+                          className={`font-medium ${
+                            item.tipo === 'entrada'
+                              ? 'text-secondary'
+                              : 'text-error'
+                          }`}
+                        >
+                          {valorDoLancamento(item)}
+                        </span>
+                      }
+                      actions={
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleRegistrarPagamento(item.id)}
+                        >
+                          {item.tipo === 'entrada'
+                            ? 'Registrar pago'
+                            : 'Marcar como pago'}
+                        </Button>
+                      }
                     />
                   ))}
                 </List>
-              )}
-            </>
+              </div>
+            ))
           )}
-        </Card>
-
-        <Card
-          className="lg:col-span-2"
-          title="Orçamento"
-          actions={<Link className={CLASSE_DO_LINK} to="/financeiro/orcamento">Detalhes →</Link>}
-        >
-          {isPending || !resumo ? (
-            <BarrasCarregando />
-          ) : resumo.orcamentos.length === 0 ? (
-            <p className="text-sm text-base-content/60">Nenhum orçamento cadastrado.</p>
-          ) : (
-            <div className="space-y-5">
-              {resumo.orcamentos.map((orcamento) => (
-                <ProgressBar
-                  key={orcamento.projeto}
-                  label={orcamento.projeto}
-                  valueLabel={`${formatarMoeda(orcamento.gasto)} de ${formatarMoeda(orcamento.total)} · ${porcentagem(orcamento.pct)}`}
-                  value={orcamento.pct}
-                  color={corDoOrcamento(orcamento.pct)}
-                />
-              ))}
-            </div>
-          )}
-        </Card>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Gastos por categoria">
-          {isPending || !resumo ? (
-            <BarrasCarregando />
-          ) : (
-            <BarList
-              ariaLabel="Gastos por categoria"
-              color="error"
-              emptyMessage="Sem despesas no mês."
-              items={resumo.gastosPorCategoria.map((fatia) => ({
-                id: fatia.categoria,
-                label: fatia.categoria,
-                value: fatia.valor,
-                valueLabel: formatarMoeda(fatia.valor),
-                hint: porcentagem(fatia.pct),
-              }))}
-              onItemClick={(categoria) => abrirLancamentos({ categoria })}
-              footer={
-                <span className="flex justify-between">
-                  <span>Total</span>
-                  <span className="font-semibold tabular-nums text-error">
-                    {formatarMoeda(resumo.resultado.saidas)}
-                  </span>
-                </span>
-              }
-            />
-          )}
-        </Card>
-
-        <Card title="Fontes de receita">
-          {isPending || !resumo ? (
-            <BarrasCarregando />
-          ) : (
-            <BarList
-              ariaLabel="Fontes de receita"
-              color="success"
-              emptyMessage="Sem receitas no mês."
-              items={resumo.receitasPorCategoria.map((fatia) => ({
-                id: fatia.categoria,
-                label: fatia.categoria,
-                value: fatia.valor,
-                valueLabel: formatarMoeda(fatia.valor),
-                hint: porcentagem(fatia.pct),
-              }))}
-              onItemClick={(categoria) => abrirLancamentos({ categoria })}
-              footer={
-                <span className="flex justify-between">
-                  <span>Total</span>
-                  <span className="font-semibold tabular-nums text-success">
-                    {formatarMoeda(resumo.resultado.entradas)}
-                  </span>
-                </span>
-              }
-            />
-          )}
-        </Card>
-      </div>
-
-      <Card title={`Resultado por projeto · ${nomeDoMes}`}>
-        <DataTable
-          columns={colunas}
-          rows={linhasDoProjeto}
-          getRowId={(linha) => linha.projeto}
-          onRowClick={(linha) => {
-            if (!linha.total) abrirLancamentos({ projeto: linha.projeto })
-          }}
-          loading={isPending}
-          skeletonRows={4}
-          emptyMessage="Nenhum lançamento no mês."
-        />
+        </div>
       </Card>
     </div>
   )
 }
-
-export default FinanceiroVisaoGeral
