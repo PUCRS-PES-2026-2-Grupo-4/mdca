@@ -1,5 +1,8 @@
 import type { Lancamento, NovoLancamento } from './types.ts'
 
+/** O "hoje" do mock: o protótipo se passa em 25/08/2026. Sai junto com o mock. */
+export const HOJE_MOCK = '2026-08-25'
+
 /**
  * TEMPORÁRIO: banco em memória enquanto o financial-service não expõe
  * `/financeiro/lancamentos`. Só os arquivos desta pasta conhecem este mock;

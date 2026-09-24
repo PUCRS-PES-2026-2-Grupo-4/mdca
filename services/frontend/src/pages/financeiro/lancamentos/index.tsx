@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getRouteApi } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { atualizarLancamento } from '../../../api/services/financeiro/lancamentos/atualizar-lancamento.ts'
 import { cancelarLancamento } from '../../../api/services/financeiro/lancamentos/cancelar-lancamento.ts'
 import { criarLancamento } from '../../../api/services/financeiro/lancamentos/criar-lancamento.ts'
 import { excluirLancamento } from '../../../api/services/financeiro/lancamentos/excluir-lancamento.ts'
+import { HOJE_MOCK } from '../../../api/services/financeiro/lancamentos/mock-db.ts'
 import { lancamentosQueryOptions } from '../../../api/services/financeiro/lancamentos/listar-lancamentos.ts'
 import { reativarLancamento } from '../../../api/services/financeiro/lancamentos/reativar-lancamento.ts'
 import {
@@ -40,6 +42,7 @@ import { Modal } from '../../../components/modals/modal/index.tsx'
 import { formatarMoeda, isoParaBR, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
 import { useDebouncedValue } from '../../../lib/use-debounced-value.ts'
 import LancamentoForm from './components/lancamento-form/index.tsx'
+import type { LancamentosSearch } from '../route.tsx'
 import './styles.css'
 
 const TIPOS: { value: TipoLancamento; label: string }[] = [
@@ -87,21 +90,28 @@ const ICONES_POR_TIPO: Record<TipoLancamento, string> = {
 
 type AcaoComMotivo = { lancamento: Lancamento; tipo: 'cancelar' | 'excluir' }
 
-// Enquanto o backend não existe, o "hoje" do protótipo é agosto de 2026.
-const HOJE = '2026-08-25'
+// Enquanto o backend não existe, o "hoje" vem do mock.
+const HOJE = HOJE_MOCK
 const MES_INICIAL = HOJE.slice(0, 7)
 
-function FinanceiroLancamentos() {
+const rota = getRouteApi('/financeiro/lancamentos')
+
+type FinanceiroLancamentosProps = {
+  /** Filtros vindos da URL (ex.: um clique na Visão Geral); valem como estado inicial. */
+  inicial: LancamentosSearch
+}
+
+function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
-  const [mes, setMes] = useState(MES_INICIAL)
+  const [mes, setMes] = useState(inicial.mes ?? MES_INICIAL)
   const [busca, setBusca] = useState('')
   const buscaAtrasada = useDebouncedValue(busca)
   const [tipos, setTipos] = useState<TipoLancamento[]>([])
-  const [status, setStatus] = useState<StatusLancamento[]>([])
-  const [categorias, setCategorias] = useState<string[]>([])
-  const [projetos, setProjetos] = useState<string[]>([])
+  const [status, setStatus] = useState<StatusLancamento[]>(inicial.status ? [inicial.status] : [])
+  const [categorias, setCategorias] = useState<string[]>(inicial.categoria ? [inicial.categoria] : [])
+  const [projetos, setProjetos] = useState<string[]>(inicial.projeto ? [inicial.projeto] : [])
 
   const [formAberto, setFormAberto] = useState(false)
   const [emEdicao, setEmEdicao] = useState<Lancamento | null>(null)
@@ -477,4 +487,11 @@ function FinanceiroLancamentos() {
   )
 }
 
-export default FinanceiroLancamentos
+/** Remonta a tela quando a URL traz outros filtros, para eles valerem de novo. */
+function FinanceiroLancamentosRota() {
+  const search = rota.useSearch()
+
+  return <FinanceiroLancamentos key={JSON.stringify(search)} inicial={search} />
+}
+
+export default FinanceiroLancamentosRota
