@@ -51,17 +51,17 @@ class FuncionarioService:
                 cur.execute(sql_pessoa, dados_pessoa)
                 cur.execute(sql_funcionario, dados_funcionario_comp)
             logger.info("funcionario_criado", cpf=cpf)
-            return cpf
+            return str(cpf)
         except Exception as e:
             logger.error("erro_criar_funcionario", cpf=cpf, error=str(e))
             if "duplicate key" in str(e).lower():
-                raise ConflictError("Funcionário", cpf)
-            raise DatabaseError("Erro ao criar funcionário", e)
+                raise ConflictError("Funcionário", str(cpf)) from e
+            raise DatabaseError("Erro ao criar funcionário", e) from e
 
     @staticmethod
     def buscar_funcionario_por_cpf(cpf: str) -> dict:
         sql = """
-            SELECT 
+            SELECT
                 f.cpf,
                 p.nome,
                 p.nascimento,
@@ -102,7 +102,7 @@ class FuncionarioService:
     @staticmethod
     def listar_funcionarios() -> list[dict]:
         sql = """
-            SELECT 
+            SELECT
                 f.cpf,
                 p.nome,
                 p.email,
@@ -134,14 +134,14 @@ class FuncionarioService:
         try:
             with get_cursor() as cur:
                 if dados_pessoa:
-                    campos_pessoa = [f"{chave} = %({chave})s" for chave in dados_pessoa.keys()]
+                    campos_pessoa = [f"{chave} = %({chave})s" for chave in dados_pessoa]
                     if campos_pessoa:
                         sql_pessoa = f"UPDATE pessoa SET {', '.join(campos_pessoa)} WHERE cpf = %(cpf_target)s;"
                         params_pessoa = {**dados_pessoa, "cpf_target": cpf}
                         cur.execute(sql_pessoa, params_pessoa)
 
                 if dados_funcionario:
-                    campos_func = [f"{chave} = %({chave})s" for chave in dados_funcionario.keys()]
+                    campos_func = [f"{chave} = %({chave})s" for chave in dados_funcionario]
                     if campos_func:
                         sql_func = f"UPDATE funcionario SET {', '.join(campos_func)} WHERE cpf = %(cpf_target)s;"
                         params_func = {**dados_funcionario, "cpf_target": cpf}
@@ -151,7 +151,7 @@ class FuncionarioService:
             return True
         except Exception as e:
             logger.error("erro_atualizar_funcionario", cpf=cpf, error=str(e))
-            raise DatabaseError("Erro ao atualizar funcionário", e)
+            raise DatabaseError("Erro ao atualizar funcionário", e) from e
 
     @staticmethod
     def deletar_funcionario(cpf: str) -> bool:
@@ -169,4 +169,4 @@ class FuncionarioService:
             return True
         except Exception as e:
             logger.error("erro_deletar_funcionario", cpf=cpf, error=str(e))
-            raise DatabaseError("Erro ao deletar funcionário", e)
+            raise DatabaseError("Erro ao deletar funcionário", e) from e

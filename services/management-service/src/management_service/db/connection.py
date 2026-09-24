@@ -11,10 +11,10 @@ from psycopg_pool import ConnectionPool
 
 from management_service.core.config import settings
 
-_pool: ConnectionPool | None = None
+_pool: ConnectionPool[psycopg.Connection[dict[str, Any]]] | None = None
 
 
-def get_pool() -> ConnectionPool:
+def get_pool() -> ConnectionPool[psycopg.Connection[dict[str, Any]]]:
     global _pool
     if _pool is None:
         _pool = ConnectionPool(
@@ -27,14 +27,14 @@ def get_pool() -> ConnectionPool:
 
 
 @contextmanager
-def get_connection() -> Generator[psycopg.Connection, None, None]:
+def get_connection() -> Generator[psycopg.Connection[dict[str, Any]], None, None]:
     pool = get_pool()
     with pool.connection() as conn:
         yield conn
 
 
 @contextmanager
-def get_cursor(commit: bool = True) -> Generator[psycopg.Cursor, None, None]:
+def get_cursor(commit: bool = True) -> Generator[psycopg.Cursor[dict[str, Any]], None, None]:
     with get_connection() as conn, conn.cursor() as cur:
         try:
             yield cur
@@ -46,7 +46,7 @@ def get_cursor(commit: bool = True) -> Generator[psycopg.Cursor, None, None]:
 
 
 def json_serial(obj: Any) -> Any:
-    if isinstance(obj, (datetime, date)):
+    if isinstance(obj, datetime | date):
         return obj.isoformat()
     if isinstance(obj, Decimal):
         return float(obj)

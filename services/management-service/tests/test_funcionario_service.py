@@ -8,7 +8,9 @@ from management_service.services.funcionario import FuncionarioService
 
 class TestFuncionarioService:
     @patch("management_service.services.funcionario.get_cursor")
-    def test_criar_funcionario_success(self, mock_get_cursor, sample_pessoa_data, sample_funcionario_data):
+    def test_criar_funcionario_success(
+        self, mock_get_cursor: MagicMock, sample_pessoa_data: dict, sample_funcionario_data: dict
+    ) -> None:
         mock_cursor = MagicMock()
         mock_get_cursor.return_value.__enter__.return_value = mock_cursor
 
@@ -18,7 +20,9 @@ class TestFuncionarioService:
         assert mock_cursor.execute.call_count == 2
 
     @patch("management_service.services.funcionario.get_cursor")
-    def test_criar_funcionario_conflict(self, mock_get_cursor, sample_pessoa_data, sample_funcionario_data):
+    def test_criar_funcionario_conflict(
+        self, mock_get_cursor: MagicMock, sample_pessoa_data: dict, sample_funcionario_data: dict
+    ) -> None:
         mock_cursor = MagicMock()
         mock_cursor.execute.side_effect = Exception("duplicate key value violates unique constraint")
         mock_get_cursor.return_value.__enter__.return_value = mock_cursor
@@ -27,7 +31,7 @@ class TestFuncionarioService:
             FuncionarioService.criar_funcionario(sample_pessoa_data, sample_funcionario_data)
 
     @patch("management_service.services.funcionario.get_cursor")
-    def test_buscar_funcionario_por_cpf_found(self, mock_get_cursor):
+    def test_buscar_funcionario_por_cpf_found(self, mock_get_cursor: MagicMock) -> None:
         mock_cursor = MagicMock()
         mock_cursor.fetchone.return_value = {"cpf": "123.456.789-00", "nome": "João Silva"}
         mock_get_cursor.return_value.__enter__.return_value = mock_cursor
@@ -38,7 +42,7 @@ class TestFuncionarioService:
         assert result["nome"] == "João Silva"
 
     @patch("management_service.services.funcionario.get_cursor")
-    def test_buscar_funcionario_por_cpf_not_found(self, mock_get_cursor):
+    def test_buscar_funcionario_por_cpf_not_found(self, mock_get_cursor: MagicMock) -> None:
         mock_cursor = MagicMock()
         mock_cursor.fetchone.return_value = None
         mock_get_cursor.return_value.__enter__.return_value = mock_cursor
@@ -47,7 +51,7 @@ class TestFuncionarioService:
             FuncionarioService.buscar_funcionario_por_cpf("123.456.789-00")
 
     @patch("management_service.services.funcionario.get_cursor")
-    def test_listar_funcionarios(self, mock_get_cursor):
+    def test_listar_funcionarios(self, mock_get_cursor: MagicMock) -> None:
         mock_cursor = MagicMock()
         mock_cursor.fetchall.return_value = [
             {"cpf": "123.456.789-00", "nome": "João Silva"},
@@ -61,7 +65,7 @@ class TestFuncionarioService:
         assert result[0]["nome"] == "João Silva"
 
     @patch("management_service.services.funcionario.get_cursor")
-    def test_atualizar_funcionario_success(self, mock_get_cursor, sample_pessoa_data):
+    def test_atualizar_funcionario_success(self, mock_get_cursor: MagicMock, sample_pessoa_data: dict) -> None:
         mock_cursor = MagicMock()
         mock_get_cursor.return_value.__enter__.return_value = mock_cursor
 
@@ -74,7 +78,7 @@ class TestFuncionarioService:
         assert result is True
 
     @patch("management_service.services.funcionario.get_cursor")
-    def test_deletar_funcionario_success(self, mock_get_cursor):
+    def test_deletar_funcionario_success(self, mock_get_cursor: MagicMock) -> None:
         mock_cursor = MagicMock()
         mock_get_cursor.return_value.__enter__.return_value = mock_cursor
 

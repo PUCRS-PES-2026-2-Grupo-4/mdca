@@ -21,13 +21,13 @@ class AtividadeService:
         except Exception as e:
             logger.error("erro_criar_atividade", atividade_id=atividade_id, error=str(e))
             if "duplicate key" in str(e).lower():
-                raise ConflictError("Atividade", str(atividade_id))
-            raise DatabaseError("Erro ao criar atividade", e)
+                raise ConflictError("Atividade", str(atividade_id)) from e
+            raise DatabaseError("Erro ao criar atividade", e) from e
 
     @staticmethod
     def buscar_atividade_por_id(atividade_id: int) -> dict:
         sql = """
-            SELECT 
+            SELECT
                 a.id AS atividade_id,
                 a.titulo,
                 a.data_hora,
@@ -68,7 +68,7 @@ class AtividadeService:
     ) -> bool:
         AtividadeService.buscar_atividade_por_id(atividade_id)
 
-        dados = {}
+        dados: dict[str, object] = {}
         if titulo is not None:
             dados["titulo"] = titulo
         if data_hora is not None:
@@ -88,7 +88,7 @@ class AtividadeService:
             return True
         except Exception as e:
             logger.error("erro_atualizar_atividade", atividade_id=atividade_id, error=str(e))
-            raise DatabaseError("Erro ao atualizar atividade", e)
+            raise DatabaseError("Erro ao atualizar atividade", e) from e
 
     @staticmethod
     def deletar_atividade(atividade_id: int) -> bool:
@@ -102,7 +102,7 @@ class AtividadeService:
             return True
         except Exception as e:
             logger.error("erro_deletar_atividade", atividade_id=atividade_id, error=str(e))
-            raise DatabaseError("Erro ao deletar atividade", e)
+            raise DatabaseError("Erro ao deletar atividade", e) from e
 
 
 class ParticipacaoPessoaAtividadeService:
@@ -119,7 +119,7 @@ class ParticipacaoPessoaAtividadeService:
             return True
         except Exception as e:
             logger.error("erro_registrar_participante_atividade", pessoa_cpf=pessoa_cpf, atividade_id=atividade_id, error=str(e))
-            raise DatabaseError("Erro ao registrar participante na atividade", e)
+            raise DatabaseError("Erro ao registrar participante na atividade", e) from e
 
     @staticmethod
     def marcar_presenca_atividade(pessoa_cpf: str, atividade_id: int, presenca: bool = True) -> bool:
@@ -136,7 +136,7 @@ class ParticipacaoPessoaAtividadeService:
     @staticmethod
     def listar_participantes_atividade(atividade_id: int) -> list[dict]:
         sql = """
-            SELECT 
+            SELECT
                 ppa.atividade_id,
                 a.titulo AS atividade_titulo,
                 p.cpf AS pessoa_cpf,

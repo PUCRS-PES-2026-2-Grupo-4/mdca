@@ -1,5 +1,6 @@
 import logging
 import sys
+from typing import cast
 
 import structlog
 
@@ -8,10 +9,6 @@ from management_service.core.config import settings
 
 def configure_logging() -> None:
     timestamper = structlog.processors.TimeStamper(fmt="ISO", utc=True)
-    pre_chain = [
-        structlog.stdlib.add_log_level,
-        timestamper,
-    ]
 
     structlog.configure(
         processors=[
@@ -43,4 +40,4 @@ def configure_logging() -> None:
 
 
 def get_logger(name: str) -> structlog.BoundLogger:
-    return structlog.get_logger(name)
+    return cast(structlog.BoundLogger, structlog.get_logger(name))

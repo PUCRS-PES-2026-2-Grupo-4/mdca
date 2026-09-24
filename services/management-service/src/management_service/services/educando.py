@@ -54,17 +54,17 @@ class EducandoService:
                 cur.execute(sql_pessoa, dados_pessoa)
                 cur.execute(sql_educando, dados_educando_comp)
             logger.info("educando_criado", cpf=cpf)
-            return cpf
+            return str(cpf)
         except Exception as e:
             logger.error("erro_criar_educando", cpf=cpf, error=str(e))
             if "duplicate key" in str(e).lower():
-                raise ConflictError("Educando", cpf)
-            raise DatabaseError("Erro ao criar educando", e)
+                raise ConflictError("Educando", str(cpf)) from e
+            raise DatabaseError("Erro ao criar educando", e) from e
 
     @staticmethod
     def buscar_educando_por_cpf(cpf: str) -> dict:
         sql = """
-            SELECT 
+            SELECT
                 e.cpf, p.nome, p.nascimento, p.raca, p.sexo, p.celular, p.email,
                 p.endereco_cep, p.endereco_bairro, p.endereco_numero,
                 p.nome_mae, p.nome_pai, p.escolaridade_instituicao,
@@ -87,7 +87,7 @@ class EducandoService:
     @staticmethod
     def listar_educandos() -> list[dict]:
         sql = """
-            SELECT 
+            SELECT
                 e.cpf, p.nome, p.nascimento, e.situacao_socioeconomica,
                 e.renda_familiar, e.programa_transferencia
             FROM educando e
@@ -112,13 +112,13 @@ class EducandoService:
         try:
             with get_cursor() as cur:
                 if dados_pessoa:
-                    campos_p = [f"{k} = %({k})s" for k in dados_pessoa.keys()]
+                    campos_p = [f"{k} = %({k})s" for k in dados_pessoa]
                     if campos_p:
                         sql_p = f"UPDATE pessoa SET {', '.join(campos_p)} WHERE cpf = %(cpf_target)s;"
                         cur.execute(sql_p, {**dados_pessoa, "cpf_target": cpf})
 
                 if dados_educando:
-                    campos_e = [f"{k} = %({k})s" for k in dados_educando.keys()]
+                    campos_e = [f"{k} = %({k})s" for k in dados_educando]
                     if campos_e:
                         sql_e = f"UPDATE educando SET {', '.join(campos_e)} WHERE cpf = %(cpf_target)s;"
                         cur.execute(sql_e, {**dados_educando, "cpf_target": cpf})
@@ -127,7 +127,7 @@ class EducandoService:
             return True
         except Exception as e:
             logger.error("erro_atualizar_educando", cpf=cpf, error=str(e))
-            raise DatabaseError("Erro ao atualizar educando", e)
+            raise DatabaseError("Erro ao atualizar educando", e) from e
 
     @staticmethod
     def deletar_educando(cpf: str) -> bool:
@@ -143,7 +143,7 @@ class EducandoService:
             return True
         except Exception as e:
             logger.error("erro_deletar_educando", cpf=cpf, error=str(e))
-            raise DatabaseError("Erro ao deletar educando", e)
+            raise DatabaseError("Erro ao deletar educando", e) from e
 
 
 class ResponsavelService:
@@ -162,12 +162,12 @@ class ResponsavelService:
             with get_cursor() as cur:
                 cur.execute(sql, dados_responsavel)
             logger.info("responsavel_criado", cpf=dados_responsavel["cpf"])
-            return dados_responsavel["cpf"]
+            return str(dados_responsavel["cpf"])
         except Exception as e:
             logger.error("erro_criar_responsavel", cpf=dados_responsavel.get("cpf"), error=str(e))
             if "duplicate key" in str(e).lower():
-                raise ConflictError("Responsável", dados_responsavel.get("cpf", ""))
-            raise DatabaseError("Erro ao criar responsável", e)
+                raise ConflictError("Responsável", str(dados_responsavel.get("cpf", ""))) from e
+            raise DatabaseError("Erro ao criar responsável", e) from e
 
     @staticmethod
     def buscar_responsavel_por_cpf(cpf: str) -> dict:
@@ -205,7 +205,7 @@ class ResponsavelService:
             return True
         except Exception as e:
             logger.error("erro_atualizar_responsavel", cpf=cpf, error=str(e))
-            raise DatabaseError("Erro ao atualizar responsável", e)
+            raise DatabaseError("Erro ao atualizar responsável", e) from e
 
     @staticmethod
     def deletar_responsavel(cpf: str) -> bool:
@@ -219,7 +219,7 @@ class ResponsavelService:
             return True
         except Exception as e:
             logger.error("erro_deletar_responsavel", cpf=cpf, error=str(e))
-            raise DatabaseError("Erro ao deletar responsável", e)
+            raise DatabaseError("Erro ao deletar responsável", e) from e
 
 
 class ResponsabilidadeService:
@@ -236,12 +236,12 @@ class ResponsabilidadeService:
             return True
         except Exception as e:
             logger.error("erro_vincular_responsavel", educando_cpf=educando_cpf, responsavel_cpf=responsavel_cpf, error=str(e))
-            raise DatabaseError("Erro ao vincular responsável", e)
+            raise DatabaseError("Erro ao vincular responsável", e) from e
 
     @staticmethod
     def listar_responsaveis_do_educando(educando_cpf: str) -> list[dict]:
         sql = """
-            SELECT 
+            SELECT
                 r.cpf AS responsavel_cpf,
                 r.nome AS responsavel_nome,
                 resp.vinculo,
@@ -281,12 +281,14 @@ class DoencaCronicaService:
             with get_cursor() as cur:
                 cur.execute(sql, (educando_cpf, nome_doenca, medicamento_continuo, observacoes))
                 row = cur.fetchone()
-                doenca_id = row["id"]
+                if not row:
+                    raise DatabaseError("Erro ao obter ID da doença crônica inserida")
+                doenca_id = int(row["id"])
             logger.info("doenca_cronica_adicionada", educando_cpf=educando_cpf, doenca_id=doenca_id)
             return doenca_id
         except Exception as e:
             logger.error("erro_adicionar_doenca_cronica", educando_cpf=educando_cpf, error=str(e))
-            raise DatabaseError("Erro ao adicionar doença crônica", e)
+            raise DatabaseError("Erro ao adicionar doença crônica", e) from e
 
     @staticmethod
     def listar_doencas_cronicas(educando_cpf: str) -> list[dict]:

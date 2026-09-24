@@ -1,6 +1,7 @@
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -28,7 +29,7 @@ logger = get_logger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("application_startup")
     yield
     logger.info("application_shutdown")
@@ -52,7 +53,7 @@ app.add_middleware(
 
 
 @app.exception_handler(ManagementServiceError)
-async def management_service_exception_handler(request, exc: ManagementServiceError):
+async def management_service_exception_handler(request: Request, exc: ManagementServiceError) -> JSONResponse:
     status_code = {
         "NOT_FOUND": 404,
         "CONFLICT": 409,
@@ -73,7 +74,7 @@ async def management_service_exception_handler(request, exc: ManagementServiceEr
 
 
 @app.get("/health", tags=["Health"])
-async def health_check():
+async def health_check() -> dict[str, str]:
     return {"status": "healthy", "service": "management-service"}
 
 

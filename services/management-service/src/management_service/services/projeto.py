@@ -22,12 +22,12 @@ class FinanciadorService:
             with get_cursor() as cur:
                 cur.execute(sql, dados_financiador)
             logger.info("financiador_criado", cnpj=dados_financiador["cnpj"])
-            return dados_financiador["cnpj"]
+            return str(dados_financiador["cnpj"])
         except Exception as e:
             logger.error("erro_criar_financiador", cnpj=dados_financiador.get("cnpj"), error=str(e))
             if "duplicate key" in str(e).lower():
-                raise ConflictError("Financiador", dados_financiador.get("cnpj", ""))
-            raise DatabaseError("Erro ao criar financiador", e)
+                raise ConflictError("Financiador", str(dados_financiador.get("cnpj", ""))) from e
+            raise DatabaseError("Erro ao criar financiador", e) from e
 
     @staticmethod
     def buscar_financiador_por_cnpj(cnpj: str) -> dict:
@@ -65,7 +65,7 @@ class FinanciadorService:
             return True
         except Exception as e:
             logger.error("erro_atualizar_financiador", cnpj=cnpj, error=str(e))
-            raise DatabaseError("Erro ao atualizar financiador", e)
+            raise DatabaseError("Erro ao atualizar financiador", e) from e
 
     @staticmethod
     def deletar_financiador(cnpj: str) -> bool:
@@ -79,7 +79,7 @@ class FinanciadorService:
             return True
         except Exception as e:
             logger.error("erro_deletar_financiador", cnpj=cnpj, error=str(e))
-            raise DatabaseError("Erro ao deletar financiador", e)
+            raise DatabaseError("Erro ao deletar financiador", e) from e
 
 
 class ProjetoService:
@@ -103,13 +103,13 @@ class ProjetoService:
         except Exception as e:
             logger.error("erro_criar_projeto", projeto_id=projeto_id, error=str(e))
             if "duplicate key" in str(e).lower():
-                raise ConflictError("Projeto", str(projeto_id))
-            raise DatabaseError("Erro ao criar projeto", e)
+                raise ConflictError("Projeto", str(projeto_id)) from e
+            raise DatabaseError("Erro ao criar projeto", e) from e
 
     @staticmethod
     def buscar_projeto_por_id(projeto_id: int) -> dict:
         sql = """
-            SELECT 
+            SELECT
                 p.id, p.nome AS projeto_nome, p.data_inicio, p.data_fim, p.tipo,
                 f.cnpj AS financiador_cnpj, f.nome AS financiador_nome, f.representante
             FROM projeto p
@@ -128,7 +128,7 @@ class ProjetoService:
     @staticmethod
     def listar_projetos() -> list[dict]:
         sql = """
-            SELECT 
+            SELECT
                 p.id, p.nome, p.tipo, p.data_inicio, p.data_fim,
                 f.nome AS financiador_nome
             FROM projeto p
@@ -156,7 +156,7 @@ class ProjetoService:
             return True
         except Exception as e:
             logger.error("erro_atualizar_projeto", projeto_id=projeto_id, error=str(e))
-            raise DatabaseError("Erro ao atualizar projeto", e)
+            raise DatabaseError("Erro ao atualizar projeto", e) from e
 
     @staticmethod
     def deletar_projeto(projeto_id: int) -> bool:
@@ -166,7 +166,7 @@ class ProjetoService:
             with get_cursor() as cur:
                 cur.execute("DELETE FROM participacao_pessoa_projeto WHERE projeto_id = %s;", (projeto_id,))
                 cur.execute("""
-                    DELETE FROM participacao_pessoa_atividade 
+                    DELETE FROM participacao_pessoa_atividade
                     WHERE atividade_id IN (SELECT id FROM atividade WHERE projeto_id = %s);
                 """, (projeto_id,))
                 cur.execute("DELETE FROM atividade WHERE projeto_id = %s;", (projeto_id,))
@@ -175,7 +175,7 @@ class ProjetoService:
             return True
         except Exception as e:
             logger.error("erro_deletar_projeto", projeto_id=projeto_id, error=str(e))
-            raise DatabaseError("Erro ao deletar projeto", e)
+            raise DatabaseError("Erro ao deletar projeto", e) from e
 
 
 class ParticipacaoPessoaProjetoService:
@@ -189,12 +189,12 @@ class ParticipacaoPessoaProjetoService:
             return True
         except Exception as e:
             logger.error("erro_vincular_pessoa_projeto", pessoa_cpf=pessoa_cpf, projeto_id=projeto_id, error=str(e))
-            raise DatabaseError("Erro ao vincular pessoa ao projeto", e)
+            raise DatabaseError("Erro ao vincular pessoa ao projeto", e) from e
 
     @staticmethod
     def listar_pessoas_do_projeto(projeto_id: int) -> list[dict]:
         sql = """
-            SELECT 
+            SELECT
                 ppp.projeto_id,
                 p.cpf,
                 p.nome,

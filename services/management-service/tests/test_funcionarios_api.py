@@ -1,21 +1,16 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-import pytest
 from fastapi.testclient import TestClient
 
-from management_service.main import app
-
-
-@pytest.fixture
-def client():
-    with TestClient(app) as client:
-        yield client
+from management_service.core.exceptions import ConflictError, NotFoundError
 
 
 class TestFuncionariosAPI:
     @patch("management_service.api.funcionarios.FuncionarioService.criar_funcionario")
     @patch("management_service.api.funcionarios.FuncionarioService.buscar_funcionario_por_cpf")
-    def test_criar_funcionario_success(self, mock_buscar, mock_criar, client, sample_pessoa_data, sample_funcionario_data):
+    def test_criar_funcionario_success(
+        self, mock_buscar: MagicMock, mock_criar: MagicMock, client: TestClient, sample_pessoa_data: dict, sample_funcionario_data: dict
+    ) -> None:
         mock_criar.return_value = sample_pessoa_data["cpf"]
         mock_buscar.return_value = {
             "cpf": sample_pessoa_data["cpf"],
@@ -33,8 +28,9 @@ class TestFuncionariosAPI:
         assert response.json()["cpf"] == sample_pessoa_data["cpf"]
 
     @patch("management_service.api.funcionarios.FuncionarioService.criar_funcionario")
-    def test_criar_funcionario_conflict(self, mock_criar, client, sample_pessoa_data, sample_funcionario_data):
-        from management_service.core.exceptions import ConflictError
+    def test_criar_funcionario_conflict(
+        self, mock_criar: MagicMock, client: TestClient, sample_pessoa_data: dict, sample_funcionario_data: dict
+    ) -> None:
         mock_criar.side_effect = ConflictError("Funcionário", sample_pessoa_data["cpf"])
 
         response = client.post("/funcionarios/", json={
@@ -45,7 +41,7 @@ class TestFuncionariosAPI:
         assert response.status_code == 409
 
     @patch("management_service.api.funcionarios.FuncionarioService.buscar_funcionario_por_cpf")
-    def test_buscar_funcionario_success(self, mock_buscar, client):
+    def test_buscar_funcionario_success(self, mock_buscar: MagicMock, client: TestClient) -> None:
         mock_buscar.return_value = {
             "cpf": "123.456.789-00",
             "nome": "João Silva",
@@ -59,8 +55,7 @@ class TestFuncionariosAPI:
         assert response.json()["cpf"] == "123.456.789-00"
 
     @patch("management_service.api.funcionarios.FuncionarioService.buscar_funcionario_por_cpf")
-    def test_buscar_funcionario_not_found(self, mock_buscar, client):
-        from management_service.core.exceptions import NotFoundError
+    def test_buscar_funcionario_not_found(self, mock_buscar: MagicMock, client: TestClient) -> None:
         mock_buscar.side_effect = NotFoundError("Funcionário", "123.456.789-00")
 
         response = client.get("/funcionarios/123.456.789-00")
@@ -68,7 +63,7 @@ class TestFuncionariosAPI:
         assert response.status_code == 404
 
     @patch("management_service.api.funcionarios.FuncionarioService.listar_funcionarios")
-    def test_listar_funcionarios(self, mock_listar, client):
+    def test_listar_funcionarios(self, mock_listar: MagicMock, client: TestClient) -> None:
         mock_listar.return_value = [
             {"cpf": "123.456.789-00", "nome": "João Silva", "email": "joao@email.com"},
         ]
@@ -80,7 +75,7 @@ class TestFuncionariosAPI:
 
     @patch("management_service.api.funcionarios.FuncionarioService.atualizar_funcionario")
     @patch("management_service.api.funcionarios.FuncionarioService.buscar_funcionario_por_cpf")
-    def test_atualizar_funcionario_success(self, mock_buscar, mock_atualizar, client):
+    def test_atualizar_funcionario_success(self, mock_buscar: MagicMock, mock_atualizar: MagicMock, client: TestClient) -> None:
         mock_buscar.return_value = {
             "cpf": "123.456.789-00",
             "nome": "João Silva Atualizado",
@@ -96,15 +91,14 @@ class TestFuncionariosAPI:
         assert response.json()["nome"] == "João Silva Atualizado"
 
     @patch("management_service.api.funcionarios.FuncionarioService.deletar_funcionario")
-    def test_deletar_funcionario_success(self, mock_deletar, client):
+    def test_deletar_funcionario_success(self, mock_deletar: MagicMock, client: TestClient) -> None:
         response = client.delete("/funcionarios/123.456.789-00")
 
         assert response.status_code == 204
         mock_deletar.assert_called_once_with("123.456.789-00")
 
     @patch("management_service.api.funcionarios.FuncionarioService.deletar_funcionario")
-    def test_deletar_funcionario_not_found(self, mock_deletar, client):
-        from management_service.core.exceptions import NotFoundError
+    def test_deletar_funcionario_not_found(self, mock_deletar: MagicMock, client: TestClient) -> None:
         mock_deletar.side_effect = NotFoundError("Funcionário", "123.456.789-00")
 
         response = client.delete("/funcionarios/123.456.789-00")

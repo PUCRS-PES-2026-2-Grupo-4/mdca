@@ -1,12 +1,15 @@
+from collections.abc import Generator
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 from management_service.main import app
 
 
 @pytest.fixture
-def mock_settings():
+def mock_settings() -> Generator[MagicMock, None, None]:
     with patch("management_service.core.config.settings") as mock:
         mock.postgres_host = "localhost"
         mock.postgres_port = 5432
@@ -20,14 +23,13 @@ def mock_settings():
 
 
 @pytest.fixture
-def client():
-    from fastapi.testclient import TestClient
+def client() -> Generator[TestClient, None, None]:
     with TestClient(app) as client:
         yield client
 
 
 @pytest.fixture
-def mock_db_connection():
+def mock_db_connection() -> Generator[MagicMock, None, None]:
     with patch("management_service.db.connection.get_cursor") as mock:
         cursor_mock = MagicMock()
         mock.return_value.__enter__.return_value = cursor_mock
@@ -35,7 +37,7 @@ def mock_db_connection():
 
 
 @pytest.fixture
-def sample_pessoa_data():
+def sample_pessoa_data() -> dict[str, str]:
     return {
         "cpf": "123.456.789-00",
         "nascimento": "1990-01-01",
@@ -62,7 +64,7 @@ def sample_pessoa_data():
 
 
 @pytest.fixture
-def sample_funcionario_data():
+def sample_funcionario_data() -> dict[str, str]:
     return {
         "cnpj": "12.345.678/0001-90",
         "ctps": "1234567/SP",
@@ -70,7 +72,7 @@ def sample_funcionario_data():
 
 
 @pytest.fixture
-def sample_educando_data():
+def sample_educando_data() -> dict[str, Any]:
     return {
         "situacao_socioeconomica": "Vulnerável",
         "num_pessoas_familia": 4,
@@ -82,7 +84,7 @@ def sample_educando_data():
 
 
 @pytest.fixture
-def sample_responsavel_data():
+def sample_responsavel_data() -> dict[str, str]:
     return {
         "cpf": "987.654.321-00",
         "nome": "Maria Silva",
@@ -96,7 +98,7 @@ def sample_responsavel_data():
 
 
 @pytest.fixture
-def sample_financiador_data():
+def sample_financiador_data() -> dict[str, str]:
     return {
         "cnpj": "12.345.678/0001-90",
         "representante": "Carlos Santos",
@@ -109,7 +111,7 @@ def sample_financiador_data():
 
 
 @pytest.fixture
-def sample_projeto_data():
+def sample_projeto_data() -> dict[str, Any]:
     return {
         "id": 1,
         "nome": "Projeto Teste",
@@ -121,7 +123,7 @@ def sample_projeto_data():
 
 
 @pytest.fixture
-def sample_atividade_data():
+def sample_atividade_data() -> dict[str, Any]:
     return {
         "id": 1,
         "titulo": "Oficina de Matemática",
