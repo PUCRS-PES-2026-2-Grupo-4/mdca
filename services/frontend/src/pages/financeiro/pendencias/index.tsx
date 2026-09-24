@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
-import { HOJE_MOCK } from '../../../api/services/financeiro/lancamentos/mock-db.ts'
-import type { Lancamento } from '../../../api/services/financeiro/lancamentos/types.ts'
-import { resumoFinanceiroQueryOptions } from '../../../api/services/financeiro/visao-geral/obter-resumo.ts'
+import { HOJE_MOCK } from '../../../api/services/financeiro/lancamentos/mock-db'
+import type { Lancamento } from '../../../api/services/financeiro/lancamentos/types'
+import { resumoFinanceiroQueryOptions } from '../../../api/services/financeiro/visao-geral/obter-resumo'
 
 import { PageHeader } from '../../../components/layout/page-header'
 import Card from '../../../components/cards/card'
@@ -49,22 +49,7 @@ const MOCK_PROJECAO = [
   { marco: '+30d', saldo: 22820 },
 ]
 
-function obterPeriodo(data: string): string {
-  if (data < HOJE_MOCK) return 'atrasadas'
-  if (data === HOJE_MOCK) return 'hoje'
-
-  const hoje = new Date(`${HOJE_MOCK}T00:00:00`)
-  const vencimento = new Date(`${data}T00:00:00`)
-
-  const diffMs = vencimento.getTime() - hoje.getTime()
-  const diffDias = Math.ceil(diffMs / (1000 * 60 * 60 * 24))
-
-  if (diffDias <= 7) return '7d'
-  return '30d'
-}
-
 function rotuloData(data: string): string {
-  if (data < HOJE_MOCK) return 'ATRASADAS'
   if (data === HOJE_MOCK) return 'HOJE'
 
   const dataObj = new Date(`${data}T00:00:00`)
@@ -82,16 +67,21 @@ function agruparPorData(lancamentos: Lancamento[]) {
   const grupos = new Map<string, Lancamento[]>()
 
   for (const lancamento of lancamentos) {
-    const items = grupos.get(lancamento.data) ?? []
+    const chave = lancamento.data < HOJE_MOCK ? 'atrasadas' : lancamento.data
+    const items = grupos.get(chave) ?? []
     items.push(lancamento)
-    grupos.set(lancamento.data, items)
+    grupos.set(chave, items)
   }
 
   return Array.from(grupos.entries())
-    .sort(([dataA], [dataB]) => dataA.localeCompare(dataB))
-    .map(([data, items]) => ({
-      data,
-      dataLabel: rotuloData(data),
+    .sort(([chaveA], [chaveB]) => {
+      if (chaveA === 'atrasadas') return -1
+      if (chaveB === 'atrasadas') return 1
+      return chaveA.localeCompare(chaveB)
+    })
+    .map(([chave, items]) => ({
+      data: chave,
+      dataLabel: chave === 'atrasadas' ? 'ATRASADAS' : rotuloData(chave),
       items,
     }))
 }
@@ -119,15 +109,26 @@ export default function PendenciasPage() {
 
   const pendenciasFiltradas = useMemo(() => {
     return pendencias.filter((lancamento) => {
-      const periodoLancamento = obterPeriodo(lancamento.data)
-
-      const pertenceAoPeriodo =
-        periodo === 'todas' || periodoLancamento === periodo
-
       const pertenceAoProjeto =
         projeto === 'todos' || lancamento.projeto === projeto
+      
+      if (!pertenceAoProjeto) return false
 
-      return pertenceAoPeriodo && pertenceAoProjeto
+      if (periodo === 'todas') return true
+      if (periodo === 'atrasadas') return lancamento.data < HOJE_MOCK
+      if (periodo === 'hoje') return lancamento.data === HOJE_MOCK
+
+      const hoje = new Date(`${HOJE_MOCK}T00:00:00`).getTime()
+      const vencimento = new Date(`${lancamento.data}T00:00:00`).getTime()
+      const diffDias = Math.ceil((vencimento - hoje) / (1000 * 60 * 60 * 24))
+
+      // Próximos 7 dias (incluindo hoje, excluindo atrasadas)
+      if (periodo === '7d') return diffDias >= 0 && diffDias <= 7
+      
+      // Próximos 30 dias (incluindo hoje, excluindo atrasadas e limites além de 30)
+      if (periodo === '30d') return diffDias >= 0 && diffDias <= 30
+
+      return false
     })
   }, [pendencias, periodo, projeto])
 
@@ -148,23 +149,7 @@ export default function PendenciasPage() {
      * mutation enviada pelo frontend) deve gerar um novo 'lançamento'
      * financeiro automaticamente, herdando TODAS as informações da
      * pendência (valor, tipo, projeto, metadados, etc).
-     *
-     * Substitua o comportamento abaixo por uma mutation do TanStack Query:
-     *
-     * const queryClient = useQueryClient();
-     * const { mutate: pagarPendencia } = useMutation({
-     *   mutationFn: (lancamentoId: number) => pagarLancamento(lancamentoId),
-     *   onSuccess: () => {
-     *     queryClient.invalidateQueries({ queryKey: ['pendencias'] });
-     *     queryClient.invalidateQueries({ queryKey: ['PENDENCIAS'] });
-     *     toast({ type: 'success', message: 'Lançamento gerado com sucesso!' });
-     *   },
-     * });
-     *
-     * pagarPendencia(id);
-     * -------------------------------------------------------------
      */
-
     console.log('Registrar pagamento da pendência:', id)
   }
 
