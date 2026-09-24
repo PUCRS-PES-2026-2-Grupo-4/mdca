@@ -9,5 +9,6 @@
 
 export async function removerOrcamento(id: number): Promise<void> {
   // O apiClient já deve ter a baseURL e o token injetados internamente
-// await apiClient.delete(`/orcamentos/${id}`)
+  // await apiClient.delete(`/orcamentos/${id}`)
+  void id
 }
