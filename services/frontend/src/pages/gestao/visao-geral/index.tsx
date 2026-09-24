@@ -2,6 +2,8 @@ import './styles.css'
 import Card from '../../../components/cards/card/index.tsx'
 import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
+import { useTheme } from '../../../lib/use-theme.ts'
+import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 
 // ================================== MOCK ==================================================
 type StatusProjeto = 'andamento' | 'planejamento' | 'concluido'
@@ -46,6 +48,7 @@ function obterMesAnoAtual(): string {
 }
 
 function GestaoVisaoGeral() {
+  const [theme, setTheme] = useTheme()
   const emAndamento = projetos.filter((projeto) => projeto.status === 'andamento')
   const emPlanejamento = projetos.filter((projeto) => projeto.status === 'planejamento')
   const concluidos = projetos.filter((projeto) => projeto.status === 'concluido')
@@ -70,10 +73,12 @@ function GestaoVisaoGeral() {
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
       <header className="flex items-start justify-between">
-        <div>
-          <PageHeader title="Visão geral" subtitle={obterMesAnoAtual()} />
-        </div>
-        <ThemeToggle />
+        <PageHeader title="Visão geral" subtitle={obterMesAnoAtual()} />
+        <ActionBar rightContent={
+          <>
+          <ThemeToggle theme={theme} onChange={setTheme} />
+          </>
+        } />
       </header>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
