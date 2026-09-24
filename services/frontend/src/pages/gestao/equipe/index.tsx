@@ -4,6 +4,7 @@ import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import Card from '../../../components/cards/card/index.tsx'
 import { Modal } from '../../../components/modals/modal/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
+import ChipGroup from '../../../components/filters/chip-group'
 import Select from '../../../components/inputs/select/index.tsx'
 import TextField from '../../../components/inputs/text-field/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
@@ -11,140 +12,112 @@ import StatusBadge, { type StatusBadgeColor } from '../../../components/badges/s
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
 import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 
-// `funcao`, `status`, `data_ingresso` e a distinção "voluntário" não existem
-// no create_tables.sql: `pessoa` cobre nome/email/telefone, `funcionario`
-// só diferencia quem é funcionário formal (cnpj/ctps) e não modela
-// voluntário nenhum, e os projetos vinculados viriam de
-// `participacao_pessoa_projeto` (join com `projeto`). Mantido assim para
-// bater com o layout aprovado; alinhar com o backend quando o endpoint
-// de equipe existir.
 type TipoMembro = 'funcionario' | 'voluntario'
-type StatusMembro = 'ativo' | 'inativo'
 
 type Membro = {
-  id: number
+  cpf: string
   nome: string
-  funcao: string
-  tipo: TipoMembro
-  status: StatusMembro
   email: string
   telefone: string
-  dataIngresso: string
+  tipo: TipoMembro
+  cnpj?: string
+  ctps?: string
   projetosVinculados: string[]
 }
 
-const tipoLabel: Record<TipoMembro, { label: string; color: StatusBadgeColor }> = {
+const tipoConfig: Record<TipoMembro, { label: string; color: StatusBadgeColor }> = {
   funcionario: { label: 'Funcionário', color: 'info' },
   voluntario: { label: 'Voluntário', color: 'warning' },
 }
 
-const tipoOptions = Object.entries(tipoLabel).map(([value, { label }]) => ({value, label,}))
+const tipoOptions = Object.entries(tipoConfig).map(([value, { label }]) => ({ value, label }))
 
-const statusConfig: Record<StatusMembro, { label: string; color: StatusBadgeColor }> = {
-  ativo: { label: 'Ativo', color: 'success' },
-  inativo: { label: 'Inativo', color: 'error' },
-}
-
-const statusOptions = Object.entries(statusConfig).map(([value, { label }]) => ({ value, label }))
-
-// Mock local dos projetos existentes, só para preencher o seletor de "Projetos vinculados".
+// Mock local dos projetos existentes, só para preencher "Projetos vinculados".
 const projetosDisponiveis = [
-  'Reforço Escolar',
-  'Futsal Comunitário',
-  'Oficina de Teatro',
-  'Inclusão Digital',
-  'Saúde em Movimento',
+  { value: 'Reforço Escolar', label: 'Reforço Escolar' },
+  { value: 'Futsal Comunitário', label: 'Futsal Comunitário' },
+  { value: 'Oficina de Teatro', label: 'Oficina de Teatro' },
+  { value: 'Inclusão Digital', label: 'Inclusão Digital' },
+  { value: 'Saúde em Movimento', label: 'Saúde em Movimento' },
 ]
 
 // Mock local só para a tela funcionar antes de existir
 const membrosIniciais: Membro[] = [
   {
-    id: 1,
+    cpf: '111.111.111-11',
     nome: 'Ana Ferreira',
-    funcao: 'Coordenadora Pedagógica',
-    tipo: 'funcionario',
-    status: 'ativo',
     email: 'ana@ong.org',
     telefone: '(11) 91111-0001',
-    dataIngresso: '01/01/2025',
+    tipo: 'funcionario',
+    cnpj: '11.111.111/0001-11',
+    ctps: '1111111',
     projetosVinculados: ['Reforço Escolar', 'Inclusão Digital'],
   },
   {
-    id: 2,
+    cpf: '222.222.222-22',
     nome: 'Diana Souza',
-    funcao: 'Professora de Teatro',
-    tipo: 'voluntario',
-    status: 'ativo',
     email: 'diana@email.com',
     telefone: '(11) 91111-0002',
-    dataIngresso: '01/06/2025',
+    tipo: 'voluntario',
     projetosVinculados: ['Oficina de Teatro', 'Saúde em Movimento'],
   },
   {
-    id: 3,
+    cpf: '333.333.333-33',
     nome: 'Carlos Mendes',
-    funcao: 'Técnico de Futsal',
-    tipo: 'funcionario',
-    status: 'ativo',
     email: 'carlos@ong.org',
     telefone: '(11) 91111-0003',
-    dataIngresso: '15/01/2026',
+    tipo: 'funcionario',
+    cnpj: '33.333.333/0001-33',
+    ctps: '3333333',
     projetosVinculados: ['Futsal Comunitário'],
   },
   {
-    id: 4,
+    cpf: '444.444.444-44',
     nome: 'Fernanda Costa',
-    funcao: 'Enfermeira Voluntária',
-    tipo: 'voluntario',
-    status: 'ativo',
     email: 'fer@email.com',
     telefone: '(11) 91111-0004',
-    dataIngresso: '05/01/2026',
+    tipo: 'voluntario',
     projetosVinculados: ['Saúde em Movimento', 'Reforço Escolar'],
   },
   {
-    id: 5,
+    cpf: '555.555.555-55',
     nome: 'Eduardo Lima',
-    funcao: 'Instrutor de Informática',
-    tipo: 'funcionario',
-    status: 'ativo',
     email: 'edu@ong.org',
     telefone: '(11) 91111-0005',
-    dataIngresso: '28/01/2026',
+    tipo: 'funcionario',
+    cnpj: '55.555.555/0001-55',
+    ctps: '5555555',
     projetosVinculados: ['Inclusão Digital'],
   },
   {
-    id: 6,
+    cpf: '666.666.666-66',
     nome: 'Gabriel Nunes',
-    funcao: 'Monitor',
-    tipo: 'voluntario',
-    status: 'inativo',
     email: 'gab@email.com',
     telefone: '(11) 91111-0006',
-    dataIngresso: '02/02/2026',
+    tipo: 'voluntario',
     projetosVinculados: ['Reforço Escolar'],
   },
 ]
 
 type MembroFormState = {
+  cpf: string
   nome: string
-  funcao: string
-  tipo: TipoMembro
-  status: StatusMembro
   email: string
   telefone: string
-  dataIngresso: string
+  tipo: TipoMembro
+  cnpj: string
+  ctps: string
   projetosVinculados: string[]
 }
 
 const formVazio: MembroFormState = {
+  cpf: '',
   nome: '',
-  funcao: '',
-  tipo: 'funcionario',
-  status: 'ativo',
   email: '',
   telefone: '',
-  dataIngresso: '',
+  tipo: 'funcionario',
+  cnpj: '',
+  ctps: '',
   projetosVinculados: [],
 }
 
@@ -163,28 +136,28 @@ function obterIniciais(nome: string): string {
 function GestaoEquipe() {
   const [membros, setMembros] = useState<Membro[]>(membrosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
-  const [membroEmEdicaoId, setMembroEmEdicaoId] = useState<number | null>(null)
+  const [cpfEmEdicao, setCpfEmEdicao] = useState<string | null>(null)
   const [form, setForm] = useState<MembroFormState>(formVazio)
   const [erros, setErros] = useState<Partial<Record<keyof MembroFormState, string>>>({})
   const [membroParaExcluir, setMembroParaExcluir] = useState<Membro | null>(null)
 
   const abrirModalCriacao = () => {
-    setMembroEmEdicaoId(null)
+    setCpfEmEdicao(null)
     setForm(formVazio)
     setErros({})
     setModalAberto(true)
   }
 
   const abrirModalEdicao = (membro: Membro) => {
-    setMembroEmEdicaoId(membro.id)
+    setCpfEmEdicao(membro.cpf)
     setForm({
+      cpf: membro.cpf,
       nome: membro.nome,
-      funcao: membro.funcao,
-      tipo: membro.tipo,
-      status: membro.status,
       email: membro.email,
       telefone: membro.telefone,
-      dataIngresso: membro.dataIngresso,
+      tipo: membro.tipo,
+      cnpj: membro.cnpj ?? '',
+      ctps: membro.ctps ?? '',
       projetosVinculados: membro.projetosVinculados,
     })
     setErros({})
@@ -194,13 +167,12 @@ function GestaoEquipe() {
   const fecharModal = () => setModalAberto(false)
 
   const abrirModalExclusao = (membro: Membro) => setMembroParaExcluir(membro)
-
   const fecharModalExclusao = () => setMembroParaExcluir(null)
 
   const confirmarExclusao = () => {
     if (!membroParaExcluir) return
-    //trocar pelo DELETE de api/services/gestao/equipe quando existir.
-    setMembros((atual) => atual.filter((item) => item.id !== membroParaExcluir.id))
+    // trocar pelo DELETE de api/services/gestao/equipe quando existir.
+    setMembros((atual) => atual.filter((item) => item.cpf !== membroParaExcluir.cpf))
     setMembroParaExcluir(null)
   }
 
@@ -212,21 +184,22 @@ function GestaoEquipe() {
   }
 
   const alternarProjetoVinculado = (projeto: string) => {
-    setForm((atual) => {
-      const jaSelecionado = atual.projetosVinculados.includes(projeto)
-      return {
-        ...atual,
-        projetosVinculados: jaSelecionado
-          ? atual.projetosVinculados.filter((item) => item !== projeto)
-          : [...atual.projetosVinculados, projeto],
-      }
-    })
-  }
+  setForm((atual) => {
+    const selecionado = atual.projetosVinculados.includes(projeto)
+
+    return {
+      ...atual,
+      projetosVinculados: selecionado
+        ? atual.projetosVinculados.filter((item) => item !== projeto)
+        : [...atual.projetosVinculados, projeto],
+    }
+  })
+}
 
   const validar = (): boolean => {
     const novosErros: Partial<Record<keyof MembroFormState, string>> = {}
     if (!form.nome.trim()) novosErros.nome = 'Informe o nome completo.'
-    if (!form.funcao.trim()) novosErros.funcao = 'Informe a função.'
+    if (!form.cpf.trim()) novosErros.cpf = 'Informe o CPF.'
     setErros(novosErros)
     return Object.keys(novosErros).length === 0
   }
@@ -235,29 +208,23 @@ function GestaoEquipe() {
     event.preventDefault()
     if (!validar()) return
 
-    const dadosDoFormulario = {
+    const dadosDoFormulario: Membro = {
+      cpf: form.cpf.trim(),
       nome: form.nome.trim(),
-      funcao: form.funcao.trim(),
-      tipo: form.tipo,
-      status: form.status,
       email: form.email.trim(),
       telefone: form.telefone.trim(),
-      dataIngresso: form.dataIngresso,
+      tipo: form.tipo,
+      cnpj: form.tipo === 'funcionario' ? form.cnpj.trim() || undefined : undefined,
+      ctps: form.tipo === 'funcionario' ? form.ctps.trim() || undefined : undefined,
       projetosVinculados: form.projetosVinculados,
     }
 
-    if (membroEmEdicaoId !== null) {
-      //trocar pelo PUT/PATCH de api/services/gestao/equipe quando existir.
-      setMembros((atual) =>
-        atual.map((membro) => (membro.id === membroEmEdicaoId ? { ...membro, ...dadosDoFormulario } : membro)),
-      )
+    if (cpfEmEdicao !== null) {
+      // TODO: trocar pelo PUT/PATCH de api/services/gestao/equipe quando existir.
+      setMembros((atual) => atual.map((membro) => (membro.cpf === cpfEmEdicao ? dadosDoFormulario : membro)))
     } else {
-      //trocar pelo POST de api/services/gestao/equipe quando existir.
-      const novoMembro: Membro = {
-        id: Math.max(0, ...membros.map((membro) => membro.id)) + 1,
-        ...dadosDoFormulario,
-      }
-      setMembros((atual) => [novoMembro, ...atual])
+      // TODO: trocar pelo POST de api/services/gestao/equipe quando existir.
+      setMembros((atual) => [dadosDoFormulario, ...atual])
     }
 
     setModalAberto(false)
@@ -276,25 +243,19 @@ function GestaoEquipe() {
         </div>
       ),
     },
-    { key: 'funcao', header: 'Função' },
+    { key: 'cpf', header: 'CPF' },
     {
       key: 'tipo',
       header: 'Tipo',
-      render: (row) => <StatusBadge label={tipoLabel[row.tipo].label} color={tipoLabel[row.tipo].color} />,
+      render: (row) => <StatusBadge label={tipoConfig[row.tipo].label} color={tipoConfig[row.tipo].color} />,
     },
     { key: 'email', header: 'E-mail' },
     { key: 'telefone', header: 'Telefone' },
-    { key: 'dataIngresso', header: 'Ingresso' },
     {
       key: 'projetos',
       header: 'Projetos',
       align: 'center',
       render: (row) => row.projetosVinculados.length,
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (row) => <StatusBadge label={statusConfig[row.status].label} color={statusConfig[row.status].color} />,
     },
     {
       key: 'acoes',
@@ -332,16 +293,12 @@ function GestaoEquipe() {
 
       <Card
         title={<span className="text-sm font-semibold uppercase tracking-wide">Funcionários e voluntários</span>}
-        actions={
-          <span className="text-sm text-base-content/60">
-            {membros.filter((membro) => membro.status === 'ativo').length} ativos
-          </span>
-        }
+        actions={<span className="text-sm text-base-content/60">{membros.length} membros</span>}
       >
         <DataTable
           columns={columns}
           rows={membros}
-          getRowId={(row) => row.id}
+          getRowId={(row) => row.cpf}
           emptyMessage="Nenhum membro cadastrado ainda."
           emptyAction={
             <Button color="primary" size="sm" onClick={abrirModalCriacao}>
@@ -354,7 +311,7 @@ function GestaoEquipe() {
       <Modal
         isOpen={modalAberto}
         onClose={fecharModal}
-        title={membroEmEdicaoId === null ? 'Cadastrar Membro' : 'Editar Membro'}
+        title={cpfEmEdicao === null ? 'Cadastrar Membro' : 'Editar Membro'}
       >
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -366,17 +323,13 @@ function GestaoEquipe() {
               error={erros.nome}
             />
             <TextField
-              label="Função *"
-              placeholder="Ex: Monitor, Instrutor..."
-              value={form.funcao}
-              onChange={atualizarCampo('funcao')}
-              error={erros.funcao}
+              label="CPF *"
+              placeholder="000.000.000-00"
+              value={form.cpf}
+              onChange={atualizarCampo('cpf')}
+              error={erros.cpf}
+              disabled={cpfEmEdicao !== null}
             />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Select label="Tipo" options={tipoOptions} value={form.tipo} onChange={atualizarCampo('tipo')} />
-            <Select label="Status" options={statusOptions} value={form.status} onChange={atualizarCampo('status')} />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -395,32 +348,31 @@ function GestaoEquipe() {
             />
           </div>
 
-          <TextField
-            label="Data de ingresso"
-            placeholder="DD/MM/AAAA"
-            value={form.dataIngresso}
-            onChange={atualizarCampo('dataIngresso')}
-          />
+          <Select label="Tipo" options={tipoOptions} value={form.tipo} onChange={atualizarCampo('tipo')} />
 
-          <fieldset className="fieldset">
-            <legend className="fieldset-label">Projetos vinculados</legend>
-            <div className="flex flex-wrap gap-2">
-              {projetosDisponiveis.map((projeto) => {
-                const selecionado = form.projetosVinculados.includes(projeto)
-                return (
-                  <button
-                    key={projeto}
-                    type="button"
-                    aria-pressed={selecionado}
-                    onClick={() => alternarProjetoVinculado(projeto)}
-                    className={`btn btn-sm rounded-full ${selecionado ? 'btn-primary' : 'btn-outline'}`}
-                  >
-                    {projeto}
-                  </button>
-                )
-              })}
+          {form.tipo === 'funcionario' && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <TextField
+                label="CNPJ"
+                placeholder="00.000.000/0000-00"
+                value={form.cnpj}
+                onChange={atualizarCampo('cnpj')}
+              />
+              <TextField
+                label="CTPS"
+                placeholder="Número da CTPS"
+                value={form.ctps}
+                onChange={atualizarCampo('ctps')}
+              />
             </div>
-          </fieldset>
+          )}
+
+          <ChipGroup
+            label="Projetos vinculados"
+            options={projetosDisponiveis}
+            selected={form.projetosVinculados}
+            onToggle={alternarProjetoVinculado}
+          />
 
           <div className="mt-2 flex gap-3">
             <Button type="submit" color="primary" className="flex-1">
