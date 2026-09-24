@@ -38,8 +38,10 @@ frontend/
     │   └── services/         # APIs do backend separadas por domínio
     │       ├── auth/
     │       ├── financeiro/
-    │       │   └── lancamentos/
-    │       │       └── criar-lancamento.ts
+    │       │   ├── lancamentos/
+    │       │   │   └── criar-lancamento.ts
+    │       │   ├── orcamentos/
+    │       │   └── visao-geral/  # resumo agregado do mês (obter-resumo.ts)
     │       ├── gestao/
     │       └── projetos/
     │           └── equipes/
@@ -73,7 +75,8 @@ frontend/
     │   ├── brand/            # logo
     │   ├── buttons/          # button, icon-button
     │   ├── cards/            # card, option-card, stat-card
-    │   ├── data-display/     # legend
+    │   ├── charts/           # bar-list
+    │   ├── data-display/     # legend, progress-bar
     │   ├── feedback/         # toast (provider + useToast)
     │   ├── filters/          # filter-bar, filter-menu, filter-chip, chip-group,
     │   │                     # period-stepper
@@ -153,7 +156,7 @@ da rota raiz e cria o router. A rota raiz fica em `src/root-route.tsx`, e não n
 | `/componentes` | `pages/componentes` — vitrine dos componentes |
 | `/financeiro` | redireciona para `/financeiro/visao-geral` |
 | `/financeiro/visao-geral` | `pages/financeiro/visao-geral` |
-| `/financeiro/lancamentos` | `pages/financeiro/lancamentos` |
+| `/financeiro/lancamentos` | `pages/financeiro/lancamentos` — aceita `?mes=aaaa-mm&categoria=&projeto=&status=` como filtro inicial |
 | `/financeiro/pendencias` | `pages/financeiro/pendencias` |
 | `/financeiro/orcamento` | `pages/financeiro/orcamento` |
 | `/financeiro/parceiros` | `pages/financeiro/parceiros` |
@@ -177,6 +180,11 @@ Para criar uma tela nova:
    e adicione-o em `rootRoute.addChildren([...])` no `router.tsx`.
 
 Os links são tipados: `<Link to="/financeiro/lancamentos" />` só compila se a rota existir.
+
+Quando uma tela precisa abrir outra já filtrada, a rota de destino declara os filtros com
+`validateSearch` (e descarta o que for inválido), e a tela lê com
+`getRouteApi('<rota>').useSearch()`. Exemplo: a Visão Geral do financeiro abre
+`/financeiro/lancamentos?mes=2026-08&categoria=Infra`.
 
 Telas **compõem componentes de `components/`**. Se você está escrevendo um botão, tabela ou
 dropdown dentro de uma página, ele provavelmente deveria estar em `components/`.
@@ -233,7 +241,9 @@ itens por prop.
 | `cards/card` | Container com título e ações |
 | `cards/option-card` | Card selecionável (radio) com ícone, título e cor |
 | `cards/stat-card` | Indicador numérico (`label`, `value`, `sub`, `tone`) |
+| `charts/bar-list` | Ranking em barras horizontais (`items`, `color`, `onItemClick`, `footer`) |
 | `data-display/legend` | Item de legenda (bolinha + rótulo) |
+| `data-display/progress-bar` | Barra de progresso com rótulo e valor (`value`, `max`, `color`, `size`) |
 | `feedback/toast` | `ToastProvider` + `useToast()`: fila de mensagens curtas |
 | `filters/chip-group` | Seleção múltipla em pílulas, controlada |
 | `filters/filter-menu` | Filtro de seleção múltipla num menu, com contador |
