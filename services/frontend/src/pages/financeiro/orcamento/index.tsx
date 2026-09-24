@@ -1,4 +1,10 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { atualizarOrcamento } from '../../../api/services/financeiro/orcamentos/atualizar-orcamento.ts'
+import { criarOrcamento } from '../../../api/services/financeiro/orcamentos/criar-orcamento.ts'
+import { orcamentosQueryOptions } from '../../../api/services/financeiro/orcamentos/listar-orcamentos.ts'
+import { removerOrcamento } from '../../../api/services/financeiro/orcamentos/remover-orcamento.ts'
+import type { NovoOrcamento, Orcamento } from '../../../api/services/financeiro/orcamentos/types.ts'
 import { BudgetCard } from './components/budget-card'
 import { ActionBar } from '../../../components/layout/action-bar'
 import { PageHeader } from '../../../components/layout/page-header'
@@ -7,116 +13,75 @@ import { Modal } from '../../../components/modals/modal'
 import { BudgetForm } from './components/budget-form'
 import type { BudgetFormData } from './components/budget-form'
 
-// Dados mockados baseados no Figma
-const initialBudgets = [
-  {
-    id: 1,
-    title: 'Reforço Escolar',
-    budgetAmount: 50000,
-    period: 'Mensal',
-    realizedAmount: 0,
-    plannedAmount: 10100,
-    availableAmount: 50000,
-    revenues: 48000,
-    expenses: 0,
-    balance: 48000,
-  },
-  {
-    id: 2,
-    title: 'Futsal Comunitário',
-    budgetAmount: 30000,
-    period: 'Mensal',
-    realizedAmount: 0,
-    plannedAmount: 3200,
-    availableAmount: 30000,
-    revenues: 42000,
-    expenses: 0,
-    balance: 42000,
-  },
-  {
-    id: 3,
-    title: 'Inclusão Digital',
-    budgetAmount: 40000,
-    period: 'Mensal',
-    realizedAmount: 37000,
-    plannedAmount: 0,
-    availableAmount: 3000,
-    revenues: 30000,
-    expenses: 37000,
-    balance: -7000,
-    hasWarning: true,
-  },
-  {
-    id: 4,
-    title: 'Saúde em Movimento',
-    budgetAmount: 25000,
-    period: 'Mensal',
-    realizedAmount: 0,
-    plannedAmount: 0,
-    availableAmount: 25000,
-    revenues: 0,
-    expenses: 0,
-    balance: 0,
+// Ids das opções do BudgetForm → nome do projeto.
+const PROJETOS_DO_FORM: Record<string, string> = {
+  '1': 'Reforço Escolar',
+  '2': 'Futsal Comunitário',
+  '3': 'Inclusão Digital',
+  '4': 'Saúde em Movimento',
+}
+
+function paraNovoOrcamento(data: BudgetFormData): NovoOrcamento {
+  return {
+    projeto: PROJETOS_DO_FORM[data.projetoId] ?? `Projeto ${data.projetoId}`,
+    valorTotal: Number(data.valorTotal),
+    periodo: data.periodo,
   }
-]
+}
+
+function idDoProjeto(projeto: string): string {
+  return Object.keys(PROJETOS_DO_FORM).find((id) => PROJETOS_DO_FORM[id] === projeto) ?? ''
+}
 
 export default function FinanceiroOrcamento() {
+  const queryClient = useQueryClient()
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
-  const [editingBudget, setEditingBudget] = useState<typeof initialBudgets[0] | null>(null)
-  
-  // 1. Faltava este estado para controlar o modal de deleção
-  const [budgetToDelete, setBudgetToDelete] = useState<typeof initialBudgets[0] | null>(null)
-  
-  const [budgets, setBudgets] = useState(initialBudgets)
+  const [editingBudget, setEditingBudget] = useState<Orcamento | null>(null)
+  const [budgetToDelete, setBudgetToDelete] = useState<Orcamento | null>(null)
 
-  // Funções mockadas que atualizam o estado local (simulando o backend)
-  const handleCreateBudget = async (data: BudgetFormData) => {
-    console.log('Criar orçamento mockado:', data)
-    
-    // Cria um item falso para aparecer na tela imediatamente
-    const newBudget = {
-      id: Date.now(), 
-      title: `Projeto Selecionado (${data.projetoId})`,
-      budgetAmount: Number(data.valorTotal),
-      period: data.periodo,
-      realizedAmount: 0,
-      plannedAmount: 0,
-      availableAmount: Number(data.valorTotal),
-      revenues: 0,
-      expenses: 0,
-      balance: 0,
-    }
-    
-    setBudgets((prev) => [...prev, newBudget])
-    setIsAddModalOpen(false)
+  const { data: budgets = [] } = useQuery(orcamentosQueryOptions())
+
+  // A Visão Geral mostra o uso dos orçamentos; o resumo dela também precisa ser recarregado.
+  const invalidar = () => {
+    queryClient.invalidateQueries({ queryKey: ['financeiro', 'orcamentos'] })
+    queryClient.invalidateQueries({ queryKey: ['financeiro', 'lancamentos', 'resumo'] })
   }
 
-  const handleDeleteMockado = () => {
-    if (!budgetToDelete) return
+  const criar = useMutation({
+    mutationFn: (data: BudgetFormData) => criarOrcamento(paraNovoOrcamento(data)),
+    onSuccess: () => {
+      invalidar()
+      setIsAddModalOpen(false)
+    },
+  })
 
-    setBudgets((prevBudgets) => 
-      prevBudgets.filter((budget) => budget.id !== budgetToDelete.id)
-    )
-    
-    setBudgetToDelete(null)
-  }
-  
-  const handleUpdateBudget = async (data: BudgetFormData) => {
+  const atualizar = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: BudgetFormData }) =>
+      atualizarOrcamento(id, paraNovoOrcamento(data)),
+    onSuccess: () => {
+      invalidar()
+      setEditingBudget(null)
+    },
+  })
+
+  const remover = useMutation({
+    mutationFn: (id: number) => removerOrcamento(id),
+    onSuccess: () => {
+      invalidar()
+      setBudgetToDelete(null)
+    },
+  })
+
+  const handleCreateBudget = (data: BudgetFormData) => criar.mutate(data)
+
+  const handleUpdateBudget = (data: BudgetFormData) => {
     if (!editingBudget) return
-    console.log('Atualizar orçamento mockado:', editingBudget.id, data)
-    
-    // Atualiza o card específico no array local
-    setBudgets((prev) => 
-      prev.map(budget => budget.id === editingBudget.id ? {
-        ...budget,
-        budgetAmount: Number(data.valorTotal),
-        period: data.periodo,
-        // Recalcula o disponível mockado
-        availableAmount: Number(data.valorTotal) - budget.realizedAmount
-      } : budget)
-    )
-    
-    setEditingBudget(null)
+    atualizar.mutate({ id: editingBudget.id, data })
+  }
+
+  const handleDelete = () => {
+    if (!budgetToDelete) return
+    remover.mutate(budgetToDelete.id)
   }
 
   return (
@@ -163,6 +128,7 @@ export default function FinanceiroOrcamento() {
         <BudgetForm 
           onSubmit={handleCreateBudget} 
           onCancel={() => setIsAddModalOpen(false)} 
+          isLoading={criar.isPending}
         />
       </Modal>
 
@@ -175,17 +141,18 @@ export default function FinanceiroOrcamento() {
         {editingBudget && (
           <BudgetForm 
             initialData={{
-              projetoId: editingBudget.id.toString(),
+              projetoId: idDoProjeto(editingBudget.title),
               valorTotal: editingBudget.budgetAmount.toString(),
               periodo: editingBudget.period
             }}
             onSubmit={handleUpdateBudget} 
             onCancel={() => setEditingBudget(null)} 
+            isLoading={atualizar.isPending}
           />
         )}
       </Modal>
 
-      {/* 2. Faltava renderizar o Modal de Exclusão aqui */}
+      {/* Modal de Exclusão */}
       <Modal 
         isOpen={!!budgetToDelete} 
         onClose={() => setBudgetToDelete(null)} 
@@ -206,9 +173,10 @@ export default function FinanceiroOrcamento() {
             </button>
             <button 
               className="btn btn-error text-error-content" 
-              onClick={handleDeleteMockado}
+              onClick={handleDelete}
+              disabled={remover.isPending}
             >
-              Sim, excluir
+              {remover.isPending ? 'Excluindo...' : 'Sim, excluir'}
             </button>
           </div>
         </div>
