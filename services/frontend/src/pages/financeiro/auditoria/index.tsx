@@ -1,9 +1,10 @@
+import InConstruction from '../../../components/in-construction'
 import './styles.css'
 
 function FinanceiroAuditoria() {
   return (
     <main>
-      <h1>Financeiro — Auditoria</h1>
+      <InConstruction /> 
     </main>
   )
 }
