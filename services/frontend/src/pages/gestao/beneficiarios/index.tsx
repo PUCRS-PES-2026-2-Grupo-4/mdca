@@ -10,6 +10,11 @@ import TextField from '../../../components/inputs/text-field/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
 import StatusBadge, { type StatusBadgeColor } from '../../../components/badges/status-badge/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
+import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
+import { useTheme } from '../../../lib/use-theme.ts'
+import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
+
+
 
 type StatusBeneficiario = 'ativo' | 'inativo'
 
@@ -113,6 +118,7 @@ function esmaecer(beneficiario: Beneficiario): string {
 }
 
 function GestaoBeneficiarios() {
+  const [theme, setTheme] = useTheme()
   const [beneficiarios, setBeneficiarios] = useState<Beneficiario[]>(beneficiariosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
   const [idEmEdicao, setIdEmEdicao] = useState<number | null>(null)
@@ -261,12 +267,19 @@ function GestaoBeneficiarios() {
   return (
     <main className="flex flex-col gap-6">
       <div className="px-4 sm:px-6 lg:px-8">
+        <PageHeader title="Beneficiários" subtitle={obterMesAnoAtual()} />     
+        <ActionBar leftContent={ // Inserir os filtros no leftContent dessa ActionBar
+            <></>
+          }
+          rightContent={
+            <>
+              <ThemeToggle theme={theme} onChange={setTheme} />
+              <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
+                + Cadastrar
+              </Button>
+            </>
+          }/>     
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <PageHeader title="Beneficiários" subtitle={obterMesAnoAtual()} />
-
-          <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
-            + Cadastrar
-          </Button>
         </div>
       </div>
 
