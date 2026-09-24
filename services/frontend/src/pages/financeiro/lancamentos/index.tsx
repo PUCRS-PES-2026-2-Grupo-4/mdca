@@ -235,7 +235,7 @@ function FinanceiroLancamentos() {
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-10">
-      <PageHeader title="Lançamentos" subtitle={mesPorExtensoDoMes(mes)} />
+      <PageHeader title="Lançamentos" />
 
       <ActionBar
         leftContent={
