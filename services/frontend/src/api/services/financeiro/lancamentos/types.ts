@@ -30,6 +30,8 @@ export type Lancamento = {
 export type NovoLancamento = Omit<Lancamento, 'id'>
 
 export type FiltrosLancamentos = {
+  /** Mês em ISO (aaaa-mm). Sem ele, a listagem traz todos os meses. */
+  mes?: string
   /** Texto livre, casado com a descrição. */
   busca?: string
   tipos?: TipoLancamento[]

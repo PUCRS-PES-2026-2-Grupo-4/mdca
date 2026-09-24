@@ -23,6 +23,8 @@ import TextField from '../../../../../components/inputs/text-field/index.tsx'
 
 export type LancamentoFormProps = {
   initial?: Lancamento
+  /** Data sugerida ao criar: o dia de hoje, ou o início do mês que está aberto. */
+  dataPadrao: string
   onSubmit: (dados: NovoLancamento) => void
   onCancel: () => void
   loading?: boolean
@@ -53,14 +55,12 @@ const FINS_RECORRENCIA = [
 
 const paraOpcoes = (valores: string[]) => valores.map((valor) => ({ value: valor, label: valor }))
 
-const HOJE = '2026-08-25'
-
-function estadoInicial(initial?: Lancamento): NovoLancamento {
+function estadoInicial(initial: Lancamento | undefined, dataPadrao: string): NovoLancamento {
   return {
     descricao: initial?.descricao ?? '',
     tipo: initial?.tipo ?? 'entrada',
     valor: initial?.valor ?? 0,
-    data: initial?.data ?? HOJE,
+    data: initial?.data ?? dataPadrao,
     categoria: initial?.categoria ?? CATEGORIAS_RECEITA[0],
     projeto: initial?.projeto ?? PROJETOS[0],
     conta: initial?.conta ?? CONTAS[0],
@@ -74,8 +74,8 @@ function estadoInicial(initial?: Lancamento): NovoLancamento {
 }
 
 /** Formulário de lançamento. Só monta o dado e devolve; quem salva é a página. */
-function LancamentoForm({ initial, onSubmit, onCancel, loading = false }: LancamentoFormProps) {
-  const [form, setForm] = useState<NovoLancamento>(() => estadoInicial(initial))
+function LancamentoForm({ initial, dataPadrao, onSubmit, onCancel, loading = false }: LancamentoFormProps) {
+  const [form, setForm] = useState<NovoLancamento>(() => estadoInicial(initial, dataPadrao))
   const [erros, setErros] = useState<{ descricao?: string; valor?: string; data?: string }>({})
 
   const categorias = form.tipo === 'entrada' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA

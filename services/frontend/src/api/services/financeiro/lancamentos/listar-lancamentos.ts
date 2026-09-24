@@ -15,6 +15,7 @@ export async function listarLancamentos(filtros: FiltrosLancamentos = {}): Promi
   const busca = filtros.busca ? normalizar(filtros.busca) : ''
 
   return lerLancamentos()
+    .filter((lancamento) => !filtros.mes || lancamento.data.startsWith(filtros.mes))
     .filter((lancamento) => !busca || normalizar(lancamento.descricao).includes(busca))
     .filter((lancamento) => !filtros.tipos?.length || filtros.tipos.includes(lancamento.tipo))
     .filter((lancamento) => !filtros.status?.length || filtros.status.includes(lancamento.status))

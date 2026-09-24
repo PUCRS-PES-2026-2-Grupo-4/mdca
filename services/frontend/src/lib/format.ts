@@ -46,3 +46,21 @@ export function mesPorExtenso(iso: string, locale = LOCALE_PADRAO): string {
 
   return texto.charAt(0).toUpperCase() + texto.slice(1).replace(' de ', ' ')
 }
+
+/** Mês (aaaa-mm) de uma data ISO. */
+export function mesDaData(iso: string): string {
+  return iso.slice(0, 7)
+}
+
+/** Soma meses a um mês ISO (aaaa-mm), virando o ano quando precisa. */
+export function somarMeses(mes: string, passo: number): string {
+  const [ano, mesNumero] = mes.split('-').map(Number)
+  const data = new Date(ano, mesNumero - 1 + passo, 1)
+
+  return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}`
+}
+
+/** Nome do mês e ano a partir de um mês ISO. Ex.: "2026-08" -> "Agosto 2026". */
+export function mesPorExtensoDoMes(mes: string, locale = LOCALE_PADRAO): string {
+  return mesPorExtenso(`${mes}-01`, locale)
+}

@@ -13,6 +13,7 @@ import ChipGroup from '../../components/filters/chip-group/index.tsx'
 import FilterBar from '../../components/filters/filter-bar/index.tsx'
 import FilterChip from '../../components/filters/filter-chip/index.tsx'
 import FilterMenu from '../../components/filters/filter-menu/index.tsx'
+import PeriodStepper from '../../components/filters/period-stepper/index.tsx'
 import { GridIcon } from '../../components/icons/grid-icon/index.tsx'
 import { MoneyIcon } from '../../components/icons/money-icon/index.tsx'
 import { PencilIcon } from '../../components/icons/pencil-icon/index.tsx'
@@ -35,6 +36,7 @@ import ConfirmDialog from '../../components/modals/confirm-dialog/index.tsx'
 import { Modal } from '../../components/modals/modal/index.tsx'
 import DataTable from '../../components/tables/data-table/index.tsx'
 import ThemeToggle from '../../components/toggles/theme-toggle/index.tsx'
+import { mesPorExtensoDoMes, somarMeses } from '../../lib/format.ts'
 import { useTheme } from '../../lib/use-theme.ts'
 
 type Modulo = 'primary' | 'secondary'
@@ -116,6 +118,7 @@ function Componentes() {
   const [confirmAberto, setConfirmAberto] = useState(false)
   const [moduloSelecionado, setModuloSelecionado] = useState<'gestao' | 'financeiro'>('financeiro')
   const [busca, setBusca] = useState('')
+  const [mes, setMes] = useState('2026-08')
 
   const alternarChip = (valorChip: string) =>
     setChips((atual) =>
@@ -345,6 +348,19 @@ function Componentes() {
             <div className="w-64">
               <SearchField value="doação" onChange={() => {}} placeholder="Com texto e limpar" />
             </div>
+          </Demo>
+
+          <Demo nome="PeriodStepper" pasta="filters/period-stepper" classes="join · btn">
+            <Variacao rotulo="navegável">
+              <PeriodStepper
+                label={mesPorExtensoDoMes(mes)}
+                onPrevious={() => setMes(somarMeses(mes, -1))}
+                onNext={() => setMes(somarMeses(mes, 1))}
+              />
+            </Variacao>
+            <Variacao rotulo="no limite do intervalo">
+              <PeriodStepper label="Janeiro 2026" onPrevious={() => {}} onNext={() => {}} disabledPrevious />
+            </Variacao>
           </Demo>
 
           <Demo nome="FilterMenu" pasta="filters/filter-menu" classes="dropdown · menu · checkbox">

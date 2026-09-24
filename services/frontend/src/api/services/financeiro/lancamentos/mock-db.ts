@@ -21,6 +21,12 @@ const LANCAMENTOS: Lancamento[] = [
   { id: 'TXN-0079', descricao: 'Folha de pagamento — Agosto', tipo: 'saida', valor: 32000, data: '2026-08-05', categoria: 'Pessoal', projeto: 'Geral', conta: 'Conta Corrente — Banco do Brasil', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pendente' },
   { id: 'TXN-0078', descricao: 'Oficina de teatro — Materiais', tipo: 'planejado', valor: 1800, data: '2026-08-26', categoria: 'Material', projeto: 'Saúde em Movimento', conta: 'Caixa físico', anexos: [], recorrente: false, status: 'pendente' },
   { id: 'TXN-0077', descricao: 'Doação — Instituto Horizonte', tipo: 'entrada', valor: 8000, data: '2026-08-24', categoria: 'Doações', projeto: 'Inclusão Digital', conta: 'Poupança — Caixa', parceiro: 'Instituto Horizonte', anexos: [], recorrente: false, status: 'pendente' },
+  { id: 'TXN-0076', descricao: 'Folha de pagamento — Julho', tipo: 'saida', valor: 32000, data: '2026-07-05', categoria: 'Pessoal', projeto: 'Geral', conta: 'Conta Corrente — Banco do Brasil', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pago' },
+  { id: 'TXN-0075', descricao: 'Edital FNDE — Repasse Julho', tipo: 'entrada', valor: 25000, data: '2026-07-10', categoria: 'Editais', projeto: 'Reforço Escolar', conta: 'Conta Corrente — Banco do Brasil', anexos: ['extrato-edital.pdf'], recorrente: false, status: 'pago' },
+  { id: 'TXN-0074', descricao: 'Marketing institucional', tipo: 'saida', valor: 2800, data: '2026-07-18', categoria: 'Marketing', projeto: 'Geral', conta: 'Conta PJ — Sicredi', anexos: [], recorrente: false, status: 'pago' },
+  { id: 'TXN-0073', descricao: 'Aluguel da sede — Setembro', tipo: 'saida', valor: 3200, data: '2026-09-01', categoria: 'Operações', projeto: 'Geral', conta: 'Conta Corrente — Banco do Brasil', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pendente' },
+  { id: 'TXN-0072', descricao: 'Doação — Instituto Horizonte', tipo: 'entrada', valor: 8000, data: '2026-09-05', categoria: 'Doações', projeto: 'Reforço Escolar', conta: 'Poupança — Caixa', parceiro: 'Instituto Horizonte', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pendente' },
+  { id: 'TXN-0071', descricao: 'Material escolar Q4', tipo: 'planejado', valor: 4500, data: '2026-09-25', categoria: 'Material', projeto: 'Reforço Escolar', conta: 'Caixa físico', anexos: [], recorrente: false, status: 'pendente' },
 ]
 
 let sequencia = 92

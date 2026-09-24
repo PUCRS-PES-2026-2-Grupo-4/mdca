@@ -27,6 +27,7 @@ import { useToast } from '../../../components/feedback/toast/toast-context.ts'
 import FilterBar from '../../../components/filters/filter-bar/index.tsx'
 import FilterChip from '../../../components/filters/filter-chip/index.tsx'
 import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
+import PeriodStepper from '../../../components/filters/period-stepper/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
 import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 import SearchField from '../../../components/inputs/search-field/index.tsx'
@@ -36,7 +37,7 @@ import List from '../../../components/lists/list/index.tsx'
 import ListRow from '../../../components/lists/list-row/index.tsx'
 import ConfirmDialog from '../../../components/modals/confirm-dialog/index.tsx'
 import { Modal } from '../../../components/modals/modal/index.tsx'
-import { formatarMoeda, isoParaBR } from '../../../lib/format.ts'
+import { formatarMoeda, isoParaBR, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
 import { useDebouncedValue } from '../../../lib/use-debounced-value.ts'
 import LancamentoForm from './components/lancamento-form/index.tsx'
 import './styles.css'
@@ -86,10 +87,15 @@ const ICONES_POR_TIPO: Record<TipoLancamento, string> = {
 
 type AcaoComMotivo = { lancamento: Lancamento; tipo: 'cancelar' | 'excluir' }
 
+// Enquanto o backend não existe, o "hoje" do protótipo é agosto de 2026.
+const HOJE = '2026-08-25'
+const MES_INICIAL = HOJE.slice(0, 7)
+
 function FinanceiroLancamentos() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
+  const [mes, setMes] = useState(MES_INICIAL)
   const [busca, setBusca] = useState('')
   const buscaAtrasada = useDebouncedValue(busca)
   const [tipos, setTipos] = useState<TipoLancamento[]>([])
@@ -102,8 +108,8 @@ function FinanceiroLancamentos() {
   const [acao, setAcao] = useState<AcaoComMotivo | null>(null)
 
   const filtros: FiltrosLancamentos = useMemo(
-    () => ({ busca: buscaAtrasada, tipos, status, categorias, projetos }),
-    [buscaAtrasada, tipos, status, categorias, projetos],
+    () => ({ mes, busca: buscaAtrasada, tipos, status, categorias, projetos }),
+    [mes, buscaAtrasada, tipos, status, categorias, projetos],
   )
 
   const { data: lancamentos = [], isPending } = useQuery(lancamentosQueryOptions(filtros))
@@ -229,14 +235,23 @@ function FinanceiroLancamentos() {
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-10">
-      <PageHeader title="Lançamentos" subtitle="Agosto 2026" />
+      <PageHeader title="Lançamentos" subtitle={mesPorExtensoDoMes(mes)} />
 
       <ActionBar
         leftContent={
-          <span>
-            {lancamentos.length} lançamento{lancamentos.length === 1 ? '' : 's'}
-            {filtrosAtivos > 0 ? ' no filtro atual' : ' no mês'}
-          </span>
+          <>
+            <PeriodStepper
+              label={mesPorExtensoDoMes(mes)}
+              previousLabel="Mês anterior"
+              nextLabel="Próximo mês"
+              onPrevious={() => setMes(somarMeses(mes, -1))}
+              onNext={() => setMes(somarMeses(mes, 1))}
+            />
+            <span>
+              {lancamentos.length} lançamento{lancamentos.length === 1 ? '' : 's'}
+              {filtrosAtivos > 0 ? ' no filtro atual' : ' no mês'}
+            </span>
+          </>
         }
         rightContent={
           <Button color="secondary" onClick={abrirNovo}>
@@ -345,7 +360,11 @@ function FinanceiroLancamentos() {
         </div>
       ) : lancamentos.length === 0 ? (
         <div className="rounded-box border border-dashed border-base-300 bg-base-200 py-12 text-center">
-          <p className="text-sm text-base-content/70">Nenhum lançamento para o filtro selecionado.</p>
+          <p className="text-sm text-base-content/70">
+            {filtrosAtivos > 0
+              ? 'Nenhum lançamento para o filtro selecionado.'
+              : `Nenhum lançamento em ${mesPorExtensoDoMes(mes)}.`}
+          </p>
           {filtrosAtivos > 0 && (
             <button type="button" className="btn btn-sm btn-ghost mt-3" onClick={limparFiltros}>
               Limpar filtros
@@ -426,8 +445,9 @@ function FinanceiroLancamentos() {
         title={emEdicao ? 'Editar lançamento' : 'Novo lançamento'}
       >
         <LancamentoForm
-          key={emEdicao?.id ?? 'novo'}
+          key={emEdicao?.id ?? `novo-${mes}`}
           initial={emEdicao ?? undefined}
+          dataPadrao={mes === MES_INICIAL ? HOJE : `${mes}-01`}
           loading={criar.isPending || atualizar.isPending}
           onSubmit={salvar}
           onCancel={fecharForm}

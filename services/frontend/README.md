@@ -75,7 +75,8 @@ frontend/
     │   ├── cards/            # card, option-card, stat-card
     │   ├── data-display/     # legend
     │   ├── feedback/         # toast (provider + useToast)
-    │   ├── filters/          # filter-bar, filter-menu, filter-chip, chip-group
+    │   ├── filters/          # filter-bar, filter-menu, filter-chip, chip-group,
+    │   │                     # period-stepper
     │   ├── icons/            # grid, money, pencil, trash, switch, logout
     │   ├── inputs/           # text-field, search-field, select, textarea,
     │   │                     # checkbox, switch, date-field, currency-field,
@@ -237,6 +238,7 @@ itens por prop.
 | `filters/chip-group` | Seleção múltipla em pílulas, controlada |
 | `filters/filter-menu` | Filtro de seleção múltipla num menu, com contador |
 | `filters/filter-chip` | Filtro ativo, com botão de remover |
+| `filters/period-stepper` | Navegação entre períodos (anterior · rótulo · próximo) |
 | `filters/filter-bar` | Barra de filtros: controles numa linha e os ativos abaixo |
 | `icons/*` | Ícones SVG que usam `currentColor` |
 | `inputs/text-field` | Campo de texto com label, hint e erro |
