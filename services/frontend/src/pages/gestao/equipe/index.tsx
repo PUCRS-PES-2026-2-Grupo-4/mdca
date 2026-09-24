@@ -11,6 +11,9 @@ import DataTable, { type DataTableColumn } from '../../../components/tables/data
 import StatusBadge, { type StatusBadgeColor } from '../../../components/badges/status-badge/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
 import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
+import { useTheme } from '../../../lib/use-theme.ts'
+import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
+import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
 
 type TipoMembro = 'funcionario' | 'voluntario'
 
@@ -134,6 +137,7 @@ function obterIniciais(nome: string): string {
 }
 
 function GestaoEquipe() {
+  const [theme, setTheme] = useTheme()
   const [membros, setMembros] = useState<Membro[]>(membrosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
   const [cpfEmEdicao, setCpfEmEdicao] = useState<string | null>(null)
@@ -280,16 +284,19 @@ function GestaoEquipe() {
   ]
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <PageHeader title="Equipe" subtitle={obterMesAnoAtual()} />
-
+    <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
+      <header className="flex items-start justify-between">
+        <PageHeader title="Equipe" subtitle={obterMesAnoAtual()} />
+        <ActionBar 
+        rightContent={
+          <>
+          <ThemeToggle theme={theme} onChange={setTheme} />
           <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
             + Cadastrar
           </Button>
-        </div>
-      </div>
+          </>
+        }/>
+      </header>
 
       <Card
         title={<span className="text-sm font-semibold uppercase tracking-wide">Funcionários e voluntários</span>}
