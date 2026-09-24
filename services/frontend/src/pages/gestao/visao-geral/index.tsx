@@ -60,11 +60,6 @@ function GestaoVisaoGeral() {
     }, {}),
   )
 
-  const periodo = new Date()
-    .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
-    .replace(' de ', ' ')
-    .replace(/^./, (letra) => letra.toUpperCase())
-
   const indicadores = [
     { titulo: 'Projetos ativos', valor: emAndamento.length, detalhe: `${emPlanejamento.length} em planejamento` },
     { titulo: 'Beneficiários', valor: totalBeneficiarios, detalhe: pluralizar(beneficiariosInativos, 'inativo', 'inativos') },
@@ -77,8 +72,6 @@ function GestaoVisaoGeral() {
       <header className="flex items-start justify-between">
         <div>
           <PageHeader title="Visão geral" subtitle={obterMesAnoAtual()} />
-          {/* <h1 className="mb-1 text-3xl">Visão Geral</h1>
-          <p className="text-sm text-info">{periodo}</p> */}
         </div>
         <ThemeToggle />
       </header>
