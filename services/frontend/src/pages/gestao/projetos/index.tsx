@@ -2,42 +2,16 @@ import { useState, type ChangeEvent, type FormEvent } from 'react'
 import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import Card from '../../../components/cards/card/index.tsx'
-//import Modal from '../../../components/modals/modal/index.tsx'
+import { Modal } from '../../../components/modals/modal/index.tsx'
+import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import Select from '../../../components/inputs/select/index.tsx'
 import TextField from '../../../components/inputs/text-field/index.tsx'
 import Textarea from '../../../components/inputs/textarea/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
 import StatusBadge, { type StatusBadgeColor } from '../../../components/badges/status-badge/index.tsx'
+import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
+import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 
-const dateFormatter = new Intl.DateTimeFormat('pt-BR')
-const monthYearFormatter = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' })
-
-/**
- * Formata uma data para `dd/mm/aaaa`. Para strings no formato `aaaa-mm-dd`
- * (o que vem de `<input type="date">`), formata direto os componentes para
- * não sofrer o deslocamento de fuso horário do `new Date('aaaa-mm-dd')`.
- */
-function formatDate(value: string | Date): string {
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const [year, month, day] = value.split('-')
-    return `${day}/${month}/${year}`
-  }
-
-  const date = typeof value === 'string' ? new Date(value) : value
-  if (Number.isNaN(date.getTime())) return '—'
-  return dateFormatter.format(date)
-}
-
-/** Ex.: `formatMonthYear()` -> "Setembro 2026". */
-function formatMonthYear(value: string | Date = new Date()): string {
-  const date = typeof value === 'string' ? new Date(value) : value
-  const formatted = monthYearFormatter.format(date)
-  return formatted.charAt(0).toUpperCase() + formatted.slice(1)
-}
-// `status`, `descricao` e `coordenador` ainda não existem na tabela `projeto`
-// do create_tables.sql (que só tem nome, data_inicio, data_fim, tipo,
-// financiador_cnpj). Mantidos aqui para bater com o layout aprovado;
-// alinhar com o backend quando o endpoint de projetos existir.
 type StatusProjeto = 'planejamento' | 'ativo' | 'concluido'
 
 type Projeto = {
@@ -54,7 +28,7 @@ type Projeto = {
 const statusConfig: Record<StatusProjeto, { label: string; color: StatusBadgeColor }> = {
   planejamento: { label: 'Planejamento', color: 'info' },
   ativo: { label: 'Ativo', color: 'success' },
-  concluido: { label: 'Concluído', color: 'neutral' },
+  concluido: { label: 'Concluído', color: 'primary' },
 }
 
 const categoriaOptions = [
@@ -67,7 +41,9 @@ const categoriaOptions = [
 
 const statusOptions = Object.entries(statusConfig).map(([value, { label }]) => ({ value, label }))
 
-// Mock local só para a tela funcionar
+// Mock local só para a tela funcionar antes de existir
+// api/services/gestao/projetos. Trocar por uma query do TanStack Query
+// (com queryOptions exportadas do service) quando o endpoint existir.
 const projetosIniciais: Projeto[] = [
   {
     id: 1,
@@ -75,7 +51,7 @@ const projetosIniciais: Projeto[] = [
     categoria: 'Educação',
     status: 'ativo',
     coordenador: 'Ana Ferreira',
-    dataInicio: '2026-03-10',
+    dataInicio: '10/03/2026',
     beneficiarios: 3,
   },
   {
@@ -84,7 +60,7 @@ const projetosIniciais: Projeto[] = [
     categoria: 'Esporte',
     status: 'ativo',
     coordenador: 'Carlos Mendes',
-    dataInicio: '2026-01-15',
+    dataInicio: '15/01/2026',
     beneficiarios: 2,
   },
   {
@@ -93,7 +69,7 @@ const projetosIniciais: Projeto[] = [
     categoria: 'Arte e Cultura',
     status: 'planejamento',
     coordenador: 'Diana Souza',
-    dataInicio: '2026-09-01',
+    dataInicio: '01/09/2026',
     beneficiarios: 0,
   },
   {
@@ -102,7 +78,7 @@ const projetosIniciais: Projeto[] = [
     categoria: 'Tecnologia',
     status: 'ativo',
     coordenador: 'Eduardo Lima',
-    dataInicio: '2026-02-02',
+    dataInicio: '02/02/2026',
     beneficiarios: 1,
   },
   {
@@ -111,7 +87,7 @@ const projetosIniciais: Projeto[] = [
     categoria: 'Saúde',
     status: 'concluido',
     coordenador: 'Fernanda Costa',
-    dataInicio: '2026-01-05',
+    dataInicio: '05/01/2026',
     beneficiarios: 0,
   },
 ]
@@ -134,26 +110,54 @@ const formVazio: ProjetoFormState = {
   dataInicio: '',
 }
 
-const editIcon = (
-  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-    <path d="M12 20h9" strokeLinecap="round" />
-    <path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
+function obterMesAnoAtual(): string {
+  const formatado = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date())
+  return formatado.charAt(0).toUpperCase() + formatado.slice(1)
+}
 
 function GestaoProjetos() {
   const [projetos, setProjetos] = useState<Projeto[]>(projetosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
+  // null = modal em modo "criar"; com um id, o modal edita esse projeto.
+  const [projetoEmEdicaoId, setProjetoEmEdicaoId] = useState<number | null>(null)
   const [form, setForm] = useState<ProjetoFormState>(formVazio)
   const [erros, setErros] = useState<Partial<Record<keyof ProjetoFormState, string>>>({})
+  // Projeto marcado para exclusão; controla o modal de confirmação.
+  const [projetoParaExcluir, setProjetoParaExcluir] = useState<Projeto | null>(null)
 
-  const abrirModal = () => {
+  const abrirModalCriacao = () => {
+    setProjetoEmEdicaoId(null)
     setForm(formVazio)
     setErros({})
     setModalAberto(true)
   }
 
+  const abrirModalEdicao = (projeto: Projeto) => {
+    setProjetoEmEdicaoId(projeto.id)
+    setForm({
+      nome: projeto.nome,
+      descricao: projeto.descricao ?? '',
+      categoria: projeto.categoria,
+      status: projeto.status,
+      coordenador: projeto.coordenador,
+      dataInicio: projeto.dataInicio,
+    })
+    setErros({})
+    setModalAberto(true)
+  }
+
   const fecharModal = () => setModalAberto(false)
+
+  const abrirModalExclusao = (projeto: Projeto) => setProjetoParaExcluir(projeto)
+
+  const fecharModalExclusao = () => setProjetoParaExcluir(null)
+
+  const confirmarExclusao = () => {
+    if (!projetoParaExcluir) return
+    //trocar pelo DELETE de api/services/gestao/projetos quando existir.
+    setProjetos((atual) => atual.filter((item) => item.id !== projetoParaExcluir.id))
+    setProjetoParaExcluir(null)
+  }
 
   function atualizarCampo<K extends keyof ProjetoFormState>(campo: K) {
     return (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -175,19 +179,30 @@ function GestaoProjetos() {
     event.preventDefault()
     if (!validar()) return
 
-    //trocar pelo POST depois
-    const novoProjeto: Projeto = {
-      id: Math.max(0, ...projetos.map((projeto) => projeto.id)) + 1,
+    const dadosDoFormulario = {
       nome: form.nome.trim(),
       categoria: form.categoria || 'Sem categoria',
       status: form.status,
       coordenador: form.coordenador.trim(),
       dataInicio: form.dataInicio,
-      beneficiarios: 0,
       descricao: form.descricao.trim() || undefined,
     }
 
-    setProjetos((atual) => [novoProjeto, ...atual])
+    if (projetoEmEdicaoId !== null) {
+      //trocar pelo PUT/PATCH quando existir.
+      setProjetos((atual) =>
+        atual.map((projeto) => (projeto.id === projetoEmEdicaoId ? { ...projeto, ...dadosDoFormulario } : projeto)),
+      )
+    } else {
+      //trocar pelo POST quando existir.
+      const novoProjeto: Projeto = {
+        id: Math.max(0, ...projetos.map((projeto) => projeto.id)) + 1,
+        beneficiarios: 0,
+        ...dadosDoFormulario,
+      }
+      setProjetos((atual) => [novoProjeto, ...atual])
+    }
+
     setModalAberto(false)
   }
 
@@ -204,38 +219,36 @@ function GestaoProjetos() {
       render: (row) => <StatusBadge label={statusConfig[row.status].label} color={statusConfig[row.status].color} />,
     },
     { key: 'coordenador', header: 'Coord.' },
-    {
-      key: 'dataInicio',
-      header: 'Início',
-      render: (row) => formatDate(row.dataInicio),
-    },
+    { key: 'dataInicio', header: 'Início' },
     { key: 'beneficiarios', header: 'Benef.', align: 'center' },
     {
       key: 'acoes',
       header: '',
       align: 'right',
       render: (row) => (
-        <IconButton
-          icon={editIcon}
-          label={`Editar ${row.nome}`}
-          onClick={() => {
-            //abrir o modal
-          }}
-        />
+        <div className="flex justify-end gap-1">
+          <IconButton icon={<PencilIcon className="h-4 w-4" />} label={`Editar ${row.nome}`} onClick={() => abrirModalEdicao(row)} />
+          <IconButton
+            icon={<TrashIcon className="h-4 w-4" />}
+            label={`Excluir ${row.nome}`}
+            className="hover:text-error"
+            onClick={() => abrirModalExclusao(row)}
+          />
+        </div>
       ),
     },
   ]
 
   return (
     <main className="flex flex-col gap-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl">Projetos</h1>
-          <p className="text-base-content/60">{formatMonthYear()}</p>
+      <div className="px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <PageHeader title="Projetos" subtitle={obterMesAnoAtual()} />
+
+          <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
+            + Novo Projeto
+          </Button>
         </div>
-        <Button color="primary" onClick={abrirModal}>
-          + Novo Projeto
-        </Button>
       </div>
 
       <Card
@@ -248,7 +261,7 @@ function GestaoProjetos() {
           getRowId={(row) => row.id}
           emptyMessage="Nenhum projeto cadastrado ainda."
           emptyAction={
-            <Button color="primary" size="sm" onClick={abrirModal}>
+            <Button color="primary" size="sm" onClick={abrirModalCriacao}>
               + Novo Projeto
             </Button>
           }
@@ -256,21 +269,11 @@ function GestaoProjetos() {
       </Card>
 
       <Modal
-        open={modalAberto}
+        isOpen={modalAberto}
         onClose={fecharModal}
-        title="Novo Projeto"
-        actions={
-          <>
-            <Button type="submit" form="form-novo-projeto" color="primary">
-              Salvar
-            </Button>
-            <Button type="button" variant="outline" onClick={fecharModal}>
-              Cancelar
-            </Button>
-          </>
-        }
+        title={projetoEmEdicaoId === null ? 'Novo Projeto' : 'Editar Projeto'}
       >
-        <form id="form-novo-projeto" className="flex flex-col gap-4" onSubmit={handleSubmit}>
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
           <TextField
             label="Título *"
             placeholder="Nome do projeto"
@@ -304,13 +307,41 @@ function GestaoProjetos() {
             />
             <TextField
               label="Data de início *"
-              type="date"
+              placeholder="DD/MM/AAAA"
               value={form.dataInicio}
               onChange={atualizarCampo('dataInicio')}
               error={erros.dataInicio}
             />
           </div>
+
+          <div className="mt-2 flex gap-3">
+            <Button type="submit" color="primary" className="flex-1">
+              Salvar
+            </Button>
+            <Button type="button" variant="outline" className="flex-1" onClick={fecharModal}>
+              Cancelar
+            </Button>
+          </div>
         </form>
+      </Modal>
+
+      <Modal isOpen={projetoParaExcluir !== null} onClose={fecharModalExclusao} title="Excluir Projeto">
+        <div className="mt-4 space-y-6">
+          <p className="text-base-content/80">
+            Tem certeza que deseja excluir o projeto{' '}
+            <strong className="text-base-content">{projetoParaExcluir?.nome}</strong>? Essa ação não pode ser
+            desfeita.
+          </p>
+
+          <div className="mt-8 flex justify-end gap-3">
+            <Button type="button" variant="ghost" onClick={fecharModalExclusao}>
+              Cancelar
+            </Button>
+            <Button type="button" className="btn-error text-error-content" onClick={confirmarExclusao}>
+              Sim, excluir
+            </Button>
+          </div>
+        </div>
       </Modal>
     </main>
   )
