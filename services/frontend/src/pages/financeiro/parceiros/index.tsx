@@ -1,9 +1,9 @@
 import './styles.css'
-
+import InConstruction from '../../../components/in-construction'
 function FinanceiroParceiros() {
   return (
     <main>
-      <h1>Financeiro — Parceiros</h1>
+      <InConstruction />
     </main>
   )
 }
