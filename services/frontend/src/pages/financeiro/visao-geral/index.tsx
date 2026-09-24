@@ -60,8 +60,8 @@ function obterPeriodo(data: string): string {
   const diffMs = vencimento.getTime() - hoje.getTime()
   const diffDias = Math.ceil(diffMs / (1000 * 60 * 60 * 24))
 
-  if (diffDias <= 7) return '7d'
-  return '30d'
+if (diffDias <= 30) return '30d'
+  return 'todas'
 }
 
 function rotuloData(data: string): string {
