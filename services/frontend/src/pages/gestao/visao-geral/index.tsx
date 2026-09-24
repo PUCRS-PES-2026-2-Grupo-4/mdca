@@ -1,6 +1,7 @@
 import './styles.css'
 import Card from '../../../components/cards/card/index.tsx'
 import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
+import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 
 // ================================== MOCK ==================================================
 type StatusProjeto = 'andamento' | 'planejamento' | 'concluido'
@@ -35,6 +36,15 @@ function Titulo({ children }: { children: string }) {
   )
 }
 
+function obterMesAnoAtual(): string {
+  return (
+    new Date()
+    .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+    .replace(' de ', ' ')
+    .replace(/^./, (letra) => letra.toUpperCase())
+  )
+}
+
 function GestaoVisaoGeral() {
   const emAndamento = projetos.filter((projeto) => projeto.status === 'andamento')
   const emPlanejamento = projetos.filter((projeto) => projeto.status === 'planejamento')
@@ -66,8 +76,9 @@ function GestaoVisaoGeral() {
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
       <header className="flex items-start justify-between">
         <div>
-          <h1 className="mb-1 text-3xl">Visão Geral</h1>
-          <p className="text-sm text-info">{periodo}</p>
+          <PageHeader title="Visão geral" subtitle={obterMesAnoAtual()} />
+          {/* <h1 className="mb-1 text-3xl">Visão Geral</h1>
+          <p className="text-sm text-info">{periodo}</p> */}
         </div>
         <ThemeToggle />
       </header>
