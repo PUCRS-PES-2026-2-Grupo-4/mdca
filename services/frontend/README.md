@@ -75,11 +75,11 @@ frontend/
     │   ├── cards/            # card, option-card, stat-card
     │   ├── data-display/     # legend
     │   ├── feedback/         # toast (provider + useToast)
-    │   ├── filters/          # chip-group, filter-bar
+    │   ├── filters/          # filter-bar, filter-menu, filter-chip, chip-group
     │   ├── icons/            # grid, money, pencil, trash, switch, logout
-    │   ├── inputs/           # text-field, select, textarea, checkbox, switch,
-    │   │                     # date-field, currency-field, segmented-control,
-    │   │                     # file-input, field-message
+    │   ├── inputs/           # text-field, search-field, select, textarea,
+    │   │                     # checkbox, switch, date-field, currency-field,
+    │   │                     # segmented-control, file-input, field-message
     │   ├── layout/           # sidebar, page-header, action-bar
     │   ├── lists/            # list, list-row
     │   ├── modals/           # modal, confirm-dialog
@@ -235,9 +235,12 @@ itens por prop.
 | `data-display/legend` | Item de legenda (bolinha + rótulo) |
 | `feedback/toast` | `ToastProvider` + `useToast()`: fila de mensagens curtas |
 | `filters/chip-group` | Seleção múltipla em pílulas, controlada |
-| `filters/filter-bar` | Moldura dos filtros, com contador e limpar |
+| `filters/filter-menu` | Filtro de seleção múltipla num menu, com contador |
+| `filters/filter-chip` | Filtro ativo, com botão de remover |
+| `filters/filter-bar` | Barra de filtros: controles numa linha e os ativos abaixo |
 | `icons/*` | Ícones SVG que usam `currentColor` |
 | `inputs/text-field` | Campo de texto com label, hint e erro |
+| `inputs/search-field` | Busca com ícone e botão de limpar |
 | `inputs/date-field` | Campo de data; trafega ISO, exibe no formato do locale |
 | `inputs/currency-field` | Campo monetário; devolve número (`currency`, `locale`) |
 | `inputs/select` | Select com opções, placeholder e erro |

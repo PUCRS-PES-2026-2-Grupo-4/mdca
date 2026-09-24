@@ -11,6 +11,8 @@ import { LegendItem } from '../../components/data-display/legend/index.tsx'
 import { useToast } from '../../components/feedback/toast/toast-context.ts'
 import ChipGroup from '../../components/filters/chip-group/index.tsx'
 import FilterBar from '../../components/filters/filter-bar/index.tsx'
+import FilterChip from '../../components/filters/filter-chip/index.tsx'
+import FilterMenu from '../../components/filters/filter-menu/index.tsx'
 import { GridIcon } from '../../components/icons/grid-icon/index.tsx'
 import { MoneyIcon } from '../../components/icons/money-icon/index.tsx'
 import { PencilIcon } from '../../components/icons/pencil-icon/index.tsx'
@@ -20,6 +22,7 @@ import CurrencyField from '../../components/inputs/currency-field/index.tsx'
 import DateField from '../../components/inputs/date-field/index.tsx'
 import FileInput from '../../components/inputs/file-input/index.tsx'
 import SegmentedControl from '../../components/inputs/segmented-control/index.tsx'
+import SearchField from '../../components/inputs/search-field/index.tsx'
 import Select from '../../components/inputs/select/index.tsx'
 import Switch from '../../components/inputs/switch/index.tsx'
 import TextField from '../../components/inputs/text-field/index.tsx'
@@ -39,6 +42,13 @@ type Modulo = 'primary' | 'secondary'
 const CORES_BADGE: StatusBadgeColor[] = ['neutral', 'primary', 'secondary', 'success', 'warning', 'error', 'info']
 const CORES_BOTAO: ButtonColor[] = ['default', 'primary', 'secondary', 'neutral']
 const VARIANTES_BOTAO: ButtonVariant[] = ['solid', 'outline', 'ghost']
+
+const CATEGORIAS_DEMO = [
+  { value: 'doacoes', label: 'Doações' },
+  { value: 'patrocinio', label: 'Patrocínio' },
+  { value: 'editais', label: 'Editais' },
+  { value: 'servicos', label: 'Serviços' },
+]
 
 type Linha = { id: string; descricao: string; valor: string; status: string }
 
@@ -105,6 +115,7 @@ function Componentes() {
   const [modalAberto, setModalAberto] = useState(false)
   const [confirmAberto, setConfirmAberto] = useState(false)
   const [moduloSelecionado, setModuloSelecionado] = useState<'gestao' | 'financeiro'>('financeiro')
+  const [busca, setBusca] = useState('')
 
   const alternarChip = (valorChip: string) =>
     setChips((atual) =>
@@ -327,34 +338,75 @@ function Componentes() {
         </Secao>
 
         <Secao id="filtros" titulo="Filtros">
+          <Demo nome="SearchField" pasta="inputs/search-field" classes="input · type=search">
+            <div className="w-64">
+              <SearchField value={busca} onChange={setBusca} placeholder="Buscar lançamento" />
+            </div>
+            <div className="w-64">
+              <SearchField value="doação" onChange={() => {}} placeholder="Com texto e limpar" />
+            </div>
+          </Demo>
+
+          <Demo nome="FilterMenu" pasta="filters/filter-menu" classes="dropdown · menu · checkbox">
+            <Variacao rotulo="fechado e com contador">
+              <FilterMenu
+                label="Categoria"
+                color={modulo}
+                options={CATEGORIAS_DEMO}
+                selected={chips}
+                onToggle={alternarChip}
+              />
+              <FilterMenu label="Projeto" color={modulo} options={CATEGORIAS_DEMO} selected={[]} onToggle={() => {}} />
+              <FilterMenu label="Desabilitado" options={CATEGORIAS_DEMO} selected={[]} onToggle={() => {}} disabled />
+            </Variacao>
+          </Demo>
+
+          <Demo nome="FilterChip" pasta="filters/filter-chip" classes="badge badge-soft">
+            <Variacao rotulo="ativos">
+              {chips.length === 0 ? (
+                <span className="text-sm text-base-content/40">Selecione algo no menu acima</span>
+              ) : (
+                chips.map((chip) => (
+                  <FilterChip
+                    key={chip}
+                    color={modulo}
+                    label={CATEGORIAS_DEMO.find((opcao) => opcao.value === chip)?.label ?? chip}
+                    onRemove={() => alternarChip(chip)}
+                  />
+                ))
+              )}
+            </Variacao>
+          </Demo>
+
           <Demo nome="ChipGroup" pasta="filters/chip-group" classes="btn btn-sm · btn-outline">
-            <ChipGroup
-              label="Categorias"
-              color={modulo}
-              options={[
-                { value: 'doacoes', label: 'Doações' },
-                { value: 'patrocinio', label: 'Patrocínio' },
-                { value: 'editais', label: 'Editais' },
-                { value: 'servicos', label: 'Serviços' },
-              ]}
-              selected={chips}
-              onToggle={alternarChip}
-            />
+            <ChipGroup label="Categorias" color={modulo} options={CATEGORIAS_DEMO} selected={chips} onToggle={alternarChip} />
           </Demo>
 
           <Demo nome="FilterBar" pasta="filters/filter-bar" classes="rounded-box · badge">
             <div className="w-full">
-              <FilterBar activeCount={chips.length} onClear={() => setChips([])}>
-                <ChipGroup
-                  label="Status"
-                  color={modulo}
-                  options={[
-                    { value: 'doacoes', label: 'Pago' },
-                    { value: 'patrocinio', label: 'Pendente' },
-                  ]}
-                  selected={chips}
-                  onToggle={alternarChip}
-                />
+              <FilterBar
+                activeCount={chips.length + (busca ? 1 : 0)}
+                onClear={() => {
+                  setChips([])
+                  setBusca('')
+                }}
+                chips={
+                  <>
+                    {busca && <FilterChip label={`"${busca}"`} color={modulo} onRemove={() => setBusca('')} />}
+                    {chips.map((chip) => (
+                      <FilterChip
+                        key={chip}
+                        color={modulo}
+                        label={CATEGORIAS_DEMO.find((opcao) => opcao.value === chip)?.label ?? chip}
+                        onRemove={() => alternarChip(chip)}
+                      />
+                    ))}
+                  </>
+                }
+              >
+                <SearchField value={busca} onChange={setBusca} placeholder="Buscar" className="w-56" />
+                <FilterMenu label="Categoria" color={modulo} options={CATEGORIAS_DEMO} selected={chips} onToggle={alternarChip} />
+                <FilterMenu label="Projeto" color={modulo} options={CATEGORIAS_DEMO} selected={[]} onToggle={() => {}} />
               </FilterBar>
             </div>
           </Demo>

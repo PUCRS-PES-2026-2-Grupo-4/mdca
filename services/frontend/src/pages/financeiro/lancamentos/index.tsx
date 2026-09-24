@@ -24,10 +24,12 @@ import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import StatCard from '../../../components/cards/stat-card/index.tsx'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
-import ChipGroup from '../../../components/filters/chip-group/index.tsx'
 import FilterBar from '../../../components/filters/filter-bar/index.tsx'
+import FilterChip from '../../../components/filters/filter-chip/index.tsx'
+import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
 import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
+import SearchField from '../../../components/inputs/search-field/index.tsx'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import List from '../../../components/lists/list/index.tsx'
@@ -35,6 +37,7 @@ import ListRow from '../../../components/lists/list-row/index.tsx'
 import ConfirmDialog from '../../../components/modals/confirm-dialog/index.tsx'
 import { Modal } from '../../../components/modals/modal/index.tsx'
 import { formatarMoeda, isoParaBR } from '../../../lib/format.ts'
+import { useDebouncedValue } from '../../../lib/use-debounced-value.ts'
 import LancamentoForm from './components/lancamento-form/index.tsx'
 import './styles.css'
 
@@ -69,6 +72,12 @@ const ROTULOS_POR_STATUS: Record<StatusLancamento, string> = {
   cancelado: 'Cancelado',
 }
 
+const ROTULOS_POR_TIPO: Record<TipoLancamento, string> = {
+  entrada: 'Entrada',
+  saida: 'Saída',
+  planejado: 'Planejado',
+}
+
 const ICONES_POR_TIPO: Record<TipoLancamento, string> = {
   entrada: '↑',
   saida: '↓',
@@ -81,6 +90,8 @@ function FinanceiroLancamentos() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
+  const [busca, setBusca] = useState('')
+  const buscaAtrasada = useDebouncedValue(busca)
   const [tipos, setTipos] = useState<TipoLancamento[]>([])
   const [status, setStatus] = useState<StatusLancamento[]>([])
   const [categorias, setCategorias] = useState<string[]>([])
@@ -91,8 +102,8 @@ function FinanceiroLancamentos() {
   const [acao, setAcao] = useState<AcaoComMotivo | null>(null)
 
   const filtros: FiltrosLancamentos = useMemo(
-    () => ({ tipos, status, categorias, projetos }),
-    [tipos, status, categorias, projetos],
+    () => ({ busca: buscaAtrasada, tipos, status, categorias, projetos }),
+    [buscaAtrasada, tipos, status, categorias, projetos],
   )
 
   const { data: lancamentos = [], isPending } = useQuery(lancamentosQueryOptions(filtros))
@@ -166,13 +177,15 @@ function FinanceiroLancamentos() {
     return [...CATEGORIAS_RECEITA, ...CATEGORIAS_DESPESA]
   }, [tipos])
 
-  const filtrosAtivos = tipos.length + status.length + categorias.length + projetos.length
+  const filtrosAtivos =
+    tipos.length + status.length + categorias.length + projetos.length + (busca ? 1 : 0)
 
   function alternar<T extends string>(valor: T, lista: T[], definir: (lista: T[]) => void) {
     definir(lista.includes(valor) ? lista.filter((item) => item !== valor) : [...lista, valor])
   }
 
   function limparFiltros() {
+    setBusca('')
     setTipos([])
     setStatus([])
     setCategorias([])
@@ -244,37 +257,84 @@ function FinanceiroLancamentos() {
         <StatCard label="Pendentes" value={formatarMoeda(totais.pendentes)} tone="warning" />
       </div>
 
-      <FilterBar activeCount={filtrosAtivos} onClear={limparFiltros}>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <ChipGroup
-            label="Tipo"
-            color="secondary"
-            options={TIPOS}
-            selected={tipos}
-            onToggle={(valor) => alternar(valor as TipoLancamento, tipos, setTipos)}
-          />
-          <ChipGroup
-            label="Status"
-            color="secondary"
-            options={STATUS}
-            selected={status}
-            onToggle={(valor) => alternar(valor as StatusLancamento, status, setStatus)}
-          />
-          <ChipGroup
-            label="Categoria"
-            color="secondary"
-            options={categoriasDisponiveis.map((categoria) => ({ value: categoria, label: categoria }))}
-            selected={categorias}
-            onToggle={(valor) => alternar(valor, categorias, setCategorias)}
-          />
-          <ChipGroup
-            label="Projeto"
-            color="secondary"
-            options={PROJETOS.map((projeto) => ({ value: projeto, label: projeto }))}
-            selected={projetos}
-            onToggle={(valor) => alternar(valor, projetos, setProjetos)}
-          />
-        </div>
+      <FilterBar
+        activeCount={filtrosAtivos}
+        onClear={limparFiltros}
+        chips={
+          <>
+            {busca && (
+              <FilterChip label={`"${busca}"`} color="secondary" onRemove={() => setBusca('')} />
+            )}
+            {tipos.map((valor) => (
+              <FilterChip
+                key={valor}
+                label={ROTULOS_POR_TIPO[valor]}
+                color="secondary"
+                onRemove={() => alternar(valor, tipos, setTipos)}
+              />
+            ))}
+            {status.map((valor) => (
+              <FilterChip
+                key={valor}
+                label={ROTULOS_POR_STATUS[valor]}
+                color="secondary"
+                onRemove={() => alternar(valor, status, setStatus)}
+              />
+            ))}
+            {categorias.map((valor) => (
+              <FilterChip
+                key={valor}
+                label={valor}
+                color="secondary"
+                onRemove={() => alternar(valor, categorias, setCategorias)}
+              />
+            ))}
+            {projetos.map((valor) => (
+              <FilterChip
+                key={valor}
+                label={valor}
+                color="secondary"
+                onRemove={() => alternar(valor, projetos, setProjetos)}
+              />
+            ))}
+          </>
+        }
+      >
+        <SearchField
+          value={busca}
+          onChange={setBusca}
+          placeholder="Buscar por descrição"
+          ariaLabel="Buscar lançamento pela descrição"
+          className="w-full sm:w-64"
+        />
+        <FilterMenu
+          label="Tipo"
+          color="secondary"
+          options={TIPOS}
+          selected={tipos}
+          onToggle={(valor) => alternar(valor as TipoLancamento, tipos, setTipos)}
+        />
+        <FilterMenu
+          label="Status"
+          color="secondary"
+          options={STATUS}
+          selected={status}
+          onToggle={(valor) => alternar(valor as StatusLancamento, status, setStatus)}
+        />
+        <FilterMenu
+          label="Categoria"
+          color="secondary"
+          options={categoriasDisponiveis.map((categoria) => ({ value: categoria, label: categoria }))}
+          selected={categorias}
+          onToggle={(valor) => alternar(valor, categorias, setCategorias)}
+        />
+        <FilterMenu
+          label="Projeto"
+          color="secondary"
+          options={PROJETOS.map((projeto) => ({ value: projeto, label: projeto }))}
+          selected={projetos}
+          onToggle={(valor) => alternar(valor, projetos, setProjetos)}
+        />
       </FilterBar>
 
       {isPending ? (

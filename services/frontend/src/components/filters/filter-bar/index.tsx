@@ -1,33 +1,47 @@
 import type { ReactNode } from 'react'
 
 export type FilterBarProps = {
-  title?: string
+  /** Controles da barra: busca, menus de filtro, botões. */
   children: ReactNode
-  /** Quantidade de filtros ativos; controla o botão de limpar e o contador. */
+  /** Filtros ativos, normalmente `FilterChip`. Some quando não há nenhum. */
+  chips?: ReactNode
   activeCount?: number
   onClear?: () => void
   clearLabel?: string
+  activeLabel?: string
 }
 
 /**
- * Moldura dos filtros de uma listagem. Não sabe quais filtros existem nem
- * guarda estado: recebe os controles como filhos.
+ * Barra de filtros de uma listagem: uma linha de controles e, abaixo, os
+ * filtros ativos. Não guarda estado nem conhece a URL.
  */
-function FilterBar({ title = 'Filtros', children, activeCount = 0, onClear, clearLabel = 'Limpar filtros' }: FilterBarProps) {
+function FilterBar({
+  children,
+  chips,
+  activeCount = 0,
+  onClear,
+  clearLabel = 'Limpar',
+  activeLabel = 'Ativos',
+}: FilterBarProps) {
   return (
-    <section className="rounded-box border border-base-300 bg-base-200 p-5" aria-label={title}>
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/60">{title}</h2>
-          {activeCount > 0 && <span className="badge badge-sm badge-neutral">{activeCount}</span>}
-        </div>
+    <section className="rounded-box border border-base-300 bg-base-200 px-4 py-3" aria-label="Filtros">
+      <div className="flex flex-wrap items-center gap-2">
+        {children}
         {onClear && activeCount > 0 && (
-          <button type="button" className="btn btn-ghost btn-xs" onClick={onClear}>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={onClear}>
             {clearLabel}
           </button>
         )}
       </div>
-      <div className="flex flex-col gap-4">{children}</div>
+
+      {activeCount > 0 && chips && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-base-300 pt-3">
+          <span className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-base-content/40">
+            {activeLabel}
+          </span>
+          {chips}
+        </div>
+      )}
     </section>
   )
 }

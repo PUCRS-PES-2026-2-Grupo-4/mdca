@@ -30,6 +30,8 @@ export type Lancamento = {
 export type NovoLancamento = Omit<Lancamento, 'id'>
 
 export type FiltrosLancamentos = {
+  /** Texto livre, casado com a descrição. */
+  busca?: string
   tipos?: TipoLancamento[]
   status?: StatusLancamento[]
   categorias?: string[]
