@@ -34,11 +34,9 @@ function pluralizar(quantidade: number, singular: string, plural: string) {
 
 function Titulo({ children }: { children: string }) {
   return (
-    <span className="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/50">{children}</span>
+    <span className="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/50"> {children}</span>
   )
 }
-<<<<<<< HEAD
-<<<<<<< HEAD
 
 function obterMesAnoAtual(): string {
   return (
@@ -48,10 +46,6 @@ function obterMesAnoAtual(): string {
     .replace(/^./, (letra) => letra.toUpperCase())
   )
 }
-=======
->>>>>>> 34a3f43 (feat(frontend): create 'visão geral - gestão' page)
-=======
->>>>>>> fa2b715 (feat(frontend): create 'visão geral - gestão' page)
 
 function GestaoVisaoGeral() {
   const [theme, setTheme] = useTheme()
@@ -84,31 +78,12 @@ function GestaoVisaoGeral() {
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
       <header className="flex items-start justify-between">
-<<<<<<< HEAD
-        <div>
-<<<<<<< HEAD
-<<<<<<< HEAD
-          <PageHeader title="Visão geral" subtitle={obterMesAnoAtual()} />
-          {/* <h1 className="mb-1 text-3xl">Visão Geral</h1>
-          <p className="text-sm text-info">{periodo}</p> */}
-=======
-          <h1 className="mb-1 text-3xl">Visão Geral</h1>
-          <p className="text-sm text-info">{periodo}</p>
->>>>>>> 34a3f43 (feat(frontend): create 'visão geral - gestão' page)
-=======
-          <h1 className="mb-1 text-3xl">Visão Geral</h1>
-          <p className="text-sm text-info">{periodo}</p>
->>>>>>> fa2b715 (feat(frontend): create 'visão geral - gestão' page)
-        </div>
-        <ThemeToggle />
-=======
         <PageHeader title="Visão geral" subtitle={obterMesAnoAtual()} />
         <ActionBar rightContent={
           <>
           <ThemeToggle theme={theme} onChange={setTheme} />
           </>
         } />
->>>>>>> c2db6f6 (fix(frontend): inserting actionbar)
       </header>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
