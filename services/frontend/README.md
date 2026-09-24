@@ -45,6 +45,7 @@ frontend/
     │           └── equipes/
     │
     ├── pages/                # telas, cada domínio com sua rota
+    │   ├── componentes/      # vitrine dos componentes (/componentes)
     │   ├── login/
     │   │   ├── route.tsx
     │   │   ├── index.tsx
@@ -68,19 +69,23 @@ frontend/
     ├── lib/                  # funções puras compartilhadas (formatação, datas, regras)
     │
     ├── components/           # componentes compartilhados, agrupados por tipo
-    │   ├── brand/logo/
-    │   ├── buttons/button/
-    │   ├── cards/
-    │   │   ├── card/
-    │   │   └── option-card/
-    │   ├── icons/
-    │   │   ├── grid-icon/
-    │   │   └── money-icon/
-    │   ├── inputs/text-field/
-    │   ├── toggles/theme-toggle/
-    │   ├── tables/
-    │   ├── charts/
-    │   └── dropdown/
+    │   ├── badges/           # status-badge
+    │   ├── brand/            # logo
+    │   ├── buttons/          # button, icon-button
+    │   ├── cards/            # card, option-card, stat-card
+    │   ├── data-display/     # legend
+    │   ├── feedback/         # toast (provider + useToast)
+    │   ├── filters/          # filter-bar, filter-menu, filter-chip, chip-group,
+    │   │                     # period-stepper
+    │   ├── icons/            # grid, money, pencil, trash, switch, logout
+    │   ├── inputs/           # text-field, search-field, select, textarea,
+    │   │                     # checkbox, switch, date-field, currency-field,
+    │   │                     # segmented-control, file-input, field-message
+    │   ├── layout/           # sidebar, page-header, action-bar
+    │   ├── lists/            # list, list-row
+    │   ├── modals/           # modal, confirm-dialog
+    │   ├── tables/           # data-table
+    │   └── toggles/          # theme-toggle
     │
     └── styles/               # estilos globais e temas da UI
         ├── index.css         # importa Tailwind, daisyUI, temas e fontes
@@ -145,6 +150,7 @@ da rota raiz e cria o router. A rota raiz fica em `src/root-route.tsx`, e não n
 |-----|------|
 | `/` | redireciona para `/login` |
 | `/login` | `pages/login` |
+| `/componentes` | `pages/componentes` — vitrine dos componentes |
 | `/financeiro` | redireciona para `/financeiro/visao-geral` |
 | `/financeiro/visao-geral` | `pages/financeiro/visao-geral` |
 | `/financeiro/lancamentos` | `pages/financeiro/lancamentos` |
@@ -220,13 +226,55 @@ itens por prop.
 
 | Componente | Uso |
 |------------|-----|
+| `badges/status-badge` | Pílula de status (`color`, `variant`); a tela resolve a cor |
 | `brand/logo` | Logo da plataforma |
-| `buttons/button` | Botão (`color`: `default`, `primary`, `secondary`, `neutral`; `block`) |
-| `cards/card` | Container com fundo e borda do tema |
+| `buttons/button` | Botão (`color`, `variant`, `size`, `block`, `loading`) |
+| `buttons/icon-button` | Botão só de ícone; `label` obrigatório vira `aria-label` |
+| `cards/card` | Container com título e ações |
 | `cards/option-card` | Card selecionável (radio) com ícone, título e cor |
+| `cards/stat-card` | Indicador numérico (`label`, `value`, `sub`, `tone`) |
+| `data-display/legend` | Item de legenda (bolinha + rótulo) |
+| `feedback/toast` | `ToastProvider` + `useToast()`: fila de mensagens curtas |
+| `filters/chip-group` | Seleção múltipla em pílulas, controlada |
+| `filters/filter-menu` | Filtro de seleção múltipla num menu, com contador |
+| `filters/filter-chip` | Filtro ativo, com botão de remover |
+| `filters/period-stepper` | Navegação entre períodos (anterior · rótulo · próximo) |
+| `filters/filter-bar` | Barra de filtros: controles numa linha e os ativos abaixo |
 | `icons/*` | Ícones SVG que usam `currentColor` |
-| `inputs/text-field` | Campo de texto com label |
-| `toggles/theme-toggle` | Alterna entre os temas `dark` e `light` |
+| `inputs/text-field` | Campo de texto com label, hint e erro |
+| `inputs/search-field` | Busca com ícone e botão de limpar |
+| `inputs/date-field` | Campo de data; trafega ISO, exibe no formato do locale |
+| `inputs/currency-field` | Campo monetário; devolve número (`currency`, `locale`) |
+| `inputs/select` | Select com opções, placeholder e erro |
+| `inputs/textarea` | Texto longo |
+| `inputs/checkbox` · `inputs/switch` | Marcação e alternância |
+| `inputs/segmented-control` | Escolha única entre poucas opções (rádios no `join`) |
+| `inputs/file-input` | Seleção de arquivos com lista do que foi anexado |
+| `inputs/field-message` | Linha de ajuda ou erro abaixo de um campo |
+| `layout/sidebar` | Navegação lateral do módulo |
+| `layout/page-header` | Título e subtítulo da tela |
+| `layout/action-bar` | Linha de ação abaixo do cabeçalho |
+| `lists/list` · `lists/list-row` | Lista com ícone, título, metadados, valor e ações |
+| `modals/modal` | Modal sobre o `<dialog>` nativo |
+| `modals/confirm-dialog` | Confirmação, com motivo opcional (`requireReason`) |
+| `tables/data-table` | Tabela com colunas configuráveis, ordenação, carregando e vazio |
+| `toggles/theme-toggle` | Alterna entre os temas `dark` e `light` (controlado) |
+
+#### A vitrine: `/componentes`
+
+`pages/componentes` é a vitrine de todos os componentes compartilhados, cada um em suas
+variações: cores, tamanhos, estados de erro, desabilitado e carregando. Para abrir:
+
+```bash
+npm run dev   # e acesse http://localhost:5173/componentes
+```
+
+A página tem um seletor de módulo (`primary` = Projetos, `secondary` = Financeiro) e o
+alternador de tema, para conferir qualquer componente nos dois esquemas de cor sem sair dali.
+
+**Todo componente novo precisa aparecer na vitrine**, com os estados que ele suporta. É o
+critério de aceite das issues de componente, e é como o grupo revisa sem precisar abrir a
+tela que usa o componente.
 
 ---
 
