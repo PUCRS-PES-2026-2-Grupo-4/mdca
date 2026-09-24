@@ -6,108 +6,115 @@ import { Modal } from '../../../components/modals/modal/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import Select from '../../../components/inputs/select/index.tsx'
 import TextField from '../../../components/inputs/text-field/index.tsx'
-import Textarea from '../../../components/inputs/textarea/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
-import StatusBadge, { type StatusBadgeColor } from '../../../components/badges/status-badge/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
 import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 
-type StatusProjeto = 'planejamento' | 'ativo' | 'concluido'
+type Financiador = {
+  cnpj: string
+  nome: string
+}
+
+const financiadoresDisponiveis: Financiador[] = [
+  { cnpj: '11.111.111/0001-11', nome: 'Instituto Apoiar' },
+  { cnpj: '22.222.222/0001-22', nome: 'Fundação Crescer' },
+  { cnpj: '33.333.333/0001-33', nome: 'Amigos da Comunidade' },
+]
+
+function obterNomeFinanciador(cnpj?: string): string | undefined {
+  if (!cnpj) return undefined
+  return financiadoresDisponiveis.find((financiador) => financiador.cnpj === cnpj)?.nome
+}
+
+// Placeholder visual único para qualquer célula sem valor
+function celulaOuPlaceholder(valor?: string) {
+  return valor ? valor : <span className="text-base-content/40">—</span>
+}
 
 type Projeto = {
   id: number
   nome: string
-  categoria: string
-  status: StatusProjeto
-  coordenador: string
+  tipo: string
   dataInicio: string
+  dataFim?: string
+  financiadorCnpj?: string
   beneficiarios: number
-  descricao?: string
 }
 
-const statusConfig: Record<StatusProjeto, { label: string; color: StatusBadgeColor }> = {
-  planejamento: { label: 'Planejamento', color: 'info' },
-  ativo: { label: 'Ativo', color: 'success' },
-  concluido: { label: 'Concluído', color: 'primary' },
-}
-
-const categoriaOptions = [
-  { value: 'Educação', label: 'Educação' },
-  { value: 'Esporte', label: 'Esporte' },
-  { value: 'Arte e Cultura', label: 'Arte e Cultura' },
-  { value: 'Tecnologia', label: 'Tecnologia' },
-  { value: 'Saúde', label: 'Saúde' },
+const tipoOptions = [
+  { value: 'Projeto', label: 'Projeto' },
+  { value: 'Programas', label: 'Programas' },
+  { value: 'Serviços públicos', label: 'Serviços públicos' }
 ]
 
-const statusOptions = Object.entries(statusConfig).map(([value, { label }]) => ({ value, label }))
+const financiadorOptions = financiadoresDisponiveis.map((financiador) => ({
+  value: financiador.cnpj,
+  label: financiador.nome,
+}))
 
 // Mock local só para a tela funcionar antes de existir
-// api/services/gestao/projetos. Trocar por uma query do TanStack Query
-// (com queryOptions exportadas do service) quando o endpoint existir.
 const projetosIniciais: Projeto[] = [
   {
     id: 1,
     nome: 'Reforço Escolar',
-    categoria: 'Educação',
-    status: 'ativo',
-    coordenador: 'Ana Ferreira',
+    tipo: 'Serviços públicos',
     dataInicio: '10/03/2026',
+    dataFim: '20/12/2026',
+    financiadorCnpj: '11.111.111/0001-11',
     beneficiarios: 3,
   },
   {
     id: 2,
     nome: 'Futsal Comunitário',
-    categoria: 'Esporte',
-    status: 'ativo',
-    coordenador: 'Carlos Mendes',
+    tipo: 'Projeto',
     dataInicio: '15/01/2026',
+    dataFim: '15/12/2026',
+    financiadorCnpj: '22.222.222/0001-22',
     beneficiarios: 2,
   },
   {
     id: 3,
     nome: 'Oficina de Teatro',
-    categoria: 'Arte e Cultura',
-    status: 'planejamento',
-    coordenador: 'Diana Souza',
+    tipo: 'Projeto',
     dataInicio: '01/09/2026',
+    dataFim: '01/03/2027',
+    financiadorCnpj: '33.333.333/0001-33',
     beneficiarios: 0,
   },
   {
     id: 4,
     nome: 'Inclusão Digital',
-    categoria: 'Tecnologia',
-    status: 'ativo',
-    coordenador: 'Eduardo Lima',
+    tipo: 'Serviços públicos',
     dataInicio: '02/02/2026',
+    dataFim: '02/02/2027',
+    financiadorCnpj: '11.111.111/0001-11',
     beneficiarios: 1,
   },
   {
     id: 5,
     nome: 'Saúde em Movimento',
-    categoria: 'Saúde',
-    status: 'concluido',
-    coordenador: 'Fernanda Costa',
+    tipo: 'Programas',
     dataInicio: '05/01/2026',
+    dataFim: '05/07/2026',
+    financiadorCnpj: '22.222.222/0001-22',
     beneficiarios: 0,
   },
 ]
 
 type ProjetoFormState = {
   nome: string
-  descricao: string
-  categoria: string
-  status: StatusProjeto
-  coordenador: string
+  tipo: string
   dataInicio: string
+  dataFim: string
+  financiadorCnpj: string
 }
 
 const formVazio: ProjetoFormState = {
   nome: '',
-  descricao: '',
-  categoria: '',
-  status: 'ativo',
-  coordenador: '',
+  tipo: '',
   dataInicio: '',
+  dataFim: '',
+  financiadorCnpj: '',
 }
 
 function obterMesAnoAtual(): string {
@@ -118,11 +125,9 @@ function obterMesAnoAtual(): string {
 function GestaoProjetos() {
   const [projetos, setProjetos] = useState<Projeto[]>(projetosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
-  // null = modal em modo "criar"; com um id, o modal edita esse projeto.
   const [projetoEmEdicaoId, setProjetoEmEdicaoId] = useState<number | null>(null)
   const [form, setForm] = useState<ProjetoFormState>(formVazio)
   const [erros, setErros] = useState<Partial<Record<keyof ProjetoFormState, string>>>({})
-  // Projeto marcado para exclusão; controla o modal de confirmação.
   const [projetoParaExcluir, setProjetoParaExcluir] = useState<Projeto | null>(null)
 
   const abrirModalCriacao = () => {
@@ -136,11 +141,10 @@ function GestaoProjetos() {
     setProjetoEmEdicaoId(projeto.id)
     setForm({
       nome: projeto.nome,
-      descricao: projeto.descricao ?? '',
-      categoria: projeto.categoria,
-      status: projeto.status,
-      coordenador: projeto.coordenador,
+      tipo: projeto.tipo,
       dataInicio: projeto.dataInicio,
+      dataFim: projeto.dataFim ?? '',
+      financiadorCnpj: projeto.financiadorCnpj ?? '',
     })
     setErros({})
     setModalAberto(true)
@@ -149,7 +153,6 @@ function GestaoProjetos() {
   const fecharModal = () => setModalAberto(false)
 
   const abrirModalExclusao = (projeto: Projeto) => setProjetoParaExcluir(projeto)
-
   const fecharModalExclusao = () => setProjetoParaExcluir(null)
 
   const confirmarExclusao = () => {
@@ -168,8 +171,7 @@ function GestaoProjetos() {
 
   const validar = (): boolean => {
     const novosErros: Partial<Record<keyof ProjetoFormState, string>> = {}
-    if (!form.nome.trim()) novosErros.nome = 'Informe o título do projeto.'
-    if (!form.coordenador.trim()) novosErros.coordenador = 'Informe o coordenador.'
+    if (!form.nome.trim()) novosErros.nome = 'Informe o nome do projeto.'
     if (!form.dataInicio) novosErros.dataInicio = 'Informe a data de início.'
     setErros(novosErros)
     return Object.keys(novosErros).length === 0
@@ -181,20 +183,19 @@ function GestaoProjetos() {
 
     const dadosDoFormulario = {
       nome: form.nome.trim(),
-      categoria: form.categoria || 'Sem categoria',
-      status: form.status,
-      coordenador: form.coordenador.trim(),
+      tipo: form.tipo,
       dataInicio: form.dataInicio,
-      descricao: form.descricao.trim() || undefined,
+      dataFim: form.dataFim || undefined,
+      financiadorCnpj: form.financiadorCnpj || undefined,
     }
 
     if (projetoEmEdicaoId !== null) {
-      //trocar pelo PUT/PATCH quando existir.
+      //trocar pelo PUT/PATCH de api/services/gestao/projetos quando existir.
       setProjetos((atual) =>
         atual.map((projeto) => (projeto.id === projetoEmEdicaoId ? { ...projeto, ...dadosDoFormulario } : projeto)),
       )
     } else {
-      //trocar pelo POST quando existir.
+      //trocar pelo POST de api/services/gestao/projetos quando existir.
       const novoProjeto: Projeto = {
         id: Math.max(0, ...projetos.map((projeto) => projeto.id)) + 1,
         beneficiarios: 0,
@@ -212,14 +213,18 @@ function GestaoProjetos() {
       header: 'Título',
       render: (row) => <span className="font-semibold">{row.nome}</span>,
     },
-    { key: 'categoria', header: 'Categoria' },
+    { key: 'tipo', header: 'Tipo', render: (row) => celulaOuPlaceholder(row.tipo) },
     {
-      key: 'status',
-      header: 'Status',
-      render: (row) => <StatusBadge label={statusConfig[row.status].label} color={statusConfig[row.status].color} />,
+      key: 'financiador',
+      header: 'Financiador',
+      render: (row) => celulaOuPlaceholder(obterNomeFinanciador(row.financiadorCnpj)),
     },
-    { key: 'coordenador', header: 'Coord.' },
     { key: 'dataInicio', header: 'Início' },
+    {
+      key: 'dataFim',
+      header: 'Fim',
+      render: (row) => celulaOuPlaceholder(row.dataFim),
+    },
     { key: 'beneficiarios', header: 'Benef.', align: 'center' },
     {
       key: 'acoes',
@@ -227,7 +232,11 @@ function GestaoProjetos() {
       align: 'right',
       render: (row) => (
         <div className="flex justify-end gap-1">
-          <IconButton icon={<PencilIcon className="h-4 w-4" />} label={`Editar ${row.nome}`} onClick={() => abrirModalEdicao(row)} />
+          <IconButton
+            icon={<PencilIcon className="h-4 w-4" />}
+            label={`Editar ${row.nome}`}
+            onClick={() => abrirModalEdicao(row)}
+          />
           <IconButton
             icon={<TrashIcon className="h-4 w-4" />}
             label={`Excluir ${row.nome}`}
@@ -275,42 +284,37 @@ function GestaoProjetos() {
       >
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
           <TextField
-            label="Título *"
+            label="Nome do projeto *"
             placeholder="Nome do projeto"
             value={form.nome}
             onChange={atualizarCampo('nome')}
             error={erros.nome}
           />
-          <Textarea
-            label="Descrição"
-            placeholder="Descreva o projeto..."
-            value={form.descricao}
-            onChange={atualizarCampo('descricao')}
-          />
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Select label="Tipo" placeholder="Selecione" options={tipoOptions} value={form.tipo} onChange={atualizarCampo('tipo')} />
             <Select
-              label="Categoria"
-              placeholder="Selecione"
-              options={categoriaOptions}
-              value={form.categoria}
-              onChange={atualizarCampo('categoria')}
+              label="Financiador"
+              placeholder="Nenhum"
+              options={financiadorOptions}
+              value={form.financiadorCnpj}
+              onChange={atualizarCampo('financiadorCnpj')}
             />
-            <Select label="Status" options={statusOptions} value={form.status} onChange={atualizarCampo('status')} />
           </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <TextField
-              label="Coordenador *"
-              placeholder="Nome do responsável"
-              value={form.coordenador}
-              onChange={atualizarCampo('coordenador')}
-              error={erros.coordenador}
-            />
             <TextField
               label="Data de início *"
               placeholder="DD/MM/AAAA"
               value={form.dataInicio}
               onChange={atualizarCampo('dataInicio')}
               error={erros.dataInicio}
+            />
+            <TextField
+              label="Data de fim"
+              placeholder="DD/MM/AAAA"
+              value={form.dataFim}
+              onChange={atualizarCampo('dataFim')}
             />
           </div>
 
