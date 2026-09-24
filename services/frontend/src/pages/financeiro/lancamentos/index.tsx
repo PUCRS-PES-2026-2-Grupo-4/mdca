@@ -1,10 +1,399 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
+import { atualizarLancamento } from '../../../api/services/financeiro/lancamentos/atualizar-lancamento.ts'
+import { cancelarLancamento } from '../../../api/services/financeiro/lancamentos/cancelar-lancamento.ts'
+import { criarLancamento } from '../../../api/services/financeiro/lancamentos/criar-lancamento.ts'
+import { excluirLancamento } from '../../../api/services/financeiro/lancamentos/excluir-lancamento.ts'
+import { lancamentosQueryOptions } from '../../../api/services/financeiro/lancamentos/listar-lancamentos.ts'
+import { reativarLancamento } from '../../../api/services/financeiro/lancamentos/reativar-lancamento.ts'
+import {
+  CATEGORIAS_DESPESA,
+  CATEGORIAS_RECEITA,
+  PROJETOS,
+  type FiltrosLancamentos,
+  type Lancamento,
+  type NovoLancamento,
+  type StatusLancamento,
+  type TipoLancamento,
+} from '../../../api/services/financeiro/lancamentos/types.ts'
+import StatusBadge, {
+  type StatusBadgeColor,
+  type StatusBadgeVariant,
+} from '../../../components/badges/status-badge/index.tsx'
+import Button from '../../../components/buttons/button/index.tsx'
+import IconButton from '../../../components/buttons/icon-button/index.tsx'
+import StatCard from '../../../components/cards/stat-card/index.tsx'
+import { useToast } from '../../../components/feedback/toast/toast-context.ts'
+import ChipGroup from '../../../components/filters/chip-group/index.tsx'
+import FilterBar from '../../../components/filters/filter-bar/index.tsx'
+import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
+import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
+import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
+import { PageHeader } from '../../../components/layout/page-header/index.tsx'
+import List from '../../../components/lists/list/index.tsx'
+import ListRow from '../../../components/lists/list-row/index.tsx'
+import ConfirmDialog from '../../../components/modals/confirm-dialog/index.tsx'
+import { Modal } from '../../../components/modals/modal/index.tsx'
+import { formatarMoeda, isoParaBR } from '../../../lib/format.ts'
+import LancamentoForm from './components/lancamento-form/index.tsx'
 import './styles.css'
 
+const TIPOS: { value: TipoLancamento; label: string }[] = [
+  { value: 'entrada', label: 'Entrada' },
+  { value: 'saida', label: 'Saída' },
+  { value: 'planejado', label: 'Planejado' },
+]
+
+const STATUS: { value: StatusLancamento; label: string }[] = [
+  { value: 'pago', label: 'Pago' },
+  { value: 'pendente', label: 'Pendente' },
+  { value: 'cancelado', label: 'Cancelado' },
+]
+
+// A página é quem conhece o domínio: traduz status e tipo para as cores do tema.
+const CORES_POR_STATUS: Record<StatusLancamento, StatusBadgeColor> = {
+  pago: 'success',
+  pendente: 'warning',
+  cancelado: 'neutral',
+}
+
+const VARIANTES_POR_STATUS: Record<StatusLancamento, StatusBadgeVariant> = {
+  pago: 'soft',
+  pendente: 'soft',
+  cancelado: 'solid',
+}
+
+const ROTULOS_POR_STATUS: Record<StatusLancamento, string> = {
+  pago: 'Pago',
+  pendente: 'Pendente',
+  cancelado: 'Cancelado',
+}
+
+const ICONES_POR_TIPO: Record<TipoLancamento, string> = {
+  entrada: '↑',
+  saida: '↓',
+  planejado: '⏳',
+}
+
+type AcaoComMotivo = { lancamento: Lancamento; tipo: 'cancelar' | 'excluir' }
+
 function FinanceiroLancamentos() {
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
+
+  const [tipos, setTipos] = useState<TipoLancamento[]>([])
+  const [status, setStatus] = useState<StatusLancamento[]>([])
+  const [categorias, setCategorias] = useState<string[]>([])
+  const [projetos, setProjetos] = useState<string[]>([])
+
+  const [formAberto, setFormAberto] = useState(false)
+  const [emEdicao, setEmEdicao] = useState<Lancamento | null>(null)
+  const [acao, setAcao] = useState<AcaoComMotivo | null>(null)
+
+  const filtros: FiltrosLancamentos = useMemo(
+    () => ({ tipos, status, categorias, projetos }),
+    [tipos, status, categorias, projetos],
+  )
+
+  const { data: lancamentos = [], isPending } = useQuery(lancamentosQueryOptions(filtros))
+
+  const invalidar = () => queryClient.invalidateQueries({ queryKey: ['financeiro', 'lancamentos'] })
+
+  const criar = useMutation({
+    mutationFn: (dados: NovoLancamento) => criarLancamento(dados),
+    onSuccess: async () => {
+      await invalidar()
+      fecharForm()
+      showToast('Lançamento criado.')
+    },
+  })
+
+  const atualizar = useMutation({
+    mutationFn: ({ id, dados }: { id: string; dados: NovoLancamento }) => atualizarLancamento(id, dados),
+    onSuccess: async () => {
+      await invalidar()
+      fecharForm()
+      showToast('Lançamento atualizado.')
+    },
+  })
+
+  const cancelar = useMutation({
+    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => cancelarLancamento(id, motivo),
+    onSuccess: async () => {
+      await invalidar()
+      setAcao(null)
+      showToast('Lançamento cancelado.')
+    },
+  })
+
+  const excluir = useMutation({
+    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => excluirLancamento(id, motivo),
+    onSuccess: async () => {
+      await invalidar()
+      setAcao(null)
+      showToast('Lançamento excluído.')
+    },
+  })
+
+  const reativar = useMutation({
+    mutationFn: (id: string) => reativarLancamento(id),
+    onSuccess: async () => {
+      await invalidar()
+      showToast('Lançamento reativado.')
+    },
+  })
+
+  const totais = useMemo(() => {
+    const soma = (filtro: (lancamento: Lancamento) => boolean) =>
+      lancamentos.filter(filtro).reduce((total, lancamento) => total + lancamento.valor, 0)
+
+    const entradas = soma((l) => l.tipo === 'entrada' && l.status === 'pago')
+    const saidas = soma((l) => l.tipo === 'saida' && l.status === 'pago')
+
+    return {
+      entradas,
+      saidas,
+      saldo: entradas - saidas,
+      pendentes: soma((l) => l.status === 'pendente'),
+    }
+  }, [lancamentos])
+
+  const categoriasDisponiveis = useMemo(() => {
+    if (tipos.length === 1) {
+      return tipos[0] === 'entrada' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA
+    }
+
+    return [...CATEGORIAS_RECEITA, ...CATEGORIAS_DESPESA]
+  }, [tipos])
+
+  const filtrosAtivos = tipos.length + status.length + categorias.length + projetos.length
+
+  function alternar<T extends string>(valor: T, lista: T[], definir: (lista: T[]) => void) {
+    definir(lista.includes(valor) ? lista.filter((item) => item !== valor) : [...lista, valor])
+  }
+
+  function limparFiltros() {
+    setTipos([])
+    setStatus([])
+    setCategorias([])
+    setProjetos([])
+  }
+
+  function abrirNovo() {
+    setEmEdicao(null)
+    setFormAberto(true)
+  }
+
+  function abrirEdicao(lancamento: Lancamento) {
+    setEmEdicao(lancamento)
+    setFormAberto(true)
+  }
+
+  function fecharForm() {
+    setFormAberto(false)
+    setEmEdicao(null)
+  }
+
+  function salvar(dados: NovoLancamento) {
+    if (emEdicao) {
+      atualizar.mutate({ id: emEdicao.id, dados })
+      return
+    }
+
+    criar.mutate(dados)
+  }
+
+  function confirmarAcao(motivo: string) {
+    if (!acao) return
+
+    if (acao.tipo === 'cancelar') {
+      cancelar.mutate({ id: acao.lancamento.id, motivo })
+      return
+    }
+
+    excluir.mutate({ id: acao.lancamento.id, motivo })
+  }
+
   return (
-    <main>
-      <h1>Financeiro — Lançamentos</h1>
-    </main>
+    <div className="p-8 max-w-7xl mx-auto space-y-10">
+      <PageHeader title="Lançamentos" subtitle="Agosto 2026" />
+
+      <ActionBar
+        leftContent={
+          <span>
+            {lancamentos.length} lançamento{lancamentos.length === 1 ? '' : 's'}
+            {filtrosAtivos > 0 ? ' no filtro atual' : ' no mês'}
+          </span>
+        }
+        rightContent={
+          <Button color="secondary" onClick={abrirNovo}>
+            + Novo lançamento
+          </Button>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label={filtrosAtivos > 0 ? 'Saldo filtrado' : 'Saldo do mês'}
+          value={formatarMoeda(totais.saldo)}
+          sub="entradas menos saídas pagas"
+          tone={totais.saldo >= 0 ? 'secondary' : 'error'}
+        />
+        <StatCard label="Entradas pagas" value={formatarMoeda(totais.entradas)} tone="success" />
+        <StatCard label="Saídas pagas" value={formatarMoeda(totais.saidas)} tone="error" />
+        <StatCard label="Pendentes" value={formatarMoeda(totais.pendentes)} tone="warning" />
+      </div>
+
+      <FilterBar activeCount={filtrosAtivos} onClear={limparFiltros}>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ChipGroup
+            label="Tipo"
+            color="secondary"
+            options={TIPOS}
+            selected={tipos}
+            onToggle={(valor) => alternar(valor as TipoLancamento, tipos, setTipos)}
+          />
+          <ChipGroup
+            label="Status"
+            color="secondary"
+            options={STATUS}
+            selected={status}
+            onToggle={(valor) => alternar(valor as StatusLancamento, status, setStatus)}
+          />
+          <ChipGroup
+            label="Categoria"
+            color="secondary"
+            options={categoriasDisponiveis.map((categoria) => ({ value: categoria, label: categoria }))}
+            selected={categorias}
+            onToggle={(valor) => alternar(valor, categorias, setCategorias)}
+          />
+          <ChipGroup
+            label="Projeto"
+            color="secondary"
+            options={PROJETOS.map((projeto) => ({ value: projeto, label: projeto }))}
+            selected={projetos}
+            onToggle={(valor) => alternar(valor, projetos, setProjetos)}
+          />
+        </div>
+      </FilterBar>
+
+      {isPending ? (
+        <div className="flex flex-col gap-3">
+          {[1, 2, 3, 4].map((linha) => (
+            <div key={linha} className="skeleton h-16 w-full" />
+          ))}
+        </div>
+      ) : lancamentos.length === 0 ? (
+        <div className="rounded-box border border-dashed border-base-300 bg-base-200 py-12 text-center">
+          <p className="text-sm text-base-content/70">Nenhum lançamento para o filtro selecionado.</p>
+          {filtrosAtivos > 0 && (
+            <button type="button" className="btn btn-sm btn-ghost mt-3" onClick={limparFiltros}>
+              Limpar filtros
+            </button>
+          )}
+        </div>
+      ) : (
+        <List ariaLabel="Lançamentos do mês">
+          {lancamentos.map((lancamento) => {
+            const cancelado = lancamento.status === 'cancelado'
+            const sinal = lancamento.tipo === 'entrada' ? '+' : '−'
+
+            return (
+              <ListRow
+                key={lancamento.id}
+                muted={cancelado}
+                icon={ICONES_POR_TIPO[lancamento.tipo]}
+                title={lancamento.descricao}
+                badge={
+                  <StatusBadge
+                    label={ROTULOS_POR_STATUS[lancamento.status]}
+                    color={CORES_POR_STATUS[lancamento.status]}
+                    variant={VARIANTES_POR_STATUS[lancamento.status]}
+                  />
+                }
+                meta={
+                  <span>
+                    {isoParaBR(lancamento.data)} · {lancamento.categoria} · {lancamento.projeto} ·{' '}
+                    {lancamento.conta}
+                    {lancamento.recorrente && ' · ↻ recorrente'}
+                    {lancamento.motivo && ` · ${lancamento.motivo}`}
+                  </span>
+                }
+                value={`${sinal}${formatarMoeda(lancamento.valor)}`}
+                valueTone={lancamento.tipo === 'entrada' ? 'success' : 'error'}
+                actions={
+                  <>
+                    {cancelado ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        color="secondary"
+                        loading={reativar.isPending}
+                        onClick={() => reativar.mutate(lancamento.id)}
+                      >
+                        Reativar
+                      </Button>
+                    ) : (
+                      <>
+                        <IconButton
+                          icon={<PencilIcon className="size-4" />}
+                          label="Editar lançamento"
+                          onClick={() => abrirEdicao(lancamento)}
+                        />
+                        <IconButton
+                          icon={<span aria-hidden="true">⊘</span>}
+                          label="Cancelar lançamento"
+                          onClick={() => setAcao({ lancamento, tipo: 'cancelar' })}
+                        />
+                      </>
+                    )}
+                    <IconButton
+                      icon={<TrashIcon className="size-4" />}
+                      label="Excluir lançamento"
+                      onClick={() => setAcao({ lancamento, tipo: 'excluir' })}
+                    />
+                  </>
+                }
+              />
+            )
+          })}
+        </List>
+      )}
+
+      <Modal
+        isOpen={formAberto}
+        onClose={fecharForm}
+        title={emEdicao ? 'Editar lançamento' : 'Novo lançamento'}
+      >
+        <LancamentoForm
+          key={emEdicao?.id ?? 'novo'}
+          initial={emEdicao ?? undefined}
+          loading={criar.isPending || atualizar.isPending}
+          onSubmit={salvar}
+          onCancel={fecharForm}
+        />
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={acao !== null}
+        title={acao?.tipo === 'excluir' ? 'Excluir lançamento' : 'Cancelar lançamento'}
+        message={
+          acao && (
+            <>
+              <strong>{acao.lancamento.descricao}</strong> — {formatarMoeda(acao.lancamento.valor)}.
+              <br />O motivo fica registrado na auditoria.
+            </>
+          )
+        }
+        confirmLabel={acao?.tipo === 'excluir' ? 'Excluir' : 'Cancelar lançamento'}
+        tone={acao?.tipo === 'excluir' ? 'danger' : 'primary'}
+        requireReason
+        reasonPlaceholder="Ex: duplicidade"
+        loading={cancelar.isPending || excluir.isPending}
+        onConfirm={confirmarAcao}
+        onCancel={() => setAcao(null)}
+      />
+    </div>
   )
 }
 
