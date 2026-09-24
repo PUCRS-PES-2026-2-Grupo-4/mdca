@@ -242,6 +242,7 @@ itens por prop.
 | `cards/option-card` | Card selecionável (radio) com ícone, título e cor |
 | `cards/stat-card` | Indicador numérico (`label`, `value`, `sub`, `tone`) |
 | `charts/bar-list` | Ranking em barras horizontais (`items`, `color`, `onItemClick`, `footer`) |
+| `charts/line-chart` | Gráfico de linha (`data`, ` xKey`, `series`, `height`,`area`, `valueFormatter`, `emptyMessage`) |
 | `data-display/legend` | Item de legenda (bolinha + rótulo) |
 | `data-display/progress-bar` | Barra de progresso com rótulo e valor (`value`, `max`, `color`, `size`) |
 | `feedback/toast` | `ToastProvider` + `useToast()`: fila de mensagens curtas |
