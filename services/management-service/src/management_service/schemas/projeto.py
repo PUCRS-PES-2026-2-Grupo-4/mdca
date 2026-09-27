@@ -57,7 +57,6 @@ class ProjetoBase(BaseModel):
 class ProjetoCreate(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
     nome: str = Field(..., max_length=100)
     data_inicio: date
     data_fim: date | None = None

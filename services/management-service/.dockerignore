@@ -67,7 +67,6 @@ docker-compose*.yml
 .gitignore
 
 # Documentation
-README.md
 docs/
 
 # Logs

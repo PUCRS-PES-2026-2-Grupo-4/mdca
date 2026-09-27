@@ -113,7 +113,6 @@ def sample_financiador_data() -> dict[str, str]:
 @pytest.fixture
 def sample_projeto_data() -> dict[str, Any]:
     return {
-        "id": 1,
         "nome": "Projeto Teste",
         "data_inicio": "2024-01-01",
         "data_fim": "2024-12-31",
@@ -125,7 +124,6 @@ def sample_projeto_data() -> dict[str, Any]:
 @pytest.fixture
 def sample_atividade_data() -> dict[str, Any]:
     return {
-        "id": 1,
         "titulo": "Oficina de Matemática",
         "data_hora": "2024-03-15T14:00:00",
         "projeto_id": 1,

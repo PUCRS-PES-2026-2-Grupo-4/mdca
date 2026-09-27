@@ -26,7 +26,9 @@ src/management_service/
 │   ├── exceptions.py    # Exceções customizadas
 │   └── logging.py       # Configuração de logging estruturado
 ├── db/                  # Camada de acesso a dados
-│   └── connection.py    # Pool de conexões e utilitários
+│   ├── connection.py    # Pool de conexões e utilitários
+│   ├── create_tables.sql # Schema (idempotente)
+│   └── migrate.py       # Aplica o schema: python -m management_service.db.migrate
 ├── schemas/             # Modelos Pydantic (request/response)
 │   ├── pessoa.py
 │   ├── educando.py
@@ -53,17 +55,34 @@ cp .env.example .env
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
 | `POSTGRES_HOST` | localhost | Host do PostgreSQL |
-| `POSTGRES_PORT` | 5432 | Porta do PostgreSQL |
+| `POSTGRES_PORT` | 5432 | Porta do PostgreSQL (o `.env.example` usa 5433, a porta do Postgres do compose local) |
 | `POSTGRES_USER` | user | Usuário do banco |
 | `POSTGRES_PASSWORD` | password | Senha do banco |
 | `POSTGRES_DB` | mydb | Nome do banco de dados |
+| `DATABASE_URL` | — | String de conexão completa; se definida, tem precedência sobre `POSTGRES_*` |
 | `APP_HOST` | 0.0.0.0 | Host da aplicação |
 | `APP_PORT` | 8081 | Porta da aplicação |
 | `LOG_LEVEL` | INFO | Nível de log (DEBUG, INFO, WARNING, ERROR) |
 
 ## Execução
 
-### Com Docker (Recomendado)
+### Com Docker Compose (Recomendado)
+
+Ambiente local isolado (Postgres próprio + migração + serviço), a partir **deste diretório**:
+
+```bash
+docker compose up --build -d          # sobe db, aplica o schema e inicia o serviço
+docker compose run --rm migrate       # reaplica o schema manualmente (idempotente)
+docker compose logs -f management-service
+docker compose down                   # para tudo (use -v para apagar os dados)
+```
+
+- API: `http://localhost:8081` · Swagger: `http://localhost:8081/docs`
+- Postgres local exposto em `localhost:5433` (usuário/senha/banco: `management`)
+- Para usar o Neon em vez do Postgres local, defina `DATABASE_URL` no `.env`
+  (com `sslmode=require`; prefira o endpoint direto, não o `-pooler`).
+
+### Com Docker (standalone)
 
 ```bash
 # Build da imagem
@@ -86,11 +105,11 @@ source venv/bin/activate  # Linux/Mac
 # ou
 venv\Scripts\activate  # Windows
 
-# Instalar dependências
-pip install -r requirements.txt
+# Instalar o pacote e as dependências de desenvolvimento
+pip install -e ".[dev]"
 
-# Executar migrações (criar tabelas)
-psql -h localhost -U user -d mydb -f src/management_service/db/create_tables.sql
+# Criar as tabelas (idempotente)
+python -m management_service.db.migrate
 
 # Iniciar servidor
 uvicorn management_service.main:app --host 0.0.0.0 --port 8081 --reload
@@ -249,7 +268,6 @@ curl -X POST http://localhost:8081/educandos/ \
 curl -X POST http://localhost:8081/projetos/ \
   -H "Content-Type: application/json" \
   -d '{
-    "id": 1,
     "nome": "Projeto Educação Integral",
     "data_inicio": "2024-01-01",
     "data_fim": "2024-12-31",

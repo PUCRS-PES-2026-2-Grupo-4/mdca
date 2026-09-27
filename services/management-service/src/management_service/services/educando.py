@@ -1,4 +1,6 @@
 
+from psycopg.errors import ForeignKeyViolation, UniqueViolation
+
 from management_service.core.exceptions import ConflictError, DatabaseError, NotFoundError
 from management_service.core.logging import get_logger
 from management_service.db.connection import get_cursor
@@ -223,34 +225,53 @@ class ResponsavelService:
 
 
 class ResponsabilidadeService:
+    _SELECT = """
+        SELECT
+            resp.educando_cpf,
+            r.cpf AS responsavel_cpf,
+            r.nome AS responsavel_nome,
+            resp.vinculo,
+            r.profissao,
+            r.telefone_trabalho
+        FROM responsabilidade resp
+        INNER JOIN responsavel r ON resp.responsavel_cpf = r.cpf
+    """
+
     @staticmethod
     def vincular_responsavel(educando_cpf: str, responsavel_cpf: str, vinculo: str) -> bool:
         sql = """
             INSERT INTO responsabilidade (educando_cpf, responsavel_cpf, vinculo)
             VALUES (%s, %s, %s);
         """
+        identificador = f"{educando_cpf} / {responsavel_cpf}"
         try:
             with get_cursor() as cur:
                 cur.execute(sql, (educando_cpf, responsavel_cpf, vinculo))
             logger.info("responsabilidade_criada", educando_cpf=educando_cpf, responsavel_cpf=responsavel_cpf)
             return True
+        except UniqueViolation as e:
+            raise ConflictError("Responsabilidade", identificador, "Responsável já vinculado ao educando.") from e
+        except ForeignKeyViolation as e:
+            raise NotFoundError("Educando ou responsável", identificador) from e
         except Exception as e:
             logger.error("erro_vincular_responsavel", educando_cpf=educando_cpf, responsavel_cpf=responsavel_cpf, error=str(e))
             raise DatabaseError("Erro ao vincular responsável", e) from e
 
     @staticmethod
+    def buscar_responsabilidade(educando_cpf: str, responsavel_cpf: str) -> dict:
+        sql = ResponsabilidadeService._SELECT + " WHERE resp.educando_cpf = %s AND resp.responsavel_cpf = %s;"
+        with get_cursor(commit=False) as cur:
+            cur.execute(sql, (educando_cpf, responsavel_cpf))
+            res = cur.fetchone()
+
+        if not res:
+            raise NotFoundError("Responsabilidade", f"{educando_cpf} / {responsavel_cpf}")
+
+        return dict(res)
+
+    @staticmethod
     def listar_responsaveis_do_educando(educando_cpf: str) -> list[dict]:
-        sql = """
-            SELECT
-                r.cpf AS responsavel_cpf,
-                r.nome AS responsavel_nome,
-                resp.vinculo,
-                r.profissao,
-                r.telefone_trabalho
-            FROM responsabilidade resp
-            INNER JOIN responsavel r ON resp.responsavel_cpf = r.cpf
-            WHERE resp.educando_cpf = %s;
-        """
+        sql = ResponsabilidadeService._SELECT + " WHERE resp.educando_cpf = %s;"
         with get_cursor(commit=False) as cur:
             cur.execute(sql, (educando_cpf,))
             res = cur.fetchall()
@@ -268,7 +289,7 @@ class ResponsabilidadeService:
 class DoencaCronicaService:
     @staticmethod
     def adicionar_doenca_cronica(
-        educando_cpf: str, nome_doenca: str, medicamento_continuo: str, observacoes: str
+        educando_cpf: str, nome_doenca: str, medicamento_continuo: str | None, observacoes: str | None
     ) -> int:
         sql = """
             INSERT INTO educando_doenca_cronica (
@@ -286,9 +307,27 @@ class DoencaCronicaService:
                 doenca_id = int(row["id"])
             logger.info("doenca_cronica_adicionada", educando_cpf=educando_cpf, doenca_id=doenca_id)
             return doenca_id
+        except ForeignKeyViolation as e:
+            raise NotFoundError("Educando", educando_cpf) from e
         except Exception as e:
             logger.error("erro_adicionar_doenca_cronica", educando_cpf=educando_cpf, error=str(e))
             raise DatabaseError("Erro ao adicionar doença crônica", e) from e
+
+    @staticmethod
+    def buscar_doenca_cronica(doenca_id: int) -> dict:
+        sql = """
+            SELECT id, educando_cpf, nome_doenca, medicamento_continuo, observacoes
+            FROM educando_doenca_cronica
+            WHERE id = %s;
+        """
+        with get_cursor(commit=False) as cur:
+            cur.execute(sql, (doenca_id,))
+            res = cur.fetchone()
+
+        if not res:
+            raise NotFoundError("Doença crônica", str(doenca_id))
+
+        return dict(res)
 
     @staticmethod
     def listar_doencas_cronicas(educando_cpf: str) -> list[dict]:
@@ -303,16 +342,22 @@ class DoencaCronicaService:
         return [dict(r) for r in res]
 
     @staticmethod
-    def atualizar_doenca_cronica(doenca_id: int, medicamento_continuo: str, observacoes: str) -> bool:
-        sql = """
-            UPDATE educando_doenca_cronica
-            SET medicamento_continuo = %s, observacoes = %s
-            WHERE id = %s;
-        """
-        with get_cursor() as cur:
-            cur.execute(sql, (medicamento_continuo, observacoes, doenca_id))
-        logger.info("doenca_cronica_atualizada", doenca_id=doenca_id)
-        return True
+    def atualizar_doenca_cronica(doenca_id: int, dados_doenca: dict) -> bool:
+        DoencaCronicaService.buscar_doenca_cronica(doenca_id)
+
+        campos = [f"{k} = %({k})s" for k in dados_doenca]
+        if not campos:
+            return False
+
+        sql = f"UPDATE educando_doenca_cronica SET {', '.join(campos)} WHERE id = %(id_target)s;"
+        try:
+            with get_cursor() as cur:
+                cur.execute(sql, {**dados_doenca, "id_target": doenca_id})
+            logger.info("doenca_cronica_atualizada", doenca_id=doenca_id)
+            return True
+        except Exception as e:
+            logger.error("erro_atualizar_doenca_cronica", doenca_id=doenca_id, error=str(e))
+            raise DatabaseError("Erro ao atualizar doença crônica", e) from e
 
     @staticmethod
     def deletar_doenca_cronica(doenca_id: int) -> bool:

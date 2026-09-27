@@ -16,8 +16,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+COPY pyproject.toml README.md ./
+COPY src/ ./src/
+RUN pip install --no-cache-dir --prefix=/install .
 
 
 # ---- Runtime Stage ----
@@ -36,8 +37,6 @@ RUN groupadd -r appgroup && useradd -r -g appgroup -d /home/appuser -m appuser
 WORKDIR /app
 
 COPY --from=builder /install /usr/local
-COPY --chown=appuser:appgroup src/ ./src/
-COPY --chown=appuser:appgroup .env.example ./
 
 USER appuser
 

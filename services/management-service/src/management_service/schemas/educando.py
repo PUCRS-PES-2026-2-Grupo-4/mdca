@@ -121,6 +121,7 @@ class ResponsabilidadeCreate(BaseModel):
 class ResponsabilidadeResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    educando_cpf: str
     responsavel_cpf: str
     responsavel_nome: str
     vinculo: str

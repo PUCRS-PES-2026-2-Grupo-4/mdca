@@ -77,7 +77,6 @@ class TestSchemas:
 
     def test_projeto_create_valid(self) -> None:
         data = {
-            "id": 1,
             "nome": "Projeto Teste",
             "data_inicio": "2024-01-01",
             "data_fim": "2024-12-31",
@@ -85,16 +84,13 @@ class TestSchemas:
             "financiador_cnpj": "12.345.678/0001-90",
         }
         projeto = ProjetoCreate.model_validate(data)
-        assert projeto.id == 1
         assert projeto.nome == "Projeto Teste"
 
     def test_atividade_create_valid(self) -> None:
         data = {
-            "id": 1,
             "titulo": "Oficina de Matemática",
             "data_hora": "2024-03-15T14:00:00",
             "projeto_id": 1,
         }
         atividade = AtividadeCreate.model_validate(data)
-        assert atividade.id == 1
         assert atividade.titulo == "Oficina de Matemática"

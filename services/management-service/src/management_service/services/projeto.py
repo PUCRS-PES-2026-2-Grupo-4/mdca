@@ -1,4 +1,6 @@
 
+from psycopg.errors import ForeignKeyViolation, UniqueViolation
+
 from management_service.core.exceptions import ConflictError, DatabaseError, NotFoundError
 from management_service.core.logging import get_logger
 from management_service.db.connection import get_cursor
@@ -85,33 +87,38 @@ class FinanciadorService:
 class ProjetoService:
     @staticmethod
     def criar_projeto(
-        projeto_id: int, nome: str, data_inicio: str, data_fim: str | None,
+        nome: str, data_inicio: str, data_fim: str | None,
         tipo: str | None, financiador_cnpj: str | None = None
     ) -> int:
         sql = """
             INSERT INTO projeto (
-                id, nome, data_inicio, data_fim, tipo, financiador_cnpj
+                nome, data_inicio, data_fim, tipo, financiador_cnpj
             ) VALUES (
-                %s, %s, %s, %s, %s, %s
-            );
+                %s, %s, %s, %s, %s
+            )
+            RETURNING id;
         """
         try:
             with get_cursor() as cur:
-                cur.execute(sql, (projeto_id, nome, data_inicio, data_fim, tipo, financiador_cnpj))
+                cur.execute(sql, (nome, data_inicio, data_fim, tipo, financiador_cnpj))
+                row = cur.fetchone()
+            assert row is not None
+            projeto_id = int(row["id"])
             logger.info("projeto_criado", projeto_id=projeto_id)
             return projeto_id
         except Exception as e:
-            logger.error("erro_criar_projeto", projeto_id=projeto_id, error=str(e))
+            logger.error("erro_criar_projeto", nome=nome, error=str(e))
             if "duplicate key" in str(e).lower():
-                raise ConflictError("Projeto", str(projeto_id)) from e
+                raise ConflictError("Projeto", nome) from e
             raise DatabaseError("Erro ao criar projeto", e) from e
 
     @staticmethod
     def buscar_projeto_por_id(projeto_id: int) -> dict:
         sql = """
             SELECT
-                p.id, p.nome AS projeto_nome, p.data_inicio, p.data_fim, p.tipo,
-                f.cnpj AS financiador_cnpj, f.nome AS financiador_nome, f.representante
+                p.id, p.nome, p.data_inicio, p.data_fim, p.tipo,
+                f.cnpj AS financiador_cnpj, f.nome AS financiador_nome,
+                f.representante AS financiador_representante
             FROM projeto p
             LEFT JOIN financiador f ON p.financiador_cnpj = f.cnpj
             WHERE p.id = %s;
@@ -179,32 +186,49 @@ class ProjetoService:
 
 
 class ParticipacaoPessoaProjetoService:
+    _SELECT = """
+        SELECT
+            ppp.projeto_id,
+            p.cpf,
+            p.nome,
+            p.email,
+            p.celular
+        FROM participacao_pessoa_projeto ppp
+        INNER JOIN pessoa p ON ppp.pessoa_cpf = p.cpf
+    """
+
     @staticmethod
     def vincular_pessoa_projeto(pessoa_cpf: str, projeto_id: int) -> bool:
         sql = "INSERT INTO participacao_pessoa_projeto (pessoa_cpf, projeto_id) VALUES (%s, %s);"
+        identificador = f"{pessoa_cpf} / projeto {projeto_id}"
         try:
             with get_cursor() as cur:
                 cur.execute(sql, (pessoa_cpf, projeto_id))
             logger.info("pessoa_vinculada_projeto", pessoa_cpf=pessoa_cpf, projeto_id=projeto_id)
             return True
+        except UniqueViolation as e:
+            raise ConflictError("Participação em projeto", identificador, "Pessoa já vinculada ao projeto.") from e
+        except ForeignKeyViolation as e:
+            raise NotFoundError("Pessoa ou projeto", identificador) from e
         except Exception as e:
             logger.error("erro_vincular_pessoa_projeto", pessoa_cpf=pessoa_cpf, projeto_id=projeto_id, error=str(e))
             raise DatabaseError("Erro ao vincular pessoa ao projeto", e) from e
 
     @staticmethod
+    def buscar_participacao(pessoa_cpf: str, projeto_id: int) -> dict:
+        sql = ParticipacaoPessoaProjetoService._SELECT + " WHERE ppp.pessoa_cpf = %s AND ppp.projeto_id = %s;"
+        with get_cursor(commit=False) as cur:
+            cur.execute(sql, (pessoa_cpf, projeto_id))
+            res = cur.fetchone()
+
+        if not res:
+            raise NotFoundError("Participação em projeto", f"{pessoa_cpf} / projeto {projeto_id}")
+
+        return dict(res)
+
+    @staticmethod
     def listar_pessoas_do_projeto(projeto_id: int) -> list[dict]:
-        sql = """
-            SELECT
-                ppp.projeto_id,
-                p.cpf,
-                p.nome,
-                p.email,
-                p.celular
-            FROM participacao_pessoa_projeto ppp
-            INNER JOIN pessoa p ON ppp.pessoa_cpf = p.cpf
-            WHERE ppp.projeto_id = %s
-            ORDER BY p.nome ASC;
-        """
+        sql = ParticipacaoPessoaProjetoService._SELECT + " WHERE ppp.projeto_id = %s ORDER BY p.nome ASC;"
         with get_cursor(commit=False) as cur:
             cur.execute(sql, (projeto_id,))
             res = cur.fetchall()

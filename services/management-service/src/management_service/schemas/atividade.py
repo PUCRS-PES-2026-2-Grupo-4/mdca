@@ -15,7 +15,6 @@ class AtividadeBase(BaseModel):
 class AtividadeCreate(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
     titulo: str = Field(..., max_length=100)
     data_hora: datetime
     projeto_id: int

@@ -2,7 +2,7 @@
 -- TABELAS PRINCIPAIS E HERANÇAS
 -- ==========================================
 
-CREATE TABLE pessoa (
+CREATE TABLE IF NOT EXISTS pessoa (
     cpf VARCHAR(14) PRIMARY KEY,
     nascimento DATE,
     raca VARCHAR(50),
@@ -26,14 +26,14 @@ CREATE TABLE pessoa (
     escolaridade_curso VARCHAR(100)
 );
 
-CREATE TABLE funcionario (
+CREATE TABLE IF NOT EXISTS funcionario (
     cpf VARCHAR(14) PRIMARY KEY,
     cnpj VARCHAR(18),
     ctps VARCHAR(30),
     FOREIGN KEY (cpf) REFERENCES pessoa(cpf)
 );
 
-CREATE TABLE educando (
+CREATE TABLE IF NOT EXISTS educando (
     cpf VARCHAR(14) PRIMARY KEY,
     situacao_socioeconomica VARCHAR(40),
     num_pessoas_familia INT,
@@ -44,7 +44,7 @@ CREATE TABLE educando (
     FOREIGN KEY (cpf) REFERENCES pessoa(cpf)
 );
 
-CREATE TABLE educando_doenca_cronica (
+CREATE TABLE IF NOT EXISTS educando_doenca_cronica (
     id SERIAL PRIMARY KEY,
     educando_cpf VARCHAR(14),
     nome_doenca VARCHAR(100),
@@ -53,7 +53,7 @@ CREATE TABLE educando_doenca_cronica (
     FOREIGN KEY (educando_cpf) REFERENCES educando(cpf)
 );
 
-CREATE TABLE responsavel (
+CREATE TABLE IF NOT EXISTS responsavel (
     cpf VARCHAR(14) PRIMARY KEY,
     nome VARCHAR(100),
     rg VARCHAR(20),
@@ -68,7 +68,7 @@ CREATE TABLE responsavel (
 -- ENTIDADES DE PROJETO E ATIVIDADES
 -- ==========================================
 
-CREATE TABLE financiador (
+CREATE TABLE IF NOT EXISTS financiador (
     cnpj VARCHAR(18) PRIMARY KEY,
     representante VARCHAR(100),
     telefone VARCHAR(20),
@@ -78,8 +78,8 @@ CREATE TABLE financiador (
     endereco_numero VARCHAR(10)
 );
 
-CREATE TABLE projeto (
-    id INT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS projeto (
+    id SERIAL PRIMARY KEY,
     nome VARCHAR(100),
     data_inicio DATE,
     data_fim DATE,
@@ -88,8 +88,8 @@ CREATE TABLE projeto (
     FOREIGN KEY (financiador_cnpj) REFERENCES financiador(cnpj)
 );
 
-CREATE TABLE atividade (
-    id INT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS atividade (
+    id SERIAL PRIMARY KEY,
     titulo VARCHAR(100),
     data_hora TIMESTAMP,
     projeto_id INT,
@@ -100,7 +100,7 @@ CREATE TABLE atividade (
 -- TABELAS DE RELACIONAMENTO
 -- ==========================================
 
-CREATE TABLE participacao_pessoa_atividade (
+CREATE TABLE IF NOT EXISTS participacao_pessoa_atividade (
     pessoa_cpf VARCHAR(14),
     atividade_id INT,
     presenca BOOLEAN,
@@ -109,7 +109,7 @@ CREATE TABLE participacao_pessoa_atividade (
     FOREIGN KEY (atividade_id) REFERENCES atividade(id)
 );
 
-CREATE TABLE participacao_pessoa_projeto (
+CREATE TABLE IF NOT EXISTS participacao_pessoa_projeto (
     pessoa_cpf VARCHAR(14),
     projeto_id INT,
     PRIMARY KEY (pessoa_cpf, projeto_id),
@@ -117,7 +117,7 @@ CREATE TABLE participacao_pessoa_projeto (
     FOREIGN KEY (projeto_id) REFERENCES projeto(id)
 );
 
-CREATE TABLE responsabilidade (
+CREATE TABLE IF NOT EXISTS responsabilidade (
     educando_cpf VARCHAR(14),
     responsavel_cpf VARCHAR(14),
     vinculo VARCHAR(50),

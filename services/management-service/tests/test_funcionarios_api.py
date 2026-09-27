@@ -39,6 +39,7 @@ class TestFuncionariosAPI:
         })
 
         assert response.status_code == 409
+        assert response.json()["error"]["code"] == "CONFLICT"
 
     @patch("management_service.api.funcionarios.FuncionarioService.buscar_funcionario_por_cpf")
     def test_buscar_funcionario_success(self, mock_buscar: MagicMock, client: TestClient) -> None:
@@ -61,6 +62,8 @@ class TestFuncionariosAPI:
         response = client.get("/funcionarios/123.456.789-00")
 
         assert response.status_code == 404
+        assert response.json()["error"]["code"] == "NOT_FOUND"
+        assert response.json()["error"]["details"]["identifier"] == "123.456.789-00"
 
     @patch("management_service.api.funcionarios.FuncionarioService.listar_funcionarios")
     def test_listar_funcionarios(self, mock_listar: MagicMock, client: TestClient) -> None:

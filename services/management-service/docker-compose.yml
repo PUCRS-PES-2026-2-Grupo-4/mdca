@@ -1,0 +1,52 @@
+# Ambiente local de teste do management-service (isolado do docker-compose da raiz).
+# Uso (a partir deste diretório): docker compose up --build -d
+#
+# Por padrão usa um Postgres local próprio. Para apontar para o Neon, defina
+# DATABASE_URL no .env (ex.: postgresql://...neon.tech/management?sslmode=require).
+
+name: mdca-management
+
+x-app-environment: &app-environment
+  DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-management}:${POSTGRES_PASSWORD:-management}@db:5432/${POSTGRES_DB:-management}}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-management}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-management}
+      POSTGRES_DB: ${POSTGRES_DB:-management}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - management_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-management} -d ${POSTGRES_DB:-management}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build: .
+    environment:
+      <<: *app-environment
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "management_service.db.migrate"]
+    restart: "no"
+
+  management-service:
+    build: .
+    environment:
+      <<: *app-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "${APP_PORT:-8081}:8081"
+    restart: unless-stopped
+
+volumes:
+  management_db_data:

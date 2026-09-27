@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,8 +11,13 @@ class Settings(BaseSettings):
     postgres_password: str = "password"
     postgres_db: str = "mydb"
 
+    # Quando definida (ex.: pelo docker-compose), tem precedência sobre as variáveis POSTGRES_*.
+    database_url_env: str | None = Field(default=None, alias="DATABASE_URL")
+
     @property
     def database_url(self) -> str:
+        if self.database_url_env:
+            return self.database_url_env
         return (
             f"postgresql://{self.postgres_user}:{self.postgres_password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
