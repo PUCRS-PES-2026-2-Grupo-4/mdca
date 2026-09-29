@@ -9,10 +9,17 @@
 - **Service base path:** `/api/v1` (already present in the `financial-service` router).
   In the frontend, Vite proxies `/api/financeiro/*` → `http://localhost:8080/api/v1/*`
   (see `services/frontend/vite.config.ts`). Paths in this document are relative to the base.
-- **Reads are page-based:** one `GET /pages/<page>` call returns everything the screen needs to render
-  (data, totals, filter options and form options). No multiple calls per screen.
+- **Reads come in two kinds:**
+  - **Page route** — `GET /pages/<page>`, used only where a screen is a fixed dashboard
+    (today: `visao-geral`). One call returns everything the screen renders.
+  - **Search route** — `GET /<resource>/search?<filters>`, used where a screen is a filtered list with metrics
+    (lançamentos, pendências, orçamentos). One call returns the matching items **and** the metrics computed over
+    those same items, so metrics always follow the filters. Search routes are not tied to a page: any screen
+    can reuse them with other filters.
+  - **Lookup routes** — plain `GET`s for reference data (categories, accounts, partners, projects) that feed
+    filter menus and form selects.
 - **Writes are item-based:** create, edit, remove and state-change actions use resources
-  (`/transactions`, `/budgets`, …).
+  (`/transactions`, `/budgets`, …). Search routes sit next to them under the same resource.
 - **Money values** travel as **decimal strings** (`"1500.50"`), like the `financial-service`
   (`NUMERIC(14,2)`). The frontend converts to `number` in an adapter under `api/services/financeiro`.
 - **Dates** are ISO: `yyyy-mm-dd`; months are `yyyy-mm`.
@@ -39,14 +46,14 @@
 
 ---
 
-## 1. Reads — one route per page
+## 1. Reads
 
 > **Project names:** every `projectName` in the responses is resolved by the `financial-service`, which
 > calls the `management-service` when needed. The frontend never joins project data itself.
 
 ### 1.1 Visão geral — `GET /pages/visao-geral?month=yyyy-mm`
 
-Page: `visao-geral`. Replaces `obterResumoFinanceiro` (today computed on the client over the mock).
+Page route, screen `visao-geral`. This stays a single page route. Replaces `obterResumoFinanceiro` (today computed on the client over the mock).
 `month` is optional (default: current month).
 
 ```jsonc
@@ -94,38 +101,37 @@ Page: `visao-geral`. Replaces `obterResumoFinanceiro` (today computed on the cli
 
 Links from this page to other screens pass filters through the frontend URL
 (`/financeiro/lancamentos?mes=…&categoria=…&projeto=…&status=…`). With a backend, these filters
-become **ids** (`categoryId`, `projectId`), and `GET /pages/lancamentos` accepts them.
+become **ids** (`categoryId`, `projectId`), and map 1:1 onto the `GET /transactions/search` query (1.2).
 
-### 1.2 Lançamentos — `GET /pages/lancamentos`
+### 1.2 Transaction search — `GET /transactions/search`
 
-Page: `lancamentos`. Replaces `listarLancamentos` plus the `CATEGORIAS`, `PROJETOS`, `CONTAS` and
-`PARCEIROS` constants.
+Screen: `lancamentos`. Replaces `listarLancamentos`. **Everything on the screen comes from this one route**:
+the list and the four metric cards (saldo do mês / saldo filtrado, entradas pagas, saídas pagas, pendentes).
+Metrics are computed by the backend over the filtered set, so they change with every filter.
 
 Query (all optional; multiple values are comma-separated):
 
-| Param        | Example         | Notes                                  |
-| ------------ | --------------- | -------------------------------------- |
-| `month`      | `2026-08`       | without it, returns all months         |
+| Param        | Example         | Notes                                                 |
+| ------------ | --------------- | ----------------------------------------------------- |
+| `month`      | `2026-08`       | without it, matches all months                        |
 | `search`     | `folha`         | matches the description, accent- and case-insensitive |
-| `type`       | `entrada,saida` |                                        |
-| `status`     | `pago,pendente` |                                        |
-| `categoryId` | `1,3`           |                                        |
-| `projectId`  | `2`             |                                        |
+| `type`       | `entrada,saida` |                                                       |
+| `status`     | `pago,pendente` |                                                       |
+| `categoryId` | `1,3`           |                                                       |
+| `projectId`  | `2`             |                                                       |
+
+Reuse-oriented extras (not used by the screen today, cheap to support; they already exist on the
+`feature/17-…` list route): `accountId`, `budgetId`, `from`, `to` (`yyyy-mm-dd` range, overrides `month`).
 
 ```jsonc
 {
   "transactions": [ /* TransactionDetail[], sorted by date desc */ ],
-  "totals": {                       // over the filtered items
-    "income": "…",                  // paid income
-    "expenses": "…",                // paid expenses
-    "balance": "…",
-    "pending": "…"                  // sum of pending items
-  },
-  "options": {                      // filters and form selects — avoids extra calls
-    "categories": [ { "id": 1, "name": "Doações", "kind": "receita" } ],
-    "projects":   [ { "id": 1, "name": "Reforço Escolar" } ],
-    "accounts":   [ { "id": 1, "name": "Conta Corrente — Banco do Brasil" } ],
-    "partners":   [ { "id": 1, "name": "Parceiro A" } ]
+  "count": 12,
+  "metrics": {                      // over the filtered items
+    "income": "…",                  // paid income      → "Entradas pagas"
+    "expenses": "…",                // paid expenses    → "Saídas pagas"
+    "balance": "…",                 // income - expenses → "Saldo do mês" / "Saldo filtrado"
+    "pending": "…"                  // sum of pending items → "Pendentes"
   }
 }
 ```
@@ -144,49 +150,72 @@ Query (all optional; multiple values are comma-separated):
 }
 ```
 
-> Categories carry a `kind` (`receita`/`despesa`) because the form and the filter only offer
-> income categories for `entrada` and expense categories for the other types.
+The filter menus and form selects (categories, projects, accounts, partners) are **not** in this response;
+they come from the lookup routes in 1.5. The category filter offers only income categories when the type
+filter is just `entrada`, and only expense categories otherwise — that is why lookups expose `kind`.
 
-### 1.3 Pendências — `GET /pages/pendencias`
+The existing plain list `GET /transactions` (array response, on `feature/17-…`) can stay as-is for
+simple consumers; `/transactions/search` is the envelope with metrics.
 
-Page: `pendencias`. Today the cards, the projection and the list are fixed mocks
-(`MOCK_STATS`, `MOCK_PROJECAO`), and filtering happens on the client. It moves to the server.
+### 1.3 Pending search — `GET /transactions/pending/search`
 
-| Param       | Values                                        | Default |
-| ----------- | --------------------------------------------- | ------- |
-| `period`    | `atrasadas`, `hoje`, `7d`, `30d`, `todas`     | `30d`   |
-| `projectId` | project id (omit = all)                       |         |
+Screen: `pendencias`. Replaces the fixed `MOCK_STATS`, `MOCK_PROJECAO` and the client-side filtering in
+`pendencias/index.tsx`. Searches pending (`status=pendente`) transactions; returns the list, the cards and
+the projection chart.
+
+| Param        | Values                                    | Default |
+| ------------ | ----------------------------------------- | ------- |
+| `period`     | `atrasadas`, `hoje`, `7d`, `30d`, `todas` | `30d`   |
+| `projectId`  | project id(s), comma-separated            | all     |
+| `type`       | `entrada,saida,planejado`                 | all     |
+| `categoryId` | category id(s)                            | all     |
 
 ```jsonc
 {
   "today": "2026-08-25",
-  "stats": {
-    "currentBalance": "35210.00",   // current (paid) balance
-    "receivable": "49000.00",
-    "payable": "61390.00",
+  "total": 7,
+  "groups": [                       // grouped by due date; "atrasadas" (overdue) first
+    { "key": "atrasadas", "items": [ /* TransactionSummary */ ] },
+    { "key": "2026-08-25", "items": [ /* … */ ] }
+  ],
+  "metrics": {
+    "currentBalance": "35210.00",   // paid balance
+    "receivable": "49000.00",       // pending income in the filtered set
+    "payable": "61390.00",          // pending expenses in the filtered set
     "projectedBalance30d": "22820.00"
   },
-  "projection": [                   // "Balance projection" chart
+  "projection": [                   // "Projeção do saldo" chart
     { "milestone": "atrasadas", "balance": "38410.00" },
     { "milestone": "hoje",      "balance": "35210.00" },
     { "milestone": "+7d",       "balance": "33210.00" },
     { "milestone": "+14d",      "balance": "29610.00" },
     { "milestone": "+30d",      "balance": "22820.00" }
-  ],
-  "groups": [                       // grouped by due date; "atrasadas" (overdue) first
-    { "key": "atrasadas", "items": [ /* TransactionSummary */ ] },
-    { "key": "2026-08-25", "items": [ /* … */ ] }
-  ],
-  "total": 7,
-  "options": { "projects": [ { "id": 1, "name": "Reforço Escolar" } ] }
+  ]
 }
 ```
 
-`stats` and `projection` respect the project filter; the period only filters `groups`.
+**Making the filters drive the metrics** (today the cards and chart are static, so changing a filter
+changes nothing but the list):
 
-### 1.4 Orçamentos — `GET /pages/orcamentos?month=yyyy-mm`
+- `projectId` (and `type`, `categoryId`) scope **everything**: `groups`, `total`, `metrics` and `projection`
+  (the paid balance and the pending items considered are only those of the selected projects).
+- `period` scopes `groups`, `total`, `receivable` and `payable` (what falls inside the window).
+  `currentBalance`, `projectedBalance30d` and `projection` are point-in-time values, so they do **not**
+  depend on `period`. *(Rule proposed here; confirm in section 4.)*
+- Frontend: send the two selects (`periodo`, `projeto`) as query params through a query key that includes
+  them, render `metrics`/`projection` from the response, and delete the `MOCK_*` constants and the
+  client-side `useMemo` filtering.
 
-Page: `orcamento`. Replaces `listarOrcamentos` and the hard-coded `PROJETOS_DO_FORM` table.
+### 1.4 Budget search — `GET /budgets/search`
+
+Screen: `orcamento`. Replaces `listarOrcamentos`.
+
+| Param       | Example      | Notes                                                        |
+| ----------- | ------------ | ------------------------------------------------------------ |
+| `month`     | `2026-08`    | reference month for realized/planned values (default: current) |
+| `projectId` | `1,3`        |                                                              |
+| `period`    | `Mensal`     | `Mensal`, `Semestral`, `Anual`                               |
+| `overLimit` | `true`       | only budgets above their limit                               |
 
 ```jsonc
 {
@@ -205,15 +234,28 @@ Page: `orcamento`. Replaces `listarOrcamentos` and the hard-coded `PROJETOS_DO_F
       "balance": "-7000.00",
       "overLimit": true               // hasWarning
     }
-  ],
-  "options": { "projects": [ { "id": 1, "name": "Reforço Escolar" } ] }
+  ]
 }
 ```
 
 The card shows realized × planned × limit. These values are **derived from transactions**;
-the client recalculates nothing.
+the client recalculates nothing. The project list for the form comes from the lookup in 1.5.
 
-### 1.5 Parceiros, Relatórios, Auditoria
+### 1.5 Lookup routes (filters and form selects)
+
+Not page- or screen-specific; used by filter menus and the forms.
+
+| Route                | Response item                                            | Used by                                  |
+| -------------------- | -------------------------------------------------------- | ---------------------------------------- |
+| `GET /categories`    | `{ id, name, kind }` — `kind`: `receita` \| `despesa`    | Lançamentos filter and form, Pendências  |
+| `GET /accounts`      | `{ id, name }`                                           | Lançamentos form                         |
+| `GET /partners`      | `{ id, name }`                                           | Lançamentos form                         |
+| `GET /projects`      | `{ id, name }` — resolved from the `management-service`  | Lançamentos, Pendências, Orçamentos      |
+
+`/categories` exists on `feature/19-…` (needs the `kind` field added); the others are new. They return plain
+arrays and may be cached aggressively by the frontend.
+
+### 1.6 Parceiros, Relatórios, Auditoria
 
 Today these are just the "under construction" screen. **Reserve** the names, with no contract yet:
 
@@ -276,7 +318,7 @@ Rules the backend must enforce (today only the frontend "knows" them):
   category, etc. from the pending item. The response must include the created transaction
   (and the updated pending item).
 - Edit/cancel do not apply to `cancelado` items (only Reactivate and Delete appear in the UI).
-- Every transaction mutation changes the aggregates of Overview, Pending and Budgets;
+- Every transaction mutation changes the aggregates of Visão geral, Pendências, Orçamentos and the metrics in Lançamentos;
   the frontend invalidates the whole `['financeiro', …]` key, so no extra route is needed.
 
 ### 2.2 Budgets (`/budgets`)
@@ -285,7 +327,7 @@ Screen: `orcamento`, `BudgetForm` (Project, Total amount, Period) and the delete
 
 | UI action             | Route                   | Body / response                            |
 | --------------------- | ----------------------- | ------------------------------------------ |
-| "+ Novo orçamento"    | `POST /budgets`         | `BudgetInput` → `201` + card (format 1.4)  |
+| "+ Novo orçamento"    | `POST /budgets`         | `BudgetInput` → `201` + budget card (item format of 1.4)  |
 | Edit                  | `PUT /budgets/{id}`     | `BudgetInput` → `200` + card               |
 | Delete                | `DELETE /budgets/{id}`  | → `204`                                    |
 
@@ -302,7 +344,7 @@ Screen: `orcamento`, `BudgetForm` (Project, Total amount, Period) and the delete
 
 ### 2.3 Categories, accounts, partners (no edit screen today)
 
-They only appear as select options. The reads come in `options` (1.2). Maintenance routes,
+They only appear as select options. The reads are the lookup routes in 1.5. Maintenance routes,
 for when there is a screen (or for initial seeding):
 
 | Resource       | Routes                                                                | Status |
@@ -311,11 +353,12 @@ for when there is a screen (or for initial seeding):
 | `/accounts`    | `GET`, `POST`, `PUT /{id}`, `DELETE /{id}`                            | new (table exists) |
 | `/partners`    | `GET`, `POST`, `PUT /{id}`, `DELETE /{id}`                            | new (no table) |
 
-### 2.4 Export `.ics` (Pending)
+### 2.4 Export `.ics` (Pendências)
 
 The "Exportar .ics" button does nothing today.
 
-- `GET /pages/pendencias/export.ics?period=…&projectId=…` → `text/calendar` (download).
+- `GET /transactions/pending/export.ics` → `text/calendar` (download). Accepts the same filters as
+  `GET /transactions/pending/search` (1.3), so it exports exactly what the screen shows.
 
 ---
 
@@ -332,35 +375,40 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | Cancel/delete reason, audit log           | no columns/table (`audit_log`)                                  |
 | `budgets.period`                          | only `amount`, `project_id`, `account_id`; the UI doesn't ask for an account |
 | Attachments                               | table exists (`url`), but the UI only keeps the file name; upload is missing |
-| Aggregates (Overview, Pending, Budgets)   | no endpoint                                                     |
+| Aggregates (Visão geral, Pendências, Orçamentos, metrics in Lançamentos) | no endpoint                                                     |
 
 ## 4. Open decisions
 
 1. **Account on budgets.** `budgets.account_id` is `NOT NULL`, but the form doesn't ask for an account.
    Left open on purpose: no fixed behavior is assumed yet (see the note in 2.2).
 2. **`DELETE` body vs. query** for the reason (2.1).
-3. **Prefix:** keep `/pages/*` or use `/financeiro/*` (as in the frontend's "Futuro:" comments).
+3. **Prefix:** keep `/pages/*` for the page route(s) or use `/financeiro/*` (as in the frontend's "Futuro:" comments).
+   Also confirm `/transactions/search` and `/transactions/pending/search` sit next to `/transactions/{id}` (gin
+   resolves static segments before params, so no conflict).
 4. **Today** ("2026-08-25" in the mock): the backend uses the server date; `today` is included in the
-   Pending response so the frontend doesn't depend on the browser clock.
+   Pendências response so the frontend doesn't depend on the browser clock.
 5. **Recurrence:** generate future occurrences in the backend (materialized) or only project them in the
    aggregates? The mock only projects today.
-6. **Enum language:** keep Portuguese values (`entrada`, `pago`, `Mensal`, …) end to end, or switch the API
+6. **Pendências filter rule** (1.3): which metrics depend on `period` and which only on the project filter.
+7. **Enum language:** keep Portuguese values (`entrada`, `pago`, `Mensal`, …) end to end, or switch the API
    to English and translate in the frontend adapter?
 
 ## 5. Map: frontend file → route
 
 | File in `api/services/financeiro/…`             | Route                                    |
 | ----------------------------------------------- | ---------------------------------------- |
-| `visao-geral/obter-resumo.ts`                   | `GET /pages/visao-geral`                    |
-| `lancamentos/listar-lancamentos.ts`             | `GET /pages/lancamentos`                |
+| `visao-geral/obter-resumo.ts`                   | `GET /pages/visao-geral`                 |
+| `lancamentos/listar-lancamentos.ts`             | `GET /transactions/search`               |
 | `lancamentos/criar-lancamento.ts`               | `POST /transactions`                     |
 | `lancamentos/atualizar-lancamento.ts`           | `PUT /transactions/{id}`                 |
 | `lancamentos/excluir-lancamento.ts`             | `DELETE /transactions/{id}`              |
 | `lancamentos/cancelar-lancamento.ts`            | `POST /transactions/{id}/cancellation`   |
 | `lancamentos/reativar-lancamento.ts`            | `DELETE /transactions/{id}/cancellation` |
-| *(to create)* `pendencias/obter-pendencias.ts`  | `GET /pages/pendencias`                     |
+| *(to create)* `pendencias/buscar-pendencias.ts` | `GET /transactions/pending/search`       |
 | *(to create)* `pendencias/registrar-pagamento.ts` | `POST /transactions/{id}/payment`      |
-| `orcamentos/listar-orcamentos.ts`               | `GET /pages/orcamentos`                     |
+| `orcamentos/listar-orcamentos.ts`               | `GET /budgets/search`                    |
 | `orcamentos/criar-orcamento.ts`                 | `POST /budgets`                          |
 | `orcamentos/atualizar-orcamento.ts`             | `PUT /budgets/{id}`                      |
 | `orcamentos/remover-orcamento.ts`               | `DELETE /budgets/{id}`                   |
+| *(to create)* `referencias/*.ts`                | `GET /categories`, `/accounts`, `/partners`, `/projects` |
+| *(to create)* export `.ics` in `pendencias/`    | `GET /transactions/pending/export.ics`   |
