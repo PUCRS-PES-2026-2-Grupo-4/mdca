@@ -14,13 +14,15 @@
 #   make restart          docker compose down + up
 #   make migrate          Apply pending financial-service migrations
 #   make migrate-down     Roll back the last financial-service migration group
+#   make migrate-auth     Apply pending auth-service migrations
+#   make migrate-auth-down Roll back the last auth-service migration group
 #   make db-shell         Open psql in the Compose PostgreSQL container
 #
 #   make clean            Remove build artifacts & caches
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up down build logs restart ps migrate migrate-down db-shell clean
+        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down db-shell clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -75,6 +77,14 @@ migrate:
 ## Roll back the last financial-service migration group
 migrate-down:
 	docker compose run --rm financial-migrate down
+
+## Apply pending auth-service migrations
+migrate-auth:
+	docker compose run --rm auth-migrate up
+
+## Roll back the last auth-service migration group
+migrate-auth-down:
+	docker compose run --rm auth-migrate down
 
 ## Open a PostgreSQL shell using the configured Compose credentials
 db-shell:

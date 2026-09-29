@@ -1,0 +1,357 @@
+package auth
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/user"
+	"golang.org/x/crypto/bcrypt"
+)
+
+type TokenPair struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+type RegisterRequest struct {
+	Username string `json:"username"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
+	Role     string `json:"role"`
+}
+
+type RegisterResult struct {
+	Message      string   `json:"message"`
+	AccessToken  string   `json:"access_token"`
+	RefreshToken string   `json:"refresh_token"`
+	User         user.DTO `json:"user"`
+}
+
+type UpdateResult struct {
+	Message string   `json:"message"`
+	User    user.DTO `json:"user"`
+}
+
+type ListResult struct {
+	Users  []user.DTO `json:"users"`
+	Total  int        `json:"total"`
+	Limit  int        `json:"limit"`
+	Offset int        `json:"offset"`
+}
+
+type Service struct {
+	users          user.Repository
+	secret         []byte
+	accessExpires  time.Duration
+	refreshExpires time.Duration
+}
+
+func NewService(users user.Repository, secret string, accessExpires, refreshExpires int) *Service {
+	return &Service{
+		users:          users,
+		secret:         []byte(secret),
+		accessExpires:  time.Duration(accessExpires) * time.Second,
+		refreshExpires: time.Duration(refreshExpires) * time.Second,
+	}
+}
+
+func (s *Service) Register(ctx context.Context, req RegisterRequest) (RegisterResult, error) {
+	username := strings.TrimSpace(req.Username)
+	email := strings.TrimSpace(req.Email)
+	password := req.Password
+	role := strings.ToLower(strings.TrimSpace(req.Role))
+
+	if username == "" || email == "" || password == "" {
+		return RegisterResult{}, errInvalidInput("Username, email e senha são obrigatórios.")
+	}
+	if len(password) < 6 {
+		return RegisterResult{}, errInvalidInput("Senha deve ter pelo menos 6 caracteres.")
+	}
+	if role == "" {
+		role = user.DefaultRole
+	}
+	if !user.IsValidRole(role) {
+		return RegisterResult{}, errInvalidInput("Role inválido. Valores permitidos: %s", strings.Join(user.ValidRoles, ", "))
+	}
+
+	existing, err := s.users.GetByUsernameOrEmail(ctx, username, email)
+	if err != nil {
+		return RegisterResult{}, err
+	}
+	if existing != nil {
+		return RegisterResult{}, errConflict("Username ou email já cadastrado.")
+	}
+
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return RegisterResult{}, err
+	}
+
+	newUser := &user.User{
+		Username:     username,
+		Email:        email,
+		PasswordHash: string(passwordHash),
+		Roles:        []string{role},
+		Status:       "active",
+	}
+	if err := s.users.Create(ctx, newUser); err != nil {
+		return RegisterResult{}, err
+	}
+
+	login, err := s.Login(ctx, email, password)
+	if err != nil {
+		return RegisterResult{}, err
+	}
+
+	return RegisterResult{
+		Message:      "Usuário registrado com sucesso.",
+		AccessToken:  login.AccessToken,
+		RefreshToken: login.RefreshToken,
+		User:         newUser.ToDTO(),
+	}, nil
+}
+
+func (s *Service) Login(ctx context.Context, email, password string) (TokenPair, error) {
+	if email == "" || password == "" {
+		return TokenPair{}, errInvalidInput("Email e senha são obrigatórios.")
+	}
+
+	u, err := s.users.GetByEmail(ctx, email)
+	if err != nil {
+		return TokenPair{}, err
+	}
+	if u == nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
+		return TokenPair{}, errAuthentication("Credenciais inválidas.")
+	}
+
+	sub := strconv.FormatInt(u.ID, 10)
+	refreshToken, err := s.createToken(sub, tokenTypeRefresh, s.refreshExpires)
+	if err != nil {
+		return TokenPair{}, err
+	}
+	accessToken, err := s.createToken(sub, tokenTypeAccess, s.accessExpires)
+	if err != nil {
+		return TokenPair{}, err
+	}
+
+	u.RefreshToken = &refreshToken
+	if err := s.users.Update(ctx, u); err != nil {
+		return TokenPair{}, err
+	}
+
+	return TokenPair{AccessToken: accessToken, RefreshToken: refreshToken}, nil
+}
+
+func (s *Service) Logout(ctx context.Context, refreshToken string) error {
+	if refreshToken == "" {
+		return errInvalidInput("Refresh token é obrigatório.")
+	}
+
+	token, err := s.decodeToken(refreshToken)
+	if err != nil {
+		return err
+	}
+	userID, err := parseID(token.Sub)
+	if err != nil {
+		return errAuthentication("Token inválido")
+	}
+
+	u, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if u != nil {
+		u.RefreshToken = nil
+		if err := s.users.Update(ctx, u); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, error) {
+	if refreshToken == "" {
+		return "", errInvalidInput("Refresh token é obrigatório.")
+	}
+
+	token, err := s.decodeToken(refreshToken)
+	if err != nil {
+		return "", err
+	}
+	if token.Type != tokenTypeRefresh {
+		return "", errAuthentication("Token de refresh inválido.")
+	}
+	userID, err := parseID(token.Sub)
+	if err != nil {
+		return "", errAuthentication("Token de refresh inválido.")
+	}
+
+	u, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if u == nil || u.RefreshToken == nil || *u.RefreshToken != refreshToken {
+		return "", errAuthentication("Token de refresh inválido.")
+	}
+
+	return s.createToken(strconv.FormatInt(u.ID, 10), tokenTypeAccess, s.accessExpires)
+}
+
+func (s *Service) CurrentUser(ctx context.Context, authHeader string) (user.DTO, error) {
+	raw, err := bearerToken(authHeader)
+	if err != nil {
+		return user.DTO{}, errAuthentication("Authorization header inválido.")
+	}
+
+	token, err := s.decodeToken(raw)
+	if err != nil {
+		return user.DTO{}, err
+	}
+	if token.Type != tokenTypeAccess {
+		return user.DTO{}, errAuthentication("Token inválido.")
+	}
+	userID, err := parseID(token.Sub)
+	if err != nil {
+		return user.DTO{}, errAuthentication("Token inválido.")
+	}
+
+	u, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return user.DTO{}, err
+	}
+	if u == nil {
+		return user.DTO{}, errAuthentication("Usuário não encontrado.")
+	}
+
+	return u.ToDTO(), nil
+}
+
+func (s *Service) ListUsers(ctx context.Context, authHeader string, limit, offset int) (ListResult, error) {
+	current, err := s.CurrentUser(ctx, authHeader)
+	if err != nil {
+		return ListResult{}, err
+	}
+	if !user.HasRole(current.Roles, "admin") {
+		return ListResult{}, errForbidden("Acesso negado. Apenas administradores podem listar usuários.")
+	}
+
+	users, err := s.users.ListAll(ctx, limit, offset)
+	if err != nil {
+		return ListResult{}, err
+	}
+	total, err := s.users.CountAll(ctx)
+	if err != nil {
+		return ListResult{}, err
+	}
+
+	dtos := make([]user.DTO, 0, len(users))
+	for i := range users {
+		dtos = append(dtos, users[i].ToDTO())
+	}
+	return ListResult{Users: dtos, Total: total, Limit: limit, Offset: offset}, nil
+}
+
+func (s *Service) GetUser(ctx context.Context, id int64, authHeader string) (user.DTO, error) {
+	current, err := s.CurrentUser(ctx, authHeader)
+	if err != nil {
+		return user.DTO{}, err
+	}
+	if current.ID != id && !user.HasRole(current.Roles, "admin") {
+		return user.DTO{}, errForbidden("Acesso negado. Você não tem permissão para acessar este usuário.")
+	}
+
+	u, err := s.users.GetByID(ctx, id)
+	if err != nil {
+		return user.DTO{}, err
+	}
+	if u == nil {
+		return user.DTO{}, errNotFound("Usuário não encontrado.")
+	}
+
+	return u.ToDTO(), nil
+}
+
+func (s *Service) UpdateUserRole(ctx context.Context, id int64, role string, authHeader string) (UpdateResult, error) {
+	current, err := s.CurrentUser(ctx, authHeader)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	if !user.HasRole(current.Roles, "admin") {
+		return UpdateResult{}, errForbidden("Acesso negado. Apenas administradores podem atualizar roles.")
+	}
+
+	role = strings.ToLower(strings.TrimSpace(role))
+	if role == "" {
+		return UpdateResult{}, errInvalidInput("Campo 'role' é obrigatório.")
+	}
+	if !user.IsValidRole(role) {
+		return UpdateResult{}, errInvalidInput("Role inválido. Valores permitidos: %s", strings.Join(user.ValidRoles, ", "))
+	}
+
+	u, err := s.users.GetByID(ctx, id)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	if u == nil {
+		return UpdateResult{}, errNotFound("Usuário não encontrado.")
+	}
+
+	if !user.HasRole(u.Roles, role) {
+		u.Roles = append(u.Roles, role)
+		if err := s.users.Update(ctx, u); err != nil {
+			return UpdateResult{}, err
+		}
+	}
+
+	return UpdateResult{Message: "Role do usuário atualizado com sucesso.", User: u.ToDTO()}, nil
+}
+
+func (s *Service) UpdateUserStatus(ctx context.Context, id int64, status string, authHeader string) (UpdateResult, error) {
+	current, err := s.CurrentUser(ctx, authHeader)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	if !user.HasRole(current.Roles, "admin") {
+		return UpdateResult{}, errForbidden("Acesso negado. Apenas administradores podem atualizar status.")
+	}
+
+	status = strings.ToLower(strings.TrimSpace(status))
+	if status == "" {
+		return UpdateResult{}, errInvalidInput("Campo 'status' é obrigatório.")
+	}
+	if !user.IsValidStatus(status) {
+		return UpdateResult{}, errInvalidInput("Status inválido. Valores permitidos: %s", strings.Join(user.ValidStatuses, ", "))
+	}
+
+	u, err := s.users.GetByID(ctx, id)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	if u == nil {
+		return UpdateResult{}, errNotFound("Usuário não encontrado.")
+	}
+
+	u.Status = status
+	if err := s.users.Update(ctx, u); err != nil {
+		return UpdateResult{}, err
+	}
+
+	return UpdateResult{Message: "Status do usuário atualizado com sucesso.", User: u.ToDTO()}, nil
+}
+
+func bearerToken(authHeader string) (string, error) {
+	if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
+		return "", errAuthentication("Authorization header inválido.")
+	}
+	token := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+	if token == "" {
+		return "", errAuthentication("Authorization header inválido.")
+	}
+	return token, nil
+}
+
+func parseID(value string) (int64, error) {
+	return strconv.ParseInt(value, 10, 64)
+}
