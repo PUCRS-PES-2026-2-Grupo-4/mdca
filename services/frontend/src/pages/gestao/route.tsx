@@ -1,14 +1,15 @@
-import { createRoute, Outlet, redirect } from '@tanstack/react-router'
+import { createRoute, redirect } from '@tanstack/react-router'
 import { rootRoute } from '../../root-route.tsx'
 import GestaoBeneficiarios from './beneficiarios/index.tsx'
 import GestaoEquipe from './equipe/index.tsx'
 import GestaoProjetos from './projetos/index.tsx'
 import GestaoVisaoGeral from './visao-geral/index.tsx'
+import { GestaoLayout } from './layout.tsx'
 
 const gestaoLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'gestao',
-  component: () => <Outlet />,
+  component: GestaoLayout 
 })
 
 const indexRoute = createRoute({

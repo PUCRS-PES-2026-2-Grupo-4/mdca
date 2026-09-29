@@ -8,12 +8,14 @@ import GridIcon from '../../components/icons/grid-icon/index.tsx'
 import MoneyIcon from '../../components/icons/money-icon/index.tsx'
 import TextField from '../../components/inputs/text-field/index.tsx'
 import ThemeToggle from '../../components/toggles/theme-toggle/index.tsx'
+import { useTheme } from '../../lib/use-theme.ts'
 import './styles.css'
 
 type Modulo = 'gestao' | 'financeiro'
 
 function Login() {
   const navigate = useNavigate()
+  const [theme, setTheme] = useTheme()
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [modulo, setModulo] = useState<Modulo | null>(null)
@@ -40,7 +42,7 @@ function Login() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-base-100 px-4 py-10">
       <div className="fixed top-5 right-6">
-        <ThemeToggle />
+        <ThemeToggle theme={theme} onChange={setTheme} />
       </div>
 
       <div className="w-full max-w-md">

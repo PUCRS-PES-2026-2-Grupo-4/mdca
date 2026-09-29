@@ -75,7 +75,7 @@ function DataTable<T>({
   emptyMessage = 'Nenhum registro encontrado.',
   emptyAction,
   zebra = true,
-  pinHeader = true,
+  pinHeader = false,
   className = '',
 }: DataTableProps<T>) {
   const columnCount = columns.length || 1

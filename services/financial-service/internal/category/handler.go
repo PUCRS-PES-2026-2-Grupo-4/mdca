@@ -1,0 +1,132 @@
+package category
+
+import (
+	"errors"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+)
+
+// Input is the request body accepted when creating or updating a category.
+type Input struct {
+	Name string `json:"name" binding:"required,max=120"`
+}
+
+type Handler struct {
+	store Store
+}
+
+func NewHandler(store Store) *Handler {
+	return &Handler{store: store}
+}
+
+func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
+	g := rg.Group("/categories")
+	g.GET("", h.list)
+	g.POST("", h.create)
+	g.GET("/:id", h.get)
+	g.PUT("/:id", h.update)
+	g.DELETE("/:id", h.delete)
+}
+
+func (h *Handler) list(c *gin.Context) {
+	categories, err := h.store.List(c.Request.Context())
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, categories)
+}
+
+func (h *Handler) get(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	cat, err := h.store.Get(c.Request.Context(), id)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, cat)
+}
+
+func (h *Handler) create(c *gin.Context) {
+	in, ok := bindInput(c)
+	if !ok {
+		return
+	}
+	cat := &Category{Name: in.Name}
+	if err := h.store.Create(c.Request.Context(), cat); err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, cat)
+}
+
+func (h *Handler) update(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	in, ok := bindInput(c)
+	if !ok {
+		return
+	}
+	cat := &Category{ID: id, Name: in.Name}
+	if err := h.store.Update(c.Request.Context(), cat); err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, cat)
+}
+
+func (h *Handler) delete(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	if err := h.store.Delete(c.Request.Context(), id); err != nil {
+		writeError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func bindInput(c *gin.Context) (Input, bool) {
+	var in Input
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return in, false
+	}
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "o nome da categoria é obrigatório"})
+		return in, false
+	}
+	return in, true
+}
+
+func parseID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id inválido"})
+		return 0, false
+	}
+	return id, true
+}
+
+func writeError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrConflict), errors.Is(err, ErrInUse):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	default:
+		log.Printf("category: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno do servidor"})
+	}
+}
