@@ -41,7 +41,10 @@
 
 ## 1. Reads — one route per page
 
-### 1.1 Overview — `GET /pages/overview?month=yyyy-mm`
+> **Project names:** every `projectName` in the responses is resolved by the `financial-service`, which
+> calls the `management-service` when needed. The frontend never joins project data itself.
+
+### 1.1 Visão geral — `GET /pages/visao-geral?month=yyyy-mm`
 
 Page: `visao-geral`. Replaces `obterResumoFinanceiro` (today computed on the client over the mock).
 `month` is optional (default: current month).
@@ -91,9 +94,9 @@ Page: `visao-geral`. Replaces `obterResumoFinanceiro` (today computed on the cli
 
 Links from this page to other screens pass filters through the frontend URL
 (`/financeiro/lancamentos?mes=…&categoria=…&projeto=…&status=…`). With a backend, these filters
-become **ids** (`categoryId`, `projectId`), and `GET /pages/transactions` accepts them.
+become **ids** (`categoryId`, `projectId`), and `GET /pages/lancamentos` accepts them.
 
-### 1.2 Transactions — `GET /pages/transactions`
+### 1.2 Lançamentos — `GET /pages/lancamentos`
 
 Page: `lancamentos`. Replaces `listarLancamentos` plus the `CATEGORIAS`, `PROJETOS`, `CONTAS` and
 `PARCEIROS` constants.
@@ -144,7 +147,7 @@ Query (all optional; multiple values are comma-separated):
 > Categories carry a `kind` (`receita`/`despesa`) because the form and the filter only offer
 > income categories for `entrada` and expense categories for the other types.
 
-### 1.3 Pending — `GET /pages/pending`
+### 1.3 Pendências — `GET /pages/pendencias`
 
 Page: `pendencias`. Today the cards, the projection and the list are fixed mocks
 (`MOCK_STATS`, `MOCK_PROJECAO`), and filtering happens on the client. It moves to the server.
@@ -181,7 +184,7 @@ Page: `pendencias`. Today the cards, the projection and the list are fixed mocks
 
 `stats` and `projection` respect the project filter; the period only filters `groups`.
 
-### 1.4 Budgets — `GET /pages/budgets?month=yyyy-mm`
+### 1.4 Orçamentos — `GET /pages/orcamentos?month=yyyy-mm`
 
 Page: `orcamento`. Replaces `listarOrcamentos` and the hard-coded `PROJETOS_DO_FORM` table.
 
@@ -210,13 +213,13 @@ Page: `orcamento`. Replaces `listarOrcamentos` and the hard-coded `PROJETOS_DO_F
 The card shows realized × planned × limit. These values are **derived from transactions**;
 the client recalculates nothing.
 
-### 1.5 Partners, Reports, Audit
+### 1.5 Parceiros, Relatórios, Auditoria
 
 Today these are just the "under construction" screen. **Reserve** the names, with no contract yet:
 
-- `GET /pages/partners`
-- `GET /pages/reports`
-- `GET /pages/audit`
+- `GET /pages/parceiros`
+- `GET /pages/relatorios`
+- `GET /pages/auditoria`
 
 Audit is already mentioned in the UI: cancelling and deleting a transaction ask for a reason that
 "is recorded in the audit log" (see 2.1).
@@ -293,6 +296,8 @@ Screen: `orcamento`, `BudgetForm` (Project, Total amount, Period) and the delete
 
 - A project has at most **one** budget per period — `409` if one already exists.
 - `DELETE` must handle linked transactions (`budget_id` is already `ON DELETE SET NULL` in the schema).
+- **Note — `budgets.account_id`:** the schema requires it (`NOT NULL`), but `BudgetInput` and the form have no account.
+  This is intentionally left undecided; `BudgetInput` may gain an `accountId` field or the schema may change.
 - The UI has no per-category items (`budget_items`) today; the route stays out until there's a screen.
 
 ### 2.3 Categories, accounts, partners (no edit screen today)
@@ -310,7 +315,7 @@ for when there is a screen (or for initial seeding):
 
 The "Exportar .ics" button does nothing today.
 
-- `GET /pending/export.ics?period=…&projectId=…` → `text/calendar` (download).
+- `GET /pages/pendencias/export.ics?period=…&projectId=…` → `text/calendar` (download).
 
 ---
 
@@ -321,7 +326,7 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | UI item                                   | Backend status                                                  |
 | ----------------------------------------- | --------------------------------------------------------------- |
 | Transaction `description`                 | not in `transactions` (only `notes`)                            |
-| Project by **name**                       | only `project_id`; projects live in the `management-service`    |
+| Project by **name**                       | only `project_id`; the `financial-service` resolves names by calling the `management-service` |
 | Partner/donor                             | no table or FK                                                  |
 | Recurrence (frequency, end)               | no columns/table                                                |
 | Cancel/delete reason, audit log           | no columns/table (`audit_log`)                                  |
@@ -331,34 +336,31 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 
 ## 4. Open decisions
 
-1. **Project names.** The project `*Name` fields in the responses require the `financial-service` to query
-   the `management-service` (`GET /projetos`) or keep a copy. Alternative: the backend returns only
-   `projectId` and the frontend joins with the gestão list — this breaks "one call per page" for projects.
-2. **Account on budgets.** `budgets.account_id` is `NOT NULL`, but the form doesn't ask for an account.
-   Either the UI gets the field, or the backend uses a default account for the project.
-3. **`DELETE` body vs. query** for the reason (2.1).
-4. **Prefix:** keep `/pages/*` or use `/financeiro/*` (as in the frontend's "Futuro:" comments).
-5. **Today** ("2026-08-25" in the mock): the backend uses the server date; `today` is included in the
+1. **Account on budgets.** `budgets.account_id` is `NOT NULL`, but the form doesn't ask for an account.
+   Left open on purpose: no fixed behavior is assumed yet (see the note in 2.2).
+2. **`DELETE` body vs. query** for the reason (2.1).
+3. **Prefix:** keep `/pages/*` or use `/financeiro/*` (as in the frontend's "Futuro:" comments).
+4. **Today** ("2026-08-25" in the mock): the backend uses the server date; `today` is included in the
    Pending response so the frontend doesn't depend on the browser clock.
-6. **Recurrence:** generate future occurrences in the backend (materialized) or only project them in the
+5. **Recurrence:** generate future occurrences in the backend (materialized) or only project them in the
    aggregates? The mock only projects today.
-7. **Enum language:** keep Portuguese values (`entrada`, `pago`, `Mensal`, …) end to end, or switch the API
+6. **Enum language:** keep Portuguese values (`entrada`, `pago`, `Mensal`, …) end to end, or switch the API
    to English and translate in the frontend adapter?
 
 ## 5. Map: frontend file → route
 
 | File in `api/services/financeiro/…`             | Route                                    |
 | ----------------------------------------------- | ---------------------------------------- |
-| `visao-geral/obter-resumo.ts`                   | `GET /pages/overview`                    |
-| `lancamentos/listar-lancamentos.ts`             | `GET /pages/transactions`                |
+| `visao-geral/obter-resumo.ts`                   | `GET /pages/visao-geral`                    |
+| `lancamentos/listar-lancamentos.ts`             | `GET /pages/lancamentos`                |
 | `lancamentos/criar-lancamento.ts`               | `POST /transactions`                     |
 | `lancamentos/atualizar-lancamento.ts`           | `PUT /transactions/{id}`                 |
 | `lancamentos/excluir-lancamento.ts`             | `DELETE /transactions/{id}`              |
 | `lancamentos/cancelar-lancamento.ts`            | `POST /transactions/{id}/cancellation`   |
 | `lancamentos/reativar-lancamento.ts`            | `DELETE /transactions/{id}/cancellation` |
-| *(to create)* `pendencias/obter-pendencias.ts`  | `GET /pages/pending`                     |
+| *(to create)* `pendencias/obter-pendencias.ts`  | `GET /pages/pendencias`                     |
 | *(to create)* `pendencias/registrar-pagamento.ts` | `POST /transactions/{id}/payment`      |
-| `orcamentos/listar-orcamentos.ts`               | `GET /pages/budgets`                     |
+| `orcamentos/listar-orcamentos.ts`               | `GET /pages/orcamentos`                     |
 | `orcamentos/criar-orcamento.ts`                 | `POST /budgets`                          |
 | `orcamentos/atualizar-orcamento.ts`             | `PUT /budgets/{id}`                      |
 | `orcamentos/remover-orcamento.ts`               | `DELETE /budgets/{id}`                   |
