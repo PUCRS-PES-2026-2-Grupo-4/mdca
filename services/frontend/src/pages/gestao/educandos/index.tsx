@@ -16,9 +16,9 @@ import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 
 
 
-type StatusBeneficiario = 'ativo' | 'inativo'
+type StatusEducandos = 'ativo' | 'inativo'
 
-type Beneficiario = {
+type Educando = {
   id: number
   nome: string
   dataNascimento: string // AAAA-MM-DD
@@ -27,11 +27,11 @@ type Beneficiario = {
   parentesco: string
   contato: string
   ingresso: string // AAAA-MM-DD
-  status: StatusBeneficiario
+  status: StatusEducandos
   observacoes?: string
 }
 
-const statusConfig: Record<StatusBeneficiario, { label: string; color: StatusBadgeColor }> = {
+const statusConfig: Record<StatusEducandos, { label: string; color: StatusBadgeColor }> = {
   ativo: { label: 'Ativo', color: 'info' },
   inativo: { label: 'Inativo', color: 'error' },
 }
@@ -54,7 +54,7 @@ const projetosDisponiveis = [
 ]
 
 // Mock local só para a tela funcionar antes de existir a API.
-const beneficiariosIniciais: Beneficiario[] = [
+const educandosIniciais: Educando[] = [
   { id: 1, nome: 'Lucas Oliveira', dataNascimento: '2014-11-05', projeto: 'Reforço Escolar', responsavelNome: 'Maria Oliveira', parentesco: 'Mãe', contato: '(11) 98765-4321', ingresso: '2026-03-10', status: 'ativo', observacoes: 'Dificuldade em matemática' },
   { id: 2, nome: 'Sofia Ramos', dataNascimento: '2013-11-12', projeto: 'Reforço Escolar', responsavelNome: 'João Ramos', parentesco: 'Pai', contato: '(11) 91234-5678', ingresso: '2026-03-10', status: 'ativo' },
   { id: 3, nome: 'Pedro Lima', dataNascimento: '2013-11-20', projeto: 'Reforço Escolar', responsavelNome: 'Claudia Lima', parentesco: 'Mãe', contato: '(11) 99988-7766', ingresso: '2026-03-15', status: 'ativo' },
@@ -64,7 +64,7 @@ const beneficiariosIniciais: Beneficiario[] = [
   { id: 7, nome: 'Matheus Costa', dataNascimento: '2013-11-08', projeto: 'Inclusão Digital', responsavelNome: 'Silvia Costa', parentesco: 'Mãe', contato: '(11) 92222-1111', ingresso: '2026-02-10', status: 'inativo' },
 ]
 
-type BeneficiarioFormState = {
+type EducandoFormState = {
   nome: string
   dataNascimento: string
   projeto: string
@@ -72,11 +72,11 @@ type BeneficiarioFormState = {
   parentesco: string
   contato: string
   ingresso: string
-  status: StatusBeneficiario
+  status: StatusEducandos
   observacoes: string
 }
 
-function criarFormVazio(): BeneficiarioFormState {
+function criarFormVazio(): EducandoFormState {
   return {
     observacoes: '',
     nome: '',
@@ -113,19 +113,19 @@ function formatarData(dataIso: string): string {
   return dataIso.split('-').reverse().join('/')
 }
 
-function esmaecer(beneficiario: Beneficiario): string {
-  return beneficiario.status === 'inativo' ? 'opacity-50' : ''
+function esmaecer(educando: Educando): string {
+  return educando.status === 'inativo' ? 'opacity-50' : ''
 }
 
-function GestaoBeneficiarios() {
+function GestaoEducandos() {
   const [theme, setTheme] = useTheme()
-  const [beneficiarios, setBeneficiarios] = useState<Beneficiario[]>(beneficiariosIniciais)
+  const [educandos, setEducandos] = useState<Educando[]>(educandosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
   const [idEmEdicao, setIdEmEdicao] = useState<number | null>(null)
-  const [form, setForm] = useState<BeneficiarioFormState>(criarFormVazio)
-  const [erros, setErros] = useState<Partial<Record<keyof BeneficiarioFormState, string>>>({})
+  const [form, setForm] = useState<EducandoFormState>(criarFormVazio)
+  const [erros, setErros] = useState<Partial<Record<keyof EducandoFormState, string>>>({})
 
-  const totalAtivos = beneficiarios.filter((item) => item.status === 'ativo').length
+  const totalAtivos = educandos.filter((item) => item.status === 'ativo').length
 
   const abrirModalCriacao = () => {
     setIdEmEdicao(null)
@@ -134,18 +134,18 @@ function GestaoBeneficiarios() {
     setModalAberto(true)
   }
 
-  const abrirModalEdicao = (beneficiario: Beneficiario) => {
-    setIdEmEdicao(beneficiario.id)
+  const abrirModalEdicao = (educando: Educando) => {
+    setIdEmEdicao(educando.id)
     setForm({
-      nome: beneficiario.nome,
-      dataNascimento: beneficiario.dataNascimento,
-      projeto: beneficiario.projeto,
-      responsavelNome: beneficiario.responsavelNome,
-      parentesco: beneficiario.parentesco,
-      contato: beneficiario.contato,
-      ingresso: beneficiario.ingresso,
-      status: beneficiario.status,
-      observacoes: beneficiario.observacoes ?? '',
+      nome: educando.nome,
+      dataNascimento: educando.dataNascimento,
+      projeto: educando.projeto,
+      responsavelNome: educando.responsavelNome,
+      parentesco: educando.parentesco,
+      contato: educando.contato,
+      ingresso: educando.ingresso,
+      status: educando.status,
+      observacoes: educando.observacoes ?? '',
     })
     setErros({})
     setModalAberto(true)
@@ -153,15 +153,15 @@ function GestaoBeneficiarios() {
 
   const fecharModal = () => setModalAberto(false)
 
-  function atualizarCampo<K extends keyof BeneficiarioFormState>(campo: K) {
+  function atualizarCampo<K extends keyof EducandoFormState>(campo: K) {
     return (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-      const valor = event.target.value as BeneficiarioFormState[K]
+      const valor = event.target.value as EducandoFormState[K]
       setForm((atual) => ({ ...atual, [campo]: valor }))
     }
   }
 
   const validar = (): boolean => {
-    const novosErros: Partial<Record<keyof BeneficiarioFormState, string>> = {}
+    const novosErros: Partial<Record<keyof EducandoFormState, string>> = {}
     if (!form.nome.trim()) novosErros.nome = 'Informe o nome completo.'
     if (!form.dataNascimento) novosErros.dataNascimento = 'Informe a data de nascimento.'
     if (!form.projeto) novosErros.projeto = 'Selecione o projeto.'
@@ -187,13 +187,13 @@ function GestaoBeneficiarios() {
     }
 
     if (idEmEdicao !== null) {
-      // TODO: trocar pelo PUT/PATCH de api/services/gestao/beneficiarios quando existir.
-      setBeneficiarios((atual) =>
+      // TODO: trocar pelo PUT/PATCH de api/services/gestao/educandos quando existir.
+      setEducandos((atual) =>
         atual.map((item) => (item.id === idEmEdicao ? { ...dadosDoFormulario, id: idEmEdicao } : item)),
       )
     } else {
-      // TODO: trocar pelo POST de api/services/gestao/beneficiarios quando existir.
-      setBeneficiarios((atual) => {
+      // TODO: trocar pelo POST de api/services/gestao/educandos quando existir.
+      setEducandos((atual) => {
         const proximoId = Math.max(0, ...atual.map((item) => item.id)) + 1
         return [{ ...dadosDoFormulario, id: proximoId }, ...atual]
       })
@@ -202,7 +202,7 @@ function GestaoBeneficiarios() {
     setModalAberto(false)
   }
 
-  const columns: DataTableColumn<Beneficiario>[] = [
+  const columns: DataTableColumn<Educando>[] = [
     {
       key: 'nome',
       header: 'Nome',
@@ -267,7 +267,7 @@ function GestaoBeneficiarios() {
   return (
     <main className="flex flex-col gap-6">
       <div className="px-4 sm:px-6 lg:px-8">
-        <PageHeader title="Beneficiários" subtitle={obterMesAnoAtual()} />     
+        <PageHeader title="Educandos" subtitle={obterMesAnoAtual()} />     
         <ActionBar leftContent={ // Inserir os filtros no leftContent dessa ActionBar
             <></>
           }
@@ -287,16 +287,16 @@ function GestaoBeneficiarios() {
         title={<span className="text-sm font-semibold uppercase tracking-wide">Crianças e jovens cadastrados</span>}
         actions={
           <span className="text-sm text-info">
-            {beneficiarios.length} {beneficiarios.length === 1 ? 'registro' : 'registros'} · {totalAtivos}{' '}
+            {educandos.length} {educandos.length === 1 ? 'registro' : 'registros'} · {totalAtivos}{' '}
             {totalAtivos === 1 ? 'ativo' : 'ativos'}
           </span>
         }
       >
         <DataTable
           columns={columns}
-          rows={beneficiarios}
+          rows={educandos}
           getRowId={(row) => String(row.id)}
-          emptyMessage="Nenhum beneficiário cadastrado ainda."
+          emptyMessage="Nenhum educando cadastrado ainda."
           emptyAction={
             <Button color="primary" size="sm" onClick={abrirModalCriacao}>
               + Cadastrar
@@ -308,7 +308,7 @@ function GestaoBeneficiarios() {
       <Modal
         isOpen={modalAberto}
         onClose={fecharModal}
-        title={idEmEdicao === null ? 'Cadastrar Beneficiário' : 'Editar Beneficiário'}
+        title={idEmEdicao === null ? 'Cadastrar Educando' : 'Editar Educando'}
       >
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -394,4 +394,4 @@ function GestaoBeneficiarios() {
   )
 }
 
-export default GestaoBeneficiarios
+export default GestaoEducandos
