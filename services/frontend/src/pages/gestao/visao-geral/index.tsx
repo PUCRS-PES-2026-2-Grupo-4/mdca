@@ -13,17 +13,17 @@ type Projeto = {
   categoria: string
   coordenador: string
   status: StatusProjeto
-  beneficiarios: number
+  educandos: number
   membros: number
 }
 const projetos: Projeto[] = [
-  { id: 1, nome: 'Reforço Escolar', categoria: 'Educação', coordenador: 'Ana Ferreira', status: 'andamento', beneficiarios: 3, membros: 2 },
-  { id: 2, nome: 'Futsal Comunitário', categoria: 'Esporte', coordenador: 'Carlos Mendes', status: 'andamento', beneficiarios: 2, membros: 2 },
-  { id: 3, nome: 'Inclusão Digital', categoria: 'Tecnologia', coordenador: 'Eduardo Lima', status: 'andamento', beneficiarios: 1, membros: 2 },
-  { id: 4, nome: 'Saúde na Comunidade', categoria: 'Saúde', coordenador: 'Marina Souza', status: 'planejamento', beneficiarios: 0, membros: 0 },
-  { id: 5, nome: 'Oficina de Teatro', categoria: 'Arte e Cultura', coordenador: 'Paulo Ribeiro', status: 'concluido', beneficiarios: 0, membros: 0 },
+  { id: 1, nome: 'Reforço Escolar', categoria: 'Educação', coordenador: 'Ana Ferreira', status: 'andamento', educandos: 3, membros: 2 },
+  { id: 2, nome: 'Futsal Comunitário', categoria: 'Esporte', coordenador: 'Carlos Mendes', status: 'andamento', educandos: 2, membros: 2 },
+  { id: 3, nome: 'Inclusão Digital', categoria: 'Tecnologia', coordenador: 'Eduardo Lima', status: 'andamento', educandos: 1, membros: 2 },
+  { id: 4, nome: 'Saúde na Comunidade', categoria: 'Saúde', coordenador: 'Marina Souza', status: 'planejamento', educandos: 0, membros: 0 },
+  { id: 5, nome: 'Oficina de Teatro', categoria: 'Arte e Cultura', coordenador: 'Paulo Ribeiro', status: 'concluido', educandos: 0, membros: 0 },
 ]
-const beneficiariosInativos = 1
+const educandosInativos = 1
 const voluntarios = 3
 // ================================== FIM DO MOCK ===========================================
 
@@ -59,7 +59,7 @@ function GestaoVisaoGeral() {
   const emPlanejamento = projetos.filter((projeto) => projeto.status === 'planejamento')
   const concluidos = projetos.filter((projeto) => projeto.status === 'concluido')
 
-  const totalBeneficiarios = projetos.reduce((total, projeto) => total + projeto.beneficiarios, 0)
+  const totalEducandos = projetos.reduce((total, projeto) => total + projeto.educandos, 0)
   const totalMembros = projetos.reduce((total, projeto) => total + projeto.membros, 0)
 
   const categorias = Object.entries(
@@ -76,7 +76,7 @@ function GestaoVisaoGeral() {
 
   const indicadores = [
     { titulo: 'Projetos ativos', valor: emAndamento.length, detalhe: `${emPlanejamento.length} em planejamento` },
-    { titulo: 'Beneficiários', valor: totalBeneficiarios, detalhe: pluralizar(beneficiariosInativos, 'inativo', 'inativos') },
+    { titulo: 'Educandos', valor: totalEducandos, detalhe: pluralizar(educandosInativos, 'inativo', 'inativos') },
     { titulo: 'Equipe ativa', valor: totalMembros, detalhe: pluralizar(voluntarios, 'voluntário', 'voluntários') },
     { titulo: 'Projetos concluídos', valor: concluidos.length, detalhe: 'histórico total' },
   ]
@@ -136,7 +136,7 @@ function GestaoVisaoGeral() {
                 </p>
               </div>
               <div className="flex gap-4 text-xs text-info">
-                <span>{pluralizar(projeto.beneficiarios, 'beneficiário', 'beneficiários')}</span>
+                <span>{pluralizar(projeto.educandos, 'Educando', 'Educandos')}</span>
                 <span>{pluralizar(projeto.membros, 'membro', 'membros')}</span>
               </div>
             </li>

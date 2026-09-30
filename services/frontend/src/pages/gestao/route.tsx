@@ -1,6 +1,6 @@
 import { createRoute, redirect } from '@tanstack/react-router'
 import { rootRoute } from '../../root-route.tsx'
-import GestaoBeneficiarios from './beneficiarios/index.tsx'
+import GestaoBeneficiarios from './educandos/index.tsx'
 import GestaoEquipe from './equipe/index.tsx'
 import GestaoProjetos from './projetos/index.tsx'
 import GestaoVisaoGeral from './visao-geral/index.tsx'
