@@ -265,8 +265,8 @@ function GestaoEducandos() {
   ]
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="px-4 sm:px-6 lg:px-8">
+    <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
+      <header>
         <PageHeader title="Educandos" subtitle={obterMesAnoAtual()} />     
         <ActionBar leftContent={ // Inserir os filtros no leftContent dessa ActionBar
             <></>
@@ -278,10 +278,8 @@ function GestaoEducandos() {
                 + Cadastrar
               </Button>
             </>
-          }/>     
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        </div>
-      </div>
+          }/>
+      </header>
 
       <Card
         title={<span className="text-sm font-semibold uppercase tracking-wide">Crianças e jovens cadastrados</span>}
