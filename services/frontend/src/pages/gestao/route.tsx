@@ -1,6 +1,6 @@
 import { createRoute, redirect } from '@tanstack/react-router'
 import { rootRoute } from '../../root-route.tsx'
-import GestaoBeneficiarios from './educandos/index.tsx'
+import GestaoEducandos from './educandos/index.tsx'
 import GestaoEquipe from './equipe/index.tsx'
 import GestaoProjetos from './projetos/index.tsx'
 import GestaoVisaoGeral from './visao-geral/index.tsx'
@@ -32,10 +32,10 @@ const projetosRoute = createRoute({
   component: GestaoProjetos,
 })
 
-const beneficiariosRoute = createRoute({
+const educandosRoute = createRoute({
   getParentRoute: () => gestaoLayoutRoute,
-  path: 'beneficiarios',
-  component: GestaoBeneficiarios,
+  path: 'educandos',
+  component: GestaoEducandos,
 })
 
 const equipeRoute = createRoute({
@@ -48,6 +48,6 @@ export const gestaoRoute = gestaoLayoutRoute.addChildren([
   indexRoute,
   visaoGeralRoute,
   projetosRoute,
-  beneficiariosRoute,
+  educandosRoute,
   equipeRoute,
 ])
