@@ -254,9 +254,12 @@ function GestaoProjetos() {
 
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
-      <header className="flex items-start justify-between">
-      <PageHeader title="Projetos" subtitle={obterMesAnoAtual()} />
-        <ActionBar 
+      {/* <header className="flex items-start justify-between"> */}
+      <header>
+        <PageHeader title="Projetos" subtitle={obterMesAnoAtual()} />
+        <ActionBar leftContent={
+          <></>
+        }
         rightContent={
           <>
           <ThemeToggle theme={theme} onChange={setTheme} />
