@@ -1,9 +1,11 @@
-import { simularLatencia, substituirLancamento } from './mock-db.ts'
+import { api } from '../../../client/index.ts'
+import type { TransactionDetailDto } from '../contrato.ts'
+import { paraLancamento } from './adaptar-lancamento.ts'
 import type { Lancamento } from './types.ts'
 
-// Futuro: DELETE /financeiro/lancamentos/{id}/cancelamento
+/** DELETE /transactions/{id}/cancellation — volta o lançamento para pendente. */
 export async function reativarLancamento(id: number): Promise<Lancamento> {
-  await simularLatencia()
+  const reativado = await api.delete<TransactionDetailDto>(`/financeiro/transactions/${id}/cancellation`)
 
-  return substituirLancamento(id, { status: 'pendente', motivo: undefined })
+  return paraLancamento(reativado)
 }

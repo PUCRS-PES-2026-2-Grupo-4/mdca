@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  inserirLancamento,
-  lerLancamentos,
-  lerProjetos,
-  removerLancamento,
-  substituirLancamento,
-} from './mock-db.ts'
+import { lerLancamentos, lerProjetos } from './mock-db.ts'
 import type { Lancamento } from './types.ts'
 
 /** Cópia literal do array que o mock antigo guardava: a ponte tem que devolver o mesmo. */
@@ -65,82 +59,6 @@ describe('ponte dos lançamentos com o banco do mock server', () => {
     expect(lerLancamentos()[0].parceiroId).toBeUndefined()
   })
 
-  it('cria no início da lista, com o próximo id', () => {
-    const criado = inserirLancamento({
-      descricao: 'Rifa beneficente',
-      tipo: 'entrada',
-      valor: 1234.56,
-      data: '2026-08-25',
-      categoriaId: 5,
-      projetoId: 5,
-      contaId: 4,
-      parceiroId: 5,
-      recorrente: true,
-      frequencia: 'quinzenal',
-      fimRecorrencia: { modo: 'ocorrencias', valor: '6' },
-      status: 'pago',
-    })
-
-    expect(criado).toEqual({
-      id: 93,
-      descricao: 'Rifa beneficente',
-      tipo: 'entrada',
-      valor: 1234.56,
-      data: '2026-08-25',
-      categoriaId: 5,
-      categoria: 'Eventos',
-      projetoId: 5,
-      projeto: 'Geral',
-      contaId: 4,
-      conta: 'Caixa físico',
-      parceiroId: 5,
-      parceiro: 'Maria Oliveira (PF)',
-      anexos: [],
-      recorrente: true,
-      frequencia: 'quinzenal',
-      fimRecorrencia: { modo: 'ocorrencias', valor: '6' },
-      status: 'pago',
-    })
-    expect(lerLancamentos()[0]).toEqual(criado)
-    expect(lerLancamentos()).toHaveLength(22)
-  })
-
-  it('cancela e reativa mexendo só no status e no motivo', () => {
-    const cancelado = substituirLancamento(91, { status: 'cancelado', motivo: 'duplicidade' })
-    expect(cancelado).toMatchObject({ status: 'cancelado', motivo: 'duplicidade', valor: 28500 })
-    expect(cancelado.anexos).toEqual([{ id: 1, nome: 'NF-2891.pdf', url: '' }])
-
-    const reativado = substituirLancamento(91, { status: 'pendente', motivo: undefined })
-    expect(reativado.status).toBe('pendente')
-    expect(reativado.motivo).toBeUndefined()
-  })
-
-  it('edita trocando referências, sem mexer nos anexos', () => {
-    const editado = substituirLancamento(91, {
-      projetoId: 5,
-      parceiroId: 2,
-      valor: 100.1,
-      recorrente: false,
-    })
-
-    expect(editado).toMatchObject({
-      projetoId: 5,
-      projeto: 'Geral',
-      parceiroId: 2,
-      parceiro: 'Igreja São José',
-      valor: 100.1,
-      anexos: [{ id: 1, nome: 'NF-2891.pdf', url: '' }],
-    })
-  })
-
-  it('tira o parceiro quando o formulário manda sem ele', () => {
-    expect(substituirLancamento(90, { parceiroId: undefined })).not.toHaveProperty('parceiroId')
-  })
-
-  it('acusa lançamento que não existe', () => {
-    expect(() => substituirLancamento(9999, { status: 'pago' })).toThrow('não encontrado')
-  })
-
   it('lista os projetos na ordem das telas', () => {
     expect(lerProjetos().map((projeto) => projeto.nome)).toEqual([
       'Geral',
@@ -149,12 +67,5 @@ describe('ponte dos lançamentos com o banco do mock server', () => {
       'Inclusão Digital',
       'Saúde em Movimento',
     ])
-  })
-
-  it('remove o lançamento', () => {
-    removerLancamento(91)
-
-    expect(lerLancamentos().map((lancamento) => lancamento.id)).not.toContain(91)
-    expect(lerLancamentos()).toHaveLength(20)
   })
 })
