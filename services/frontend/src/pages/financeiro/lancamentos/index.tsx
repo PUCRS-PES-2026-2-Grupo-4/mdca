@@ -173,6 +173,10 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
     },
   })
 
+  // Criar e editar mostram o erro dentro do formulário, que fica aberto para corrigir.
+  // As demais ações avisam por toast e deixam tudo como estava.
+  const avisarErro = (erro: unknown) => showToast(mensagemDeErro(erro), 'error')
+
   const cancelar = useMutation({
     mutationFn: ({ id, motivo }: { id: number; motivo: string }) => cancelarLancamento(id, motivo),
     onSuccess: async () => {
@@ -180,6 +184,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
       setAcao(null)
       showToast('Lançamento cancelado.')
     },
+    onError: avisarErro,
   })
 
   const excluir = useMutation({
@@ -189,6 +194,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
       setAcao(null)
       showToast('Lançamento excluído.')
     },
+    onError: avisarErro,
   })
 
   const reativar = useMutation({
@@ -197,7 +203,10 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
       await invalidar()
       showToast('Lançamento reativado.')
     },
+    onError: avisarErro,
   })
+
+  const erroAoSalvar = criar.error ?? atualizar.error
 
   // Com um tipo só no filtro, sobram as categorias que fazem sentido para ele.
   const categoriasDisponiveis = useMemo(() => {
@@ -222,12 +231,20 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
     setProjetoIds([])
   }
 
+  // O erro de uma tentativa anterior não pode aparecer num formulário recém-aberto.
+  function esquecerErroAoSalvar() {
+    criar.reset()
+    atualizar.reset()
+  }
+
   function abrirNovo() {
+    esquecerErroAoSalvar()
     setEmEdicao(null)
     setFormAberto(true)
   }
 
   function abrirEdicao(lancamento: Lancamento) {
+    esquecerErroAoSalvar()
     setEmEdicao(lancamento)
     setFormAberto(true)
   }
@@ -449,7 +466,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
                         size="sm"
                         variant="outline"
                         color="secondary"
-                        loading={reativar.isPending}
+                        loading={reativar.isPending && reativar.variables === lancamento.id}
                         onClick={() => reativar.mutate(lancamento.id)}
                       >
                         Reativar
@@ -494,6 +511,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
             referencias={referencias}
             dataPadrao={mes === MES_INICIAL ? HOJE : `${mes}-01`}
             loading={criar.isPending || atualizar.isPending}
+            error={erroAoSalvar ? mensagemDeErro(erroAoSalvar) : undefined}
             onSubmit={salvar}
             onCancel={fecharForm}
           />

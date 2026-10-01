@@ -58,3 +58,19 @@ export type TransactionSearchResponseDto = {
     pending: string
   }
 }
+
+/** Corpo de `POST /transactions` e `PUT /transactions/{id}`. Anexos vão por rota própria. */
+export type TransactionInputDto = {
+  type: TransactionTypeDto
+  description: string
+  amount: string
+  date: string
+  categoryId: number
+  projectId: number
+  accountId: number
+  /** Na prática só `pago` e `pendente`: cancelar tem rota própria, que exige o motivo. */
+  status: TransactionStatusDto
+  partnerId?: number | null
+  notes?: string
+  recurrence?: RecurrenceDto | null
+}

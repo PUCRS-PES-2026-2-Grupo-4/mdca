@@ -1,9 +1,14 @@
-import { simularLatencia, substituirLancamento } from './mock-db.ts'
+import { api } from '../../../client/index.ts'
+import type { TransactionDetailDto } from '../contrato.ts'
+import { paraLancamento, paraTransactionInput } from './adaptar-lancamento.ts'
 import type { Lancamento, NovoLancamento } from './types.ts'
 
-// Futuro: PUT /financeiro/lancamentos/{id}
+/** PUT /transactions/{id} */
 export async function atualizarLancamento(id: number, dados: NovoLancamento): Promise<Lancamento> {
-  await simularLatencia()
+  const atualizado = await api.put<TransactionDetailDto>(
+    `/financeiro/transactions/${id}`,
+    paraTransactionInput(dados),
+  )
 
-  return substituirLancamento(id, dados)
+  return paraLancamento(atualizado)
 }

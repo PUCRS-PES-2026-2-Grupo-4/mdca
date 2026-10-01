@@ -1,6 +1,11 @@
-import { paraDataIso, paraNumero } from '../adaptadores.ts'
-import type { AttachmentDto, TransactionDetailDto, TransactionSummaryDto } from '../contrato.ts'
-import type { Anexo, Lancamento, LancamentoResumido } from './types.ts'
+import { paraDataIso, paraDecimal, paraNumero } from '../adaptadores.ts'
+import type {
+  AttachmentDto,
+  TransactionDetailDto,
+  TransactionInputDto,
+  TransactionSummaryDto,
+} from '../contrato.ts'
+import type { Anexo, Lancamento, LancamentoResumido, NovoLancamento } from './types.ts'
 
 export function paraAnexo(dto: AttachmentDto): Anexo {
   return { id: dto.id, nome: dto.name, url: dto.url }
@@ -47,4 +52,29 @@ export function paraLancamento(dto: TransactionDetailDto): Lancamento {
   }
 
   return lancamento
+}
+
+/** O que o formulário devolve para o `TransactionInput` do contrato. */
+export function paraTransactionInput(dados: NovoLancamento): TransactionInputDto {
+  return {
+    type: dados.tipo,
+    description: dados.descricao,
+    amount: paraDecimal(dados.valor),
+    date: dados.data,
+    categoryId: dados.categoriaId,
+    projectId: dados.projetoId,
+    accountId: dados.contaId,
+    status: dados.status,
+    partnerId: dados.parceiroId ?? null,
+    recurrence:
+      dados.recorrente && dados.frequencia
+        ? {
+            frequency: dados.frequencia,
+            end: {
+              mode: dados.fimRecorrencia?.modo ?? 'nunca',
+              ...(dados.fimRecorrencia?.valor ? { value: dados.fimRecorrencia.valor } : {}),
+            },
+          }
+        : null,
+  }
 }

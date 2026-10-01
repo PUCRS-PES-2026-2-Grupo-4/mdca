@@ -32,6 +32,8 @@ export type LancamentoFormProps = {
   onSubmit: (dados: NovoLancamento, arquivos: File[]) => void
   onCancel: () => void
   loading?: boolean
+  /** Erro da última tentativa de salvar (ex.: o backend recusou algum campo). */
+  error?: string
 }
 
 const TIPOS = [
@@ -100,6 +102,7 @@ function LancamentoForm({
   onSubmit,
   onCancel,
   loading = false,
+  error,
 }: LancamentoFormProps) {
   const [form, setForm] = useState<NovoLancamento>(() => estadoInicial(initial, dataPadrao, referencias))
   const [erros, setErros] = useState<{ descricao?: string; valor?: string; data?: string }>({})
@@ -291,6 +294,12 @@ function LancamentoForm({
           </div>
         )}
       </div>
+
+      {error && (
+        <p role="alert" className="mt-2 rounded-field border border-error/40 bg-error/10 px-3 py-2 text-sm text-error">
+          Não foi possível salvar: {error}
+        </p>
+      )}
 
       <div className="mt-4 flex justify-end gap-2">
         {/* Sem `type`, um botão dentro de <form> é de envio: cancelar tentaria salvar. */}
