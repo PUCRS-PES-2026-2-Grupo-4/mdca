@@ -1,6 +1,6 @@
-import type { TransactionInputDto } from '../api/services/financeiro/contrato.ts'
+import type { BudgetInputDto, TransactionInputDto } from '../api/services/financeiro/contrato.ts'
 import { db } from './db.ts'
-import type { LinhaRecorrencia, LinhaTransacao } from './semente.ts'
+import type { LinhaOrcamento, LinhaRecorrencia, LinhaTransacao, PeriodoDeOrcamento } from './semente.ts'
 
 /** Corpo recusado: `400` para formato inválido, `422` para referência que não existe. */
 export class EntradaInvalida extends Error {
@@ -108,4 +108,26 @@ export function motivoObrigatorio(valor: unknown): string {
   if (typeof valor !== 'string' || !valor.trim()) throw new EntradaInvalida(400, 'Informe o motivo (reason).')
 
   return valor.trim()
+}
+
+const PERIODOS_DE_ORCAMENTO: PeriodoDeOrcamento[] = ['Mensal', 'Semestral', 'Anual']
+
+/** Confere o `BudgetInput` do contrato (2.2) e devolve os campos prontos para o banco. */
+export function validarBudgetInput(entrada: unknown): Omit<LinhaOrcamento, 'id'> {
+  if (typeof entrada !== 'object' || entrada === null) throw new EntradaInvalida(400, 'Corpo inválido.')
+  const corpo = entrada as Record<string, unknown> & Partial<BudgetInputDto>
+
+  const projectId = referencia(corpo, 'projectId', db.projetos.listar(), 'Projeto')
+  if (typeof corpo.amount !== 'string' || !VALOR.test(corpo.amount) || Number(corpo.amount) <= 0) {
+    throw new EntradaInvalida(400, 'amount inválido. Use um valor maior que zero, como "1500.50".')
+  }
+  if (!PERIODOS_DE_ORCAMENTO.includes(corpo.period as PeriodoDeOrcamento)) {
+    throw new EntradaInvalida(400, `period inválido. Use ${PERIODOS_DE_ORCAMENTO.join(', ')}.`)
+  }
+
+  return {
+    projectId,
+    amountCents: Math.round(Number(corpo.amount) * 100),
+    period: corpo.period as PeriodoDeOrcamento,
+  }
 }

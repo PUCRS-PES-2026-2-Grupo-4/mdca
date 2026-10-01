@@ -131,3 +131,27 @@ export type PaymentResponseDto = {
   transaction: TransactionDetailDto
   pending: TransactionDetailDto | null
 }
+
+export type BudgetPeriodDto = 'Mensal' | 'Semestral' | 'Anual'
+
+/** Card de orçamento (1.4): o limite e o uso dele, derivado das transações. */
+export type BudgetDto = {
+  id: number
+  projectId: number
+  projectName: string
+  period: BudgetPeriodDto
+  amount: string
+  /** Despesas pagas na janela do orçamento. */
+  realized: string
+  /** Despesas pendentes na janela. */
+  planned: string
+  available: string
+  income: string
+  expenses: string
+  balance: string
+  overLimit: boolean
+}
+
+export type BudgetSearchResponseDto = { month: string; budgets: BudgetDto[] }
+
+export type BudgetInputDto = { projectId: number; amount: string; period: BudgetPeriodDto }
