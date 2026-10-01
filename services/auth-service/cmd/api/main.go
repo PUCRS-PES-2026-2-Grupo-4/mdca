@@ -13,6 +13,20 @@ import (
 	httpserver "github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/platform/http"
 )
 
+//	@title			MDCA Auth Service API
+//	@version		1.0
+//	@description	Authentication, authorization and user management API of the MDCA platform.
+//	@description
+//	@description	Base path for the versioned endpoints is /api/v1. The liveness probe is served from the root at /health.
+//	@BasePath		/
+//	@schemes		http https
+//	@contact.name	MDCA Team
+//
+//	@securityDefinitions.apikey	BearerAuth
+//	@in							header
+//	@name						Authorization
+//	@description				JWT access token in the form: Bearer {token}
+
 func main() {
 	cfg, err := config.Load()
 	if err != nil {

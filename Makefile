@@ -17,12 +17,13 @@
 #   make migrate-auth     Apply pending auth-service migrations
 #   make migrate-auth-down Roll back the last auth-service migration group
 #   make db-shell         Open psql in the Compose PostgreSQL container
+#   make swagger-auth     Regenerate the auth-service OpenAPI/Swagger spec
 #
 #   make clean            Remove build artifacts & caches
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down db-shell clean
+        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down db-shell swagger-auth clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -89,6 +90,14 @@ migrate-auth-down:
 ## Open a PostgreSQL shell using the configured Compose credentials
 db-shell:
 	docker compose exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+# ──── API documentation ───────────────────
+
+## Regenerate the auth-service OpenAPI/Swagger spec (services/auth-service/docs)
+swagger-auth:
+	@echo "──▶ Generating auth-service Swagger docs…"
+	go tool swag init -g cmd/api/main.go -d services/auth-service --parseInternal --output services/auth-service/docs
+	@echo "✔ Swagger UI: /swagger/index.html"
 
 # ──── Cleanup ──────────────────────────────
 

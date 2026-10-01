@@ -11,34 +11,34 @@ import (
 )
 
 type TokenPair struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
+	AccessToken  string `json:"access_token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"`
+	RefreshToken string `json:"refresh_token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"`
 }
 
 type RegisterRequest struct {
-	Username string `json:"username"`
-	Email    string `json:"email"`
-	Password string `json:"password"`
-	Role     string `json:"role"`
+	Username string `json:"username" example:"johndoe"`
+	Email    string `json:"email" example:"john.doe@example.com"`
+	Password string `json:"password" minLength:"6" example:"supersecret"`
+	Role     string `json:"role" enums:"finance,management,admin" example:"finance"`
 }
 
 type RegisterResult struct {
-	Message      string   `json:"message"`
-	AccessToken  string   `json:"access_token"`
-	RefreshToken string   `json:"refresh_token"`
+	Message      string   `json:"message" example:"Usuário registrado com sucesso."`
+	AccessToken  string   `json:"access_token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"`
+	RefreshToken string   `json:"refresh_token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"`
 	User         user.DTO `json:"user"`
 }
 
 type UpdateResult struct {
-	Message string   `json:"message"`
+	Message string   `json:"message" example:"Role do usuário atualizado com sucesso."`
 	User    user.DTO `json:"user"`
 }
 
 type ListResult struct {
 	Users  []user.DTO `json:"users"`
-	Total  int        `json:"total"`
-	Limit  int        `json:"limit"`
-	Offset int        `json:"offset"`
+	Total  int        `json:"total" example:"42"`
+	Limit  int        `json:"limit" example:"10"`
+	Offset int        `json:"offset" example:"0"`
 }
 
 type Service struct {

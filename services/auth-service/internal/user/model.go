@@ -21,13 +21,13 @@ type User struct {
 }
 
 type DTO struct {
-	ID        int64     `json:"id"`
-	Username  string    `json:"username"`
-	Email     string    `json:"email"`
+	ID        int64     `json:"id" example:"1"`
+	Username  string    `json:"username" example:"johndoe"`
+	Email     string    `json:"email" example:"john.doe@example.com"`
 	Roles     []string  `json:"roles"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Status    string    `json:"status" enums:"active,inactive,banned" example:"active"`
+	CreatedAt time.Time `json:"created_at" example:"2026-01-15T10:30:00Z"`
+	UpdatedAt time.Time `json:"updated_at" example:"2026-01-15T10:30:00Z"`
 }
 
 func (u *User) ToDTO() DTO {
