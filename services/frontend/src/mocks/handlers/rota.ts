@@ -21,8 +21,3 @@ export function caminhoDe(request: Request): string {
 export function erro(status: number, mensagem: string) {
   return HttpResponse.json({ error: mensagem }, { status })
 }
-
-/** Centavos inteiros para a string decimal do contrato (`"1500.50"`). */
-export function dinheiro(centavos: number): string {
-  return (centavos / 100).toFixed(2)
-}

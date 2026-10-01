@@ -1,32 +1,47 @@
-import { queryOptions } from '@tanstack/react-query'
-import { lerLancamentos, simularLatencia } from './mock-db.ts'
-import type { FiltrosLancamentos, Lancamento } from './types.ts'
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+import { api } from '../../../client/index.ts'
+import { paraNumero } from '../adaptadores.ts'
+import type { TransactionSearchResponseDto } from '../contrato.ts'
+import { paraLancamento } from './adaptar-lancamento.ts'
+import type { BuscaDeLancamentos, FiltrosLancamentos } from './types.ts'
 
-// Futuro: GET /financeiro/lancamentos
-function normalizar(texto: string): string {
-  return texto
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-}
+/**
+ * GET /transactions/search — os lançamentos que casam com os filtros e as métricas
+ * dos cards, calculadas pelo backend sobre esse mesmo conjunto.
+ */
+export async function listarLancamentos(
+  filtros: FiltrosLancamentos = {},
+  signal?: AbortSignal,
+): Promise<BuscaDeLancamentos> {
+  const resposta = await api.get<TransactionSearchResponseDto>('/financeiro/transactions/search', {
+    query: {
+      month: filtros.mes,
+      search: filtros.busca?.trim(),
+      type: filtros.tipos,
+      status: filtros.status,
+      categoryId: filtros.categoriaIds,
+      projectId: filtros.projetoIds,
+    },
+    signal,
+  })
 
-export async function listarLancamentos(filtros: FiltrosLancamentos = {}): Promise<Lancamento[]> {
-  await simularLatencia()
-  const busca = filtros.busca ? normalizar(filtros.busca) : ''
-
-  return lerLancamentos()
-    .filter((lancamento) => !filtros.mes || lancamento.data.startsWith(filtros.mes))
-    .filter((lancamento) => !busca || normalizar(lancamento.descricao).includes(busca))
-    .filter((lancamento) => !filtros.tipos?.length || filtros.tipos.includes(lancamento.tipo))
-    .filter((lancamento) => !filtros.status?.length || filtros.status.includes(lancamento.status))
-    .filter((lancamento) => !filtros.categoriaIds?.length || filtros.categoriaIds.includes(lancamento.categoriaId))
-    .filter((lancamento) => !filtros.projetoIds?.length || filtros.projetoIds.includes(lancamento.projetoId))
-    .sort((a, b) => b.data.localeCompare(a.data))
+  return {
+    lancamentos: resposta.transactions.map(paraLancamento),
+    total: resposta.count,
+    metricas: {
+      entradas: paraNumero(resposta.metrics.income),
+      saidas: paraNumero(resposta.metrics.expenses),
+      saldo: paraNumero(resposta.metrics.balance),
+      pendentes: paraNumero(resposta.metrics.pending),
+    },
+  }
 }
 
 export function lancamentosQueryOptions(filtros: FiltrosLancamentos = {}) {
   return queryOptions({
     queryKey: ['financeiro', 'lancamentos', filtros] as const,
-    queryFn: () => listarLancamentos(filtros),
+    queryFn: ({ signal }) => listarLancamentos(filtros, signal),
+    // Ao trocar um filtro, a lista anterior fica na tela até a nova chegar.
+    placeholderData: keepPreviousData,
   })
 }

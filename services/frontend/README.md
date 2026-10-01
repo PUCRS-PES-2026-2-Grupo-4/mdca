@@ -83,6 +83,8 @@ frontend/
     │   ├── semente.ts        # dados iniciais
     │   ├── relogio.ts        # o "hoje" do mock
     │   ├── falhas.ts         # erros forçados, para testar estados de erro
+    │   ├── serializar.ts     # linhas do banco → formatos do contrato
+    │   ├── calculos/         # as contas que o backend faz (métricas, projeções…)
     │   └── handlers/         # rotas do contrato, um arquivo por recurso
     │
     ├── test/                 # setup dos testes (Vitest)
@@ -202,6 +204,9 @@ de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexe
 - **`handlers/`**: as rotas. Um arquivo por recurso do contrato, registrado em
   `handlers/index.ts`. Escreva o handler **a partir do contrato**, e não do que é conveniente
   para a tela; rota do financeiro sem handler responde `501`.
+- **`calculos/`**: o que no backend seria regra de negócio (métricas dos cards, filtros de
+  busca, projeções). **A tela não refaz essas contas**: ela mostra o que a API devolve, para
+  o número ser o mesmo com o backend de verdade.
 - **`db.ts` e `semente.ts`**: banco em memória, com ids numéricos e dinheiro em centavos,
   como o backend guarda. Vive só na aba: **recarregar a página volta para a semente**.
 - **`relogio.ts`**: o mock roda com a data fixa de `2026-08-25`, para as telas e os testes
