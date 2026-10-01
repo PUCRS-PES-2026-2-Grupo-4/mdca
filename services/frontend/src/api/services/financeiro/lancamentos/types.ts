@@ -66,3 +66,21 @@ export type FiltrosLancamentos = {
   categoriaIds?: number[]
   projetoIds?: number[]
 }
+
+/** Totais dos cards, calculados pelo backend sobre os lançamentos que a busca devolveu. */
+export type MetricasDeLancamentos = {
+  /** Entradas pagas. */
+  entradas: number
+  /** Saídas pagas. */
+  saidas: number
+  /** Entradas pagas menos saídas pagas. */
+  saldo: number
+  /** Soma dos pendentes, de qualquer tipo. */
+  pendentes: number
+}
+
+export type BuscaDeLancamentos = {
+  lancamentos: Lancamento[]
+  total: number
+  metricas: MetricasDeLancamentos
+}

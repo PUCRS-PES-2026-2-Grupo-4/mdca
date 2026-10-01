@@ -46,3 +46,15 @@ export type CategoryDto = { id: number; name: string; kind: 'receita' | 'despesa
 
 /** Item das demais rotas de referência (contas, parceiros, projetos). */
 export type LookupDto = { id: number; name: string }
+
+/** Resposta de `GET /transactions/search`: os itens e as métricas calculadas sobre eles. */
+export type TransactionSearchResponseDto = {
+  transactions: TransactionDetailDto[]
+  count: number
+  metrics: {
+    income: string
+    expenses: string
+    balance: string
+    pending: string
+  }
+}

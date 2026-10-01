@@ -24,6 +24,7 @@ import StatusBadge, {
 import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import StatCard from '../../../components/cards/stat-card/index.tsx'
+import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
 import FilterBar from '../../../components/filters/filter-bar/index.tsx'
 import FilterChip from '../../../components/filters/filter-chip/index.tsx'
@@ -125,7 +126,18 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
     [mes, buscaAtrasada, tipos, status, categoriaIds, projetoIds],
   )
 
-  const { data: lancamentos = [], isPending } = useQuery(lancamentosQueryOptions(filtros))
+  const {
+    data: resultado,
+    isPending,
+    isError,
+    error: erroDaBusca,
+    isFetching,
+    refetch,
+  } = useQuery(lancamentosQueryOptions(filtros))
+  const lancamentos = resultado?.lancamentos ?? []
+  // As métricas vêm do backend, calculadas sobre os mesmos lançamentos da lista.
+  const totais = resultado?.metricas
+  const total = resultado?.total ?? 0
 
   const invalidar = () => invalidarFinanceiro(queryClient)
 
@@ -172,21 +184,6 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
       showToast('Lançamento reativado.')
     },
   })
-
-  const totais = useMemo(() => {
-    const soma = (filtro: (lancamento: Lancamento) => boolean) =>
-      lancamentos.filter(filtro).reduce((total, lancamento) => total + lancamento.valor, 0)
-
-    const entradas = soma((l) => l.tipo === 'entrada' && l.status === 'pago')
-    const saidas = soma((l) => l.tipo === 'saida' && l.status === 'pago')
-
-    return {
-      entradas,
-      saidas,
-      saldo: entradas - saidas,
-      pendentes: soma((l) => l.status === 'pendente'),
-    }
-  }, [lancamentos])
 
   // Com um tipo só no filtro, sobram as categorias que fazem sentido para ele.
   const categoriasDisponiveis = useMemo(() => {
@@ -261,7 +258,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
               onNext={() => setMes(somarMeses(mes, 1))}
             />
             <span>
-              {lancamentos.length} lançamento{lancamentos.length === 1 ? '' : 's'}
+              {total} lançamento{total === 1 ? '' : 's'}
               {filtrosAtivos > 0 ? ' no filtro atual' : ' no mês'}
             </span>
           </>
@@ -276,13 +273,13 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label={filtrosAtivos > 0 ? 'Saldo filtrado' : 'Saldo do mês'}
-          value={formatarMoeda(totais.saldo)}
+          value={totais ? formatarMoeda(totais.saldo) : '—'}
           sub="entradas menos saídas pagas"
-          tone={totais.saldo >= 0 ? 'secondary' : 'error'}
+          tone={totais && totais.saldo < 0 ? 'error' : 'secondary'}
         />
-        <StatCard label="Entradas pagas" value={formatarMoeda(totais.entradas)} tone="success" />
-        <StatCard label="Saídas pagas" value={formatarMoeda(totais.saidas)} tone="error" />
-        <StatCard label="Pendentes" value={formatarMoeda(totais.pendentes)} tone="warning" />
+        <StatCard label="Entradas pagas" value={totais ? formatarMoeda(totais.entradas) : '—'} tone="success" />
+        <StatCard label="Saídas pagas" value={totais ? formatarMoeda(totais.saidas) : '—'} tone="error" />
+        <StatCard label="Pendentes" value={totais ? formatarMoeda(totais.pendentes) : '—'} tone="warning" />
       </div>
 
       <FilterBar
@@ -376,7 +373,14 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
         </p>
       )}
 
-      {isPending ? (
+      {isError ? (
+        <ErrorState
+          title="Não foi possível carregar os lançamentos"
+          message={mensagemDeErro(erroDaBusca)}
+          retrying={isFetching}
+          onRetry={() => void refetch()}
+        />
+      ) : isPending ? (
         <div className="flex flex-col gap-3">
           {[1, 2, 3, 4].map((linha) => (
             <div key={linha} className="skeleton h-16 w-full" />
