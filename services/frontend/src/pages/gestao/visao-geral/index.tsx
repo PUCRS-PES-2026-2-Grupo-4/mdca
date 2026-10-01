@@ -34,7 +34,7 @@ function pluralizar(quantidade: number, singular: string, plural: string) {
 
 function Titulo({ children }: { children: string }) {
   return (
-    <span className="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/50"> {children}</span>
+    <span className="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/50">{children}</span>
   )
 }
 
@@ -62,11 +62,6 @@ function GestaoVisaoGeral() {
       return acc
     }, {}),
   )
-
-  const periodo = new Date()
-    .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
-    .replace(' de ', ' ')
-    .replace(/^./, (letra) => letra.toUpperCase())
 
   const indicadores = [
     { titulo: 'Projetos ativos', valor: emAndamento.length, detalhe: `${emPlanejamento.length} em planejamento` },
