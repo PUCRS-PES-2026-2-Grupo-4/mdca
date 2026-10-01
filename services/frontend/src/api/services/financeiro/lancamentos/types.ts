@@ -7,13 +7,44 @@ export type FimRecorrencia = {
   valor?: string
 }
 
-export type Lancamento = {
-  id: string
+/** O que as listas mostram de um lançamento (`TransactionSummary` no contrato). */
+export type LancamentoResumido = {
+  id: number
   descricao: string
   tipo: TipoLancamento
+  status: StatusLancamento
   /** Valor absoluto; o sinal vem do tipo. */
   valor: number
   /** Data em ISO (aaaa-mm-dd). */
+  data: string
+  /** De cada referência a API manda o id e o nome já resolvido. */
+  categoriaId: number
+  categoria: string
+  projetoId: number
+  projeto: string
+  contaId: number
+  conta: string
+  recorrente: boolean
+  /** Motivo do cancelamento. */
+  motivo?: string
+}
+
+/** O lançamento completo, com os campos do formulário (`TransactionDetail` no contrato). */
+export type Lancamento = LancamentoResumido & {
+  parceiroId?: number
+  parceiro?: string
+  observacoes?: string
+  anexos: string[]
+  frequencia?: Frequencia
+  fimRecorrencia?: FimRecorrencia
+}
+
+/** O que o formulário devolve para criar ou editar. */
+export type NovoLancamento = {
+  descricao: string
+  tipo: TipoLancamento
+  status: StatusLancamento
+  valor: number
   data: string
   categoria: string
   projeto: string
@@ -23,11 +54,7 @@ export type Lancamento = {
   recorrente: boolean
   frequencia?: Frequencia
   fimRecorrencia?: FimRecorrencia
-  status: StatusLancamento
-  motivo?: string
 }
-
-export type NovoLancamento = Omit<Lancamento, 'id'>
 
 export type FiltrosLancamentos = {
   /** Mês em ISO (aaaa-mm). Sem ele, a listagem traz todos os meses. */

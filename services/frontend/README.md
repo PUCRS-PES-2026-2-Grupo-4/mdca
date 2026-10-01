@@ -93,7 +93,7 @@ frontend/
     │   ├── cards/            # card, option-card, stat-card
     │   ├── charts/           # bar-list
     │   ├── data-display/     # legend, progress-bar
-    │   ├── feedback/         # toast (provider + useToast)
+    │   ├── feedback/         # toast (provider + useToast), error-state
     │   ├── filters/          # filter-bar, filter-menu, filter-chip, chip-group,
     │   │                     # period-stepper
     │   ├── icons/            # grid, money, pencil, trash, switch, logout
@@ -124,11 +124,30 @@ diretamente**: eles usam as funções de `api/services` (normalmente via TanStac
 
 Implementação do **serviço HTTP compartilhado**. É o único lugar que conhece:
 
-- a URL base da API (`import.meta.env.VITE_API_URL`);
+- a URL base da API (`import.meta.env.VITE_API_URL`; sem ela usa `/api`, que em
+  desenvolvimento é o proxy do Vite para os serviços);
 - headers padrão (`Content-Type`, token de autenticação);
 - tratamento de erros HTTP e parse das respostas.
 
 Se algo vale para todas as requisições, entra aqui, e não em cada service.
+
+```ts
+import { api } from '../../../client/index.ts'
+
+const lista = await api.get<TransactionSearchDto>('/financeiro/transactions/search', {
+  query: { month: '2026-08', type: ['entrada', 'saida'] }, // vazios saem, listas viram "a,b"
+  signal,
+})
+await api.post('/financeiro/transactions', dados)
+```
+
+- **Erros:** toda falha vira um `ApiError`, com `status` e a mensagem que o backend mandou em
+  `{ "error": "…" }`. `status` 0 significa que a requisição nem chegou ao servidor. Para o
+  texto da tela, use `mensagemDeErro(erro)`.
+- **Novas tentativas** (`query-client.ts`): erro respondido pelo servidor (4xx/5xx) **não**
+  é repetido, porque a resposta seria a mesma; só falha de conexão é tentada de novo.
+- **Estado de erro nas telas:** leitura que falha mostra o `feedback/error-state` no lugar
+  do conteúdo; escrita que falha avisa por toast (`showToast(mensagemDeErro(erro), 'error')`).
 
 #### `api/services/`
 
@@ -141,6 +160,14 @@ os recursos (ex.: `financeiro/lancamentos`, `projetos/equipes`).
 - Cada arquivo usa o `client` e exporta a função da chamada e os tipos de
   requisição/resposta. Para leituras, exporte também as `queryOptions` do TanStack Query,
   para que páginas e loaders de rota usem a mesma query key.
+- **O formato da API não sai de `api/`.** O contrato do financeiro
+  (`docs/api/financeiro-rotas.md`) usa nomes em inglês e dinheiro como string decimal; esses
+  formatos ficam em `financeiro/contrato.ts` (tipos `*Dto`). Cada recurso tem um
+  `adaptar-<recurso>.ts` que converte para o tipo de domínio (`types.ts`, em português e com
+  número), usando as conversões comuns de `financeiro/adaptadores.ts`. As páginas só veem o
+  tipo de domínio.
+- Mutations do financeiro invalidam o domínio inteiro com `invalidarFinanceiro(queryClient)`
+  (`financeiro/invalidar.ts`): um lançamento mexe em visão geral, pendências e orçamentos.
 
 ```
 api/services/financeiro/lancamentos/
@@ -183,6 +210,7 @@ de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexe
 
   ```js
   __mdcaMock.falhar({ metodo: 'GET', caminho: '/transactions/search', status: 500 })
+  __mdcaMock.falhar({ metodo: 'POST', caminho: '/transactions', status: 0 })  // rede fora do ar
   __mdcaMock.limpar()      // volta ao normal
   __mdcaMock.reiniciar()   // volta o banco para a semente
   ```
@@ -321,6 +349,7 @@ itens por prop.
 | `data-display/legend` | Item de legenda (bolinha + rótulo) |
 | `data-display/progress-bar` | Barra de progresso com rótulo e valor (`value`, `max`, `color`, `size`) |
 | `feedback/toast` | `ToastProvider` + `useToast()`: fila de mensagens curtas |
+| `feedback/error-state` | Bloco de erro no lugar de um conteúdo que não carregou (`message`, `onRetry`) |
 | `filters/chip-group` | Seleção múltipla em pílulas, controlada |
 | `filters/filter-menu` | Filtro de seleção múltipla num menu, com contador |
 | `filters/filter-chip` | Filtro ativo, com botão de remover |

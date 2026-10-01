@@ -36,6 +36,8 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'node',
       setupFiles: ['./src/test/setup.ts'],
+      // Em Node o fetch precisa de URL absoluta; o mock casa qualquer origem.
+      env: { VITE_API_URL: 'http://localhost/api' },
     },
   }
 })
