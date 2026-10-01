@@ -404,13 +404,13 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | `lancamentos/excluir-lancamento.ts`             | `DELETE /transactions/{id}`              |
 | `lancamentos/cancelar-lancamento.ts`            | `POST /transactions/{id}/cancellation`   |
 | `lancamentos/reativar-lancamento.ts`            | `DELETE /transactions/{id}/cancellation` |
-| *(to create)* `pendencias/buscar-pendencias.ts` | `GET /transactions/pending/search`       |
+| `pendencias/buscar-pendencias.ts`               | `GET /transactions/pending/search`       |
 | *(to create)* `pendencias/registrar-pagamento.ts` | `POST /transactions/{id}/payment`      |
 | `orcamentos/listar-orcamentos.ts`               | `GET /budgets/search`                    |
 | `orcamentos/criar-orcamento.ts`                 | `POST /budgets`                          |
 | `orcamentos/atualizar-orcamento.ts`             | `PUT /budgets/{id}`                      |
 | `orcamentos/remover-orcamento.ts`               | `DELETE /budgets/{id}`                   |
-| *(to create)* `referencias/*.ts`                | `GET /categories`, `/accounts`, `/partners`, `/projects` |
+| `referencias/listar-*.ts`                       | `GET /categories`, `/accounts`, `/partners`, `/projects` |
 | *(to create)* export `.ics` in `pendencias/`    | `GET /transactions/pending/export.ics`   |
 
 ## 6. Readings assumed by the frontend and the mock server

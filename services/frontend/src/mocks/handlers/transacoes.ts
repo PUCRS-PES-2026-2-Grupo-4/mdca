@@ -6,47 +6,11 @@ import { db } from '../db.ts'
 import type { LinhaTransacao, StatusDeTransacao, TipoDeTransacao } from '../semente.ts'
 import { dinheiro, paraTransactionDetail } from '../serializar.ts'
 import { EntradaInvalida, motivoObrigatorio, validarTransactionInput } from '../validacao.ts'
+import { comFormato, ids, listaDe, ParametroInvalido } from './parametros.ts'
 import { erro, rota } from './rota.ts'
 
 const TIPOS: TipoDeTransacao[] = ['entrada', 'saida', 'planejado']
 const STATUS: StatusDeTransacao[] = ['pago', 'pendente', 'cancelado']
-
-/** Parâmetro inválido da query: vira `400` com a mensagem. */
-class ParametroInvalido extends Error {}
-
-/** Lista separada por vírgula (`type=entrada,saida`); sem o parâmetro, lista vazia. */
-function lista(parametros: URLSearchParams, nome: string): string[] {
-  return (parametros.get(nome) ?? '')
-    .split(',')
-    .map((valor) => valor.trim())
-    .filter(Boolean)
-}
-
-function listaDe<T extends string>(parametros: URLSearchParams, nome: string, validos: T[]): T[] {
-  const valores = lista(parametros, nome)
-  const invalido = valores.find((valor) => !validos.includes(valor as T))
-  if (invalido) throw new ParametroInvalido(`${nome} inválido: "${invalido}". Use ${validos.join(', ')}.`)
-
-  return valores as T[]
-}
-
-function ids(parametros: URLSearchParams, nome: string): number[] {
-  return lista(parametros, nome).map((valor) => {
-    const id = Number(valor)
-    if (!Number.isInteger(id) || id <= 0) throw new ParametroInvalido(`${nome} inválido: "${valor}".`)
-
-    return id
-  })
-}
-
-function comFormato(parametros: URLSearchParams, nome: string, formato: RegExp, exemplo: string): string | null {
-  const valor = parametros.get(nome)
-  if (valor !== null && !formato.test(valor)) {
-    throw new ParametroInvalido(`${nome} inválido: "${valor}". Use ${exemplo}.`)
-  }
-
-  return valor
-}
 
 /** Filtros de `GET /transactions/search` (contrato 1.2); `from`/`to` valem mais que `month`. */
 function filtrar(linhas: LinhaTransacao[], parametros: URLSearchParams): LinhaTransacao[] {
