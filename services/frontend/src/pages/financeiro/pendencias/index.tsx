@@ -83,7 +83,8 @@ export default function PendenciasPage() {
   }
   const { data, isPending, isError, error, isFetching, refetch } = useQuery(pendenciasQueryOptions(filtros))
 
-  const { data: projetos } = useQuery(projetosQueryOptions())
+  const projetosQuery = useQuery(projetosQueryOptions())
+  const projetos = projetosQuery.data
   const opcoesDeProjeto = [
     { label: 'Todos os projetos', value: TODOS_OS_PROJETOS },
     ...(projetos ?? []).map((item) => ({ label: item.nome, value: String(item.id) })),
@@ -170,6 +171,16 @@ export default function PendenciasPage() {
           Exportar .ics
         </Button>
       </div>
+
+      {/* Sem os projetos o filtro fica só com "Todos": avisa, em vez de falhar calado. */}
+      {projetosQuery.isError && (
+        <p role="alert" className="-mt-4 flex flex-wrap items-center gap-2 text-sm text-error">
+          Não foi possível carregar os projetos do filtro: {mensagemDeErro(projetosQuery.error)}
+          <Button size="sm" variant="ghost" loading={projetosQuery.isFetching} onClick={() => void projetosQuery.refetch()}>
+            Tentar de novo
+          </Button>
+        </p>
+      )}
 
       {isError ? (
         <ErrorState

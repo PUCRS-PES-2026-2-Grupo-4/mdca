@@ -20,4 +20,23 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // O mock server é o backend de mentira: o app só o conhece pelo HTTP. Quem o liga é o
+    // `main.tsx`, e os testes o usam para armar falhas.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/mocks/**', 'src/test/**', 'src/main.tsx', 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/mocks/**'],
+              message: 'Páginas, componentes e services não importam de src/mocks: falam com a API pelo api/client.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ])

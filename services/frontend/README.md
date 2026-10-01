@@ -210,7 +210,8 @@ de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexe
 - **`db.ts` e `semente.ts`**: banco em memória, com ids numéricos e dinheiro em centavos,
   como o backend guarda. Vive só na aba: **recarregar a página volta para a semente**.
 - **`relogio.ts`**: o mock roda com a data fixa de `2026-08-25`, para as telas e os testes
-  serem previsíveis.
+  serem previsíveis. As telas leem essa data pela API (`GET /today` e o `today` das
+  respostas), nunca do relógio do navegador nem direto deste arquivo.
 - **`falhas.ts`**: erros forçados, para ver os estados de erro sem inventar dado mágico.
   Com o mock ligado, no console do navegador:
 
@@ -218,7 +219,8 @@ de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexe
   __mdcaMock.falhar({ metodo: 'GET', caminho: '/transactions/search', status: 500 })
   __mdcaMock.falhar({ metodo: 'POST', caminho: '/transactions', status: 0 })  // rede fora do ar
   __mdcaMock.limpar()      // volta ao normal
-  __mdcaMock.reiniciar()   // volta o banco para a semente
+  __mdcaMock.definirHoje('2026-09-10')  // muda o "hoje" do mock
+  __mdcaMock.reiniciar()   // volta o banco para a semente e o relógio para o padrão
   ```
 
   Para falhar já na primeira requisição da tela, use a URL:
@@ -227,9 +229,9 @@ de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexe
 Regras:
 
 - **Só o `main.tsx` liga o mock.** Páginas, componentes e `api/services` não importam de
-  `mocks/`. A exceção temporária são os `mock-db.ts` de `api/services/financeiro`, que fazem
-  a ponte com o banco do mock enquanto os services deles não falam HTTP; somem com a
-  migração.
+  `mocks/`: conhecem o mock apenas pelo HTTP, como conheceriam o backend. O ESLint barra
+  esse import (`no-restricted-imports`); as exceções são o `main.tsx` e os testes, que usam
+  `mocks/falhas.ts` para armar erros.
 - `db.ts`, `semente.ts`, `relogio.ts` e `falhas.ts` **não importam `msw`**: só `browser.ts`,
   `node.ts` e `handlers/` importam.
 - Ao atualizar o `msw`, rode `npx msw init public --save` para regerar o

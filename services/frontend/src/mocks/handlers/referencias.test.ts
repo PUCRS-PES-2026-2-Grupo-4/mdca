@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { armarFalha } from '../falhas.ts'
+import { definirHoje } from '../relogio.ts'
 
 const BASE = 'http://localhost/api/financeiro'
 
@@ -36,6 +37,16 @@ describe('mock server: rotas de referência (contrato 1.5)', () => {
       'Inclusão Digital',
       'Saúde em Movimento',
     ])
+  })
+
+  it('GET /today devolve a data do relógio do mock', async () => {
+    expect(await pedir('/today')).toEqual({ status: 200, corpo: { today: '2026-08-25' } })
+
+    definirHoje('2026-12-31')
+    expect((await pedir('/today')).corpo).toEqual({ today: '2026-12-31' })
+    // As outras rotas seguem o mesmo relógio.
+    expect((await pedir('/pages/visao-geral')).corpo.month).toBe('2026-12')
+    expect((await pedir('/transactions/pending/search')).corpo.today).toBe('2026-12-31')
   })
 
   it('respeita a falha forçada', async () => {
