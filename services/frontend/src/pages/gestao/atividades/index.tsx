@@ -9,6 +9,9 @@ import TextField from '../../../components/inputs/text-field/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
 import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
+import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
+import { useTheme } from '../../../lib/use-theme.ts'
+import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 
 // Modelagem pelo create_tables.sql:
 // - `atividade` tem `id`, `titulo`, `data_hora` e `projeto_id` — o vínculo
@@ -17,7 +20,7 @@ import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 // - `participantes` é uma contagem derivada de
 //   `participacao_pessoa_atividade` (não é coluna de `atividade`), por isso
 //   só aparece na tabela, não é editável no formulário — mesmo padrão usado
-//   para `beneficiarios` em Projetos e `projetos vinculados` em Equipe.
+//   para `educandos` em Projetos e `projetos vinculados` em Equipe.
 type Atividade = {
   id: number
   titulo: string
@@ -28,9 +31,7 @@ type Atividade = {
 
 type ProjetoOpcao = { id: number; nome: string }
 
-// Mock local dos projetos existentes, só para o seletor "Projeto". Trocar
-// por uma leitura real de api/services/gestao/projetos quando as telas
-// puderem compartilhar os mesmos dados.
+// Mock local dos projetos existentes, só para o seletor "Projeto".
 const projetosDisponiveis: ProjetoOpcao[] = [
   { id: 1, nome: 'Reforço Escolar' },
   { id: 2, nome: 'Futsal Comunitário' },
@@ -52,8 +53,6 @@ function celulaOuPlaceholder(valor?: string) {
 }
 
 // Mock local só para a tela funcionar antes de existir
-// api/services/gestao/atividades. Trocar por uma query do TanStack Query
-// (com queryOptions exportadas do service) quando o endpoint existir.
 const atividadesIniciais: Atividade[] = [
   { id: 1, titulo: 'Aula de reforço - Matemática', dataHora: '10/03/2026 14:00', projetoId: 1, participantes: 12 },
   { id: 2, titulo: 'Treino de futsal', dataHora: '15/01/2026 16:00', projetoId: 2, participantes: 18 },
@@ -80,9 +79,9 @@ function obterMesAnoAtual(): string {
 }
 
 function GestaoAtividades() {
+  const [theme, setTheme] = useTheme()
   const [atividades, setAtividades] = useState<Atividade[]>(atividadesIniciais)
   const [modalAberto, setModalAberto] = useState(false)
-  // null = modal em modo "criar"; com um id, o modal edita essa atividade.
   const [atividadeEmEdicaoId, setAtividadeEmEdicaoId] = useState<number | null>(null)
   const [form, setForm] = useState<AtividadeFormState>(formVazio)
   const [erros, setErros] = useState<Partial<Record<keyof AtividadeFormState, string>>>({})
@@ -113,7 +112,7 @@ function GestaoAtividades() {
 
   const confirmarExclusao = () => {
     if (!atividadeParaExcluir) return
-    // TODO: trocar pelo DELETE de api/services/gestao/atividades quando existir.
+    //trocar pelo DELETE de api/services/gestao/atividades quando existir.
     setAtividades((atual) => atual.filter((item) => item.id !== atividadeParaExcluir.id))
     setAtividadeParaExcluir(null)
   }
@@ -144,14 +143,14 @@ function GestaoAtividades() {
     }
 
     if (atividadeEmEdicaoId !== null) {
-      // TODO: trocar pelo PUT/PATCH de api/services/gestao/atividades quando existir.
+      //trocar pelo PUT/PATCH de api/services/gestao/atividades quando existir.
       setAtividades((atual) =>
         atual.map((atividade) =>
           atividade.id === atividadeEmEdicaoId ? { ...atividade, ...dadosDoFormulario } : atividade,
         ),
       )
     } else {
-      // TODO: trocar pelo POST de api/services/gestao/atividades quando existir.
+      //trocar pelo POST de api/services/gestao/atividades quando existir.
       const novaAtividade: Atividade = {
         id: Math.max(0, ...atividades.map((atividade) => atividade.id)) + 1,
         participantes: 0,
@@ -199,16 +198,21 @@ function GestaoAtividades() {
   ]
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <PageHeader title="Atividades" subtitle={obterMesAnoAtual()} />
-
-          <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
-            + Nova Atividade
-          </Button>
-        </div>
-      </div>
+    <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
+      <header>
+        <PageHeader title="Atividades" subtitle={obterMesAnoAtual()} />     
+        <ActionBar leftContent={ // Inserir os filtros no leftContent dessa ActionBar
+            <></>
+          }
+          rightContent={
+            <>
+              <ThemeToggle theme={theme} onChange={setTheme} />
+              <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
+                + Nova Atividade
+              </Button>
+            </>
+          }/>
+      </header>
 
       <Card
         title={<span className="text-sm font-semibold uppercase tracking-wide">Todas as atividades</span>}
