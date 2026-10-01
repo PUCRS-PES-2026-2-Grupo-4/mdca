@@ -7,8 +7,9 @@ type Budget struct {
 
 	ID        int64  `bun:",pk,autoincrement" json:"id"`
 	ProjectID int64  `bun:"project_id,notnull" json:"projectId"`
-	AccountID int64  `bun:"account_id,notnull" json:"accountId"`
+	AccountID *int64 `bun:"account_id" json:"accountId"`
 	Amount    string `bun:"amount,notnull" json:"amount"`
+	Period    string `bun:"period,notnull" json:"period"`
 }
 
 type Item struct {
