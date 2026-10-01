@@ -59,7 +59,9 @@ services:
     restart: "no"
 
   management-service:
-    build: ./services/management-service/Dockerfile
+    build:
+      context: ./services/management-service
+      dockerfile: Dockerfile
     container_name: management_service
     environment:
       <<: *service-environment
@@ -67,7 +69,23 @@ services:
       <<: *service-dependencies
     ports:
       - "8081:8081"
-    profiles: ["pending"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  management-migrate:
+    build:
+      context: ./services/management-service
+      dockerfile: Dockerfile
+    environment:
+      <<: *service-environment
+    depends_on:
+      <<: *service-dependencies
+    entrypoint: ["python", "-m", "management_service.db.migrate"]
+    restart: "no"
 
   auth-service:
     build: ./services/auth-service/Dockerfile
