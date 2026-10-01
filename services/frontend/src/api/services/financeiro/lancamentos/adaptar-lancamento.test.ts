@@ -68,7 +68,7 @@ describe('adaptador de lançamento', () => {
       parceiroId: 1,
       parceiro: 'Parceiro A',
       observacoes: 'Referente ao sprint 14',
-      anexos: ['NF-2891.pdf'],
+      anexos: [{ id: 7, nome: 'NF-2891.pdf', url: '/arquivos/7' }],
       frequencia: 'mensal',
       fimRecorrencia: { modo: 'ocorrencias', valor: '12' },
     })

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
+import { anexarArquivo } from '../../../api/services/financeiro/lancamentos/anexar-arquivo.ts'
 import { atualizarLancamento } from '../../../api/services/financeiro/lancamentos/atualizar-lancamento.ts'
 import { cancelarLancamento } from '../../../api/services/financeiro/lancamentos/cancelar-lancamento.ts'
 import { criarLancamento } from '../../../api/services/financeiro/lancamentos/criar-lancamento.ts'
@@ -142,10 +143,23 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
   const invalidar = () => invalidarFinanceiro(queryClient)
 
   const criar = useMutation({
-    mutationFn: (dados: NovoLancamento) => criarLancamento(dados),
-    onSuccess: async () => {
+    // O anexo só pode subir depois que o lançamento existe: são duas etapas, e a segunda pode falhar sozinha.
+    mutationFn: async ({ dados, arquivos }: { dados: NovoLancamento; arquivos: File[] }) => {
+      const lancamento = await criarLancamento(dados)
+      const envios = await Promise.allSettled(arquivos.map((arquivo) => anexarArquivo(lancamento.id, arquivo)))
+
+      return { anexosComFalha: envios.filter((envio) => envio.status === 'rejected').length }
+    },
+    onSuccess: async ({ anexosComFalha }) => {
       await invalidar()
       fecharForm()
+      if (anexosComFalha > 0) {
+        showToast(
+          `Lançamento criado, mas ${anexosComFalha} anexo${anexosComFalha === 1 ? ' não foi enviado' : 's não foram enviados'}. Edite o lançamento para anexar de novo.`,
+          'warning',
+        )
+        return
+      }
       showToast('Lançamento criado.')
     },
   })
@@ -223,13 +237,13 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
     setEmEdicao(null)
   }
 
-  function salvar(dados: NovoLancamento) {
+  function salvar(dados: NovoLancamento, arquivos: File[]) {
     if (emEdicao) {
       atualizar.mutate({ id: emEdicao.id, dados })
       return
     }
 
-    criar.mutate(dados)
+    criar.mutate({ dados, arquivos })
   }
 
   function confirmarAcao(motivo: string) {

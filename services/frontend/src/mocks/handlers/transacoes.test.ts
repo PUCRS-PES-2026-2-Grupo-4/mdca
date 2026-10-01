@@ -35,7 +35,7 @@ describe('mock server: GET /transactions/search (contrato 1.2)', () => {
       partnerId: 1,
       partnerName: 'Parceiro A',
       notes: '',
-      attachments: [{ id: 2, name: 'comprovante-pix.png', url: '' }],
+      attachments: [{ id: 2, name: 'comprovante-pix.png', url: expect.stringMatching(/^blob:/) }],
       recurrence: { frequency: 'mensal', end: { mode: 'nunca' } },
     })
   })

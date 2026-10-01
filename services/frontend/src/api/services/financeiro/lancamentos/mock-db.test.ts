@@ -9,7 +9,10 @@ import {
 import type { Lancamento } from './types.ts'
 
 /** Cópia literal do array que o mock antigo guardava: a ponte tem que devolver o mesmo. */
-type LancamentoAntigo = Omit<Lancamento, 'id' | 'categoriaId' | 'projetoId' | 'contaId' | 'parceiroId'> & { id: string }
+type LancamentoAntigo = Omit<Lancamento, 'id' | 'categoriaId' | 'projetoId' | 'contaId' | 'parceiroId' | 'anexos'> & {
+  id: string
+  anexos: string[]
+}
 
 const ANTES_DO_MOCK_SERVER: LancamentoAntigo[] = [
   { id: 'TXN-0091', descricao: 'Contrato Dev — Sprint 14', tipo: 'saida', valor: 28500, data: '2026-08-22', categoria: 'Pessoal', projeto: 'Inclusão Digital', conta: 'Conta Corrente — Banco do Brasil', anexos: ['NF-2891.pdf'], recorrente: false, status: 'pago' },
@@ -36,10 +39,10 @@ const ANTES_DO_MOCK_SERVER: LancamentoAntigo[] = [
 ]
 
 /** Desfaz o que a migração para ids acrescentou, para comparar com o array antigo. */
-function comoAntes({ id, categoriaId, projetoId, contaId, parceiroId, ...resto }: Lancamento): LancamentoAntigo {
+function comoAntes({ id, categoriaId, projetoId, contaId, parceiroId, anexos, ...resto }: Lancamento): LancamentoAntigo {
   void [categoriaId, projetoId, contaId, parceiroId]
 
-  return { ...resto, id: `TXN-${String(id).padStart(4, '0')}` }
+  return { ...resto, id: `TXN-${String(id).padStart(4, '0')}`, anexos: anexos.map((anexo) => anexo.nome) }
 }
 
 describe('ponte dos lançamentos com o banco do mock server', () => {
@@ -72,7 +75,6 @@ describe('ponte dos lançamentos com o banco do mock server', () => {
       projetoId: 5,
       contaId: 4,
       parceiroId: 5,
-      anexos: ['recibo.pdf'],
       recorrente: true,
       frequencia: 'quinzenal',
       fimRecorrencia: { modo: 'ocorrencias', valor: '6' },
@@ -93,7 +95,7 @@ describe('ponte dos lançamentos com o banco do mock server', () => {
       conta: 'Caixa físico',
       parceiroId: 5,
       parceiro: 'Maria Oliveira (PF)',
-      anexos: ['recibo.pdf'],
+      anexos: [],
       recorrente: true,
       frequencia: 'quinzenal',
       fimRecorrencia: { modo: 'ocorrencias', valor: '6' },
@@ -106,19 +108,18 @@ describe('ponte dos lançamentos com o banco do mock server', () => {
   it('cancela e reativa mexendo só no status e no motivo', () => {
     const cancelado = substituirLancamento(91, { status: 'cancelado', motivo: 'duplicidade' })
     expect(cancelado).toMatchObject({ status: 'cancelado', motivo: 'duplicidade', valor: 28500 })
-    expect(cancelado.anexos).toEqual(['NF-2891.pdf'])
+    expect(cancelado.anexos).toEqual([{ id: 1, nome: 'NF-2891.pdf', url: '' }])
 
     const reativado = substituirLancamento(91, { status: 'pendente', motivo: undefined })
     expect(reativado.status).toBe('pendente')
     expect(reativado.motivo).toBeUndefined()
   })
 
-  it('edita trocando referências e anexos', () => {
+  it('edita trocando referências, sem mexer nos anexos', () => {
     const editado = substituirLancamento(91, {
       projetoId: 5,
       parceiroId: 2,
       valor: 100.1,
-      anexos: ['outro.pdf'],
       recorrente: false,
     })
 
@@ -128,7 +129,7 @@ describe('ponte dos lançamentos com o banco do mock server', () => {
       parceiroId: 2,
       parceiro: 'Igreja São José',
       valor: 100.1,
-      anexos: ['outro.pdf'],
+      anexos: [{ id: 1, nome: 'NF-2891.pdf', url: '' }],
     })
   })
 

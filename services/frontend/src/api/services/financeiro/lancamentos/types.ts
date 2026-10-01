@@ -7,6 +7,14 @@ export type FimRecorrencia = {
   valor?: string
 }
 
+/** Arquivo anexado a um lançamento (nota fiscal, comprovante, contrato). */
+export type Anexo = {
+  id: number
+  nome: string
+  /** Endereço para abrir o arquivo. */
+  url: string
+}
+
 /** O que as listas mostram de um lançamento (`TransactionSummary` no contrato). */
 export type LancamentoResumido = {
   id: number
@@ -34,12 +42,15 @@ export type Lancamento = LancamentoResumido & {
   parceiroId?: number
   parceiro?: string
   observacoes?: string
-  anexos: string[]
+  anexos: Anexo[]
   frequencia?: Frequencia
   fimRecorrencia?: FimRecorrencia
 }
 
-/** O que o formulário devolve para criar ou editar: as referências vão por id. */
+/**
+ * O que o formulário devolve para criar ou editar: as referências vão por id.
+ * Os anexos não entram aqui: sobem por uma rota própria, um arquivo por vez.
+ */
 export type NovoLancamento = {
   descricao: string
   tipo: TipoLancamento
@@ -50,7 +61,6 @@ export type NovoLancamento = {
   projetoId: number
   contaId: number
   parceiroId?: number
-  anexos: string[]
   recorrente: boolean
   frequencia?: Frequencia
   fimRecorrencia?: FimRecorrencia

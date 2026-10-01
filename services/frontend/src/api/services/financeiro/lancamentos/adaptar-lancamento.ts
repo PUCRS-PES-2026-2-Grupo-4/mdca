@@ -1,6 +1,10 @@
 import { paraDataIso, paraNumero } from '../adaptadores.ts'
-import type { TransactionDetailDto, TransactionSummaryDto } from '../contrato.ts'
-import type { Lancamento, LancamentoResumido } from './types.ts'
+import type { AttachmentDto, TransactionDetailDto, TransactionSummaryDto } from '../contrato.ts'
+import type { Anexo, Lancamento, LancamentoResumido } from './types.ts'
+
+export function paraAnexo(dto: AttachmentDto): Anexo {
+  return { id: dto.id, nome: dto.name, url: dto.url }
+}
 
 /** `TransactionSummary` do contrato para o lançamento das listas. */
 export function paraLancamentoResumido(dto: TransactionSummaryDto): LancamentoResumido {
@@ -28,7 +32,7 @@ export function paraLancamentoResumido(dto: TransactionSummaryDto): LancamentoRe
 export function paraLancamento(dto: TransactionDetailDto): Lancamento {
   const lancamento: Lancamento = {
     ...paraLancamentoResumido(dto),
-    anexos: dto.attachments.map((anexo) => anexo.name),
+    anexos: dto.attachments.map(paraAnexo),
   }
 
   if (dto.partnerId !== null) {

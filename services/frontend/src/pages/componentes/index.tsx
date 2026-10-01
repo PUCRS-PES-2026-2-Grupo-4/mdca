@@ -24,7 +24,7 @@ import { TrashIcon } from '../../components/icons/trash-icon/index.tsx'
 import Checkbox from '../../components/inputs/checkbox/index.tsx'
 import CurrencyField from '../../components/inputs/currency-field/index.tsx'
 import DateField from '../../components/inputs/date-field/index.tsx'
-import FileInput from '../../components/inputs/file-input/index.tsx'
+import FileInput, { type FileInputItem } from '../../components/inputs/file-input/index.tsx'
 import SegmentedControl from '../../components/inputs/segmented-control/index.tsx'
 import SearchField from '../../components/inputs/search-field/index.tsx'
 import Select from '../../components/inputs/select/index.tsx'
@@ -116,7 +116,7 @@ function Componentes() {
   const [valor, setValor] = useState(28500)
   const [data, setData] = useState('2026-08-25')
   const [tipo, setTipo] = useState('entrada')
-  const [anexos, setAnexos] = useState<string[]>(['NF-2891.pdf'])
+  const [anexos, setAnexos] = useState<FileInputItem[]>([{ id: 'nf', name: 'NF-2891.pdf', href: '#campos' }])
   const [chips, setChips] = useState<string[]>(['doacoes'])
   const [modalAberto, setModalAberto] = useState(false)
   const [confirmAberto, setConfirmAberto] = useState(false)
@@ -337,10 +337,30 @@ function Componentes() {
                 label="Anexos"
                 files={anexos}
                 hint="Nota fiscal, comprovante ou contrato."
-                onAdd={(arquivos) => setAnexos([...anexos, ...Array.from(arquivos).map((a) => a.name)])}
-                onRemove={(nome) => setAnexos(anexos.filter((anexo) => anexo !== nome))}
+                onAdd={(arquivos) =>
+                  setAnexos([
+                    ...anexos,
+                    ...Array.from(arquivos).map((arquivo) => ({ id: `${arquivo.name}-${arquivo.lastModified}`, name: arquivo.name })),
+                  ])
+                }
+                onRemove={(id) => setAnexos(anexos.filter((anexo) => anexo.id !== id))}
               />
             </div>
+            <Variacao rotulo="enviando e com erro">
+              <div className="w-72">
+                <FileInput
+                  label="Anexos"
+                  name="anexos-estados"
+                  files={[
+                    { id: 'a', name: 'contrato.pdf', href: '#campos' },
+                    { id: 'b', name: 'comprovante.png', status: 'uploading' },
+                    { id: 'c', name: 'planilha.xlsx', status: 'error', message: 'Tipo de arquivo não aceito.' },
+                  ]}
+                  onAdd={() => {}}
+                  onRemove={() => {}}
+                />
+              </div>
+            </Variacao>
           </Demo>
         </Secao>
 
