@@ -15,31 +15,57 @@ Microserviço para gerenciamento de educandos, funcionários, projetos, atividad
 ## Estrutura do Projeto
 
 ```
-src/management_service/
-├── api/                 # Rotas da API (FastAPI routers)
-│   ├── funcionarios.py
-│   ├── educandos.py
-│   ├── projetos.py
-│   └── atividades.py
-├── core/                # Configurações e utilitários centrais
-│   ├── config.py        # Configurações via Pydantic Settings
-│   ├── exceptions.py    # Exceções customizadas
-│   └── logging.py       # Configuração de logging estruturado
-├── db/                  # Camada de acesso a dados
-│   ├── connection.py    # Pool de conexões e utilitários
-│   ├── create_tables.sql # Schema (idempotente)
-│   └── migrate.py       # Aplica o schema: python -m management_service.db.migrate
-├── schemas/             # Modelos Pydantic (request/response)
-│   ├── pessoa.py
-│   ├── educando.py
-│   ├── projeto.py
-│   └── atividade.py
-├── services/            # Lógica de negócio
-│   ├── funcionario.py
-│   ├── educando.py
-│   ├── projeto.py
-│   └── atividade.py
-└── main.py              # Entry point da aplicação
+management-service/
+├── .dockerignore
+├── .env.example
+├── .gitignore
+├── Dockerfile
+├── pyproject.toml
+├── README.md
+├── src/
+│   └── management_service/
+│       ├── __init__.py
+│       ├── main.py                 # Entry point da aplicação
+│       ├── api/                    # Rotas da API (FastAPI routers)
+│       │   ├── __init__.py
+│       │   ├── atividades.py       # Atividades + Participações
+│       │   ├── educandos.py        # Educandos + Responsáveis + Doenças + Responsabilidades
+│       │   ├── funcionarios.py     # Funcionários
+│       │   └── projetos.py         # Projetos + Financiadores + Participações
+│       ├── core/                   # Configurações e utilitários centrais
+│       │   ├── __init__.py
+│       │   ├── config.py           # Configurações via Pydantic Settings
+│       │   ├── exceptions.py       # Exceções customizadas
+│       │   └── logging.py          # Configuração de logging estruturado
+│       ├── db/                     # Camada de acesso a dados
+│       │   ├── __init__.py
+│       │   ├── connection.py       # Pool de conexões e utilitários
+│       │   ├── create_tables.sql   # Schema (idempotente)
+│       │   └── migrate.py          # Aplica o schema: python -m management_service.db.migrate
+│       ├── schemas/                # Modelos Pydantic (request/response)
+│       │   ├── __init__.py
+│       │   ├── atividade.py
+│       │   ├── educando.py
+│       │   ├── pessoa.py
+│       │   └── projeto.py
+│       └── services/               # Lógica de negócio
+│           ├── __init__.py
+│           ├── atividade.py
+│           ├── educando.py
+│           ├── funcionario.py
+│           └── projeto.py
+└── tests/                          # Testes automatizados
+    ├── conftest.py
+    ├── test_atividades_api.py
+    ├── test_config.py
+    ├── test_educandos_api.py
+    ├── test_exceptions.py
+    ├── test_funcionario_service.py
+    ├── test_funcionarios_api.py
+    ├── test_health.py
+    ├── test_relacoes_api.py
+    ├── test_relacoes_service.py
+    └── test_schemas.py
 ```
 
 ## Configuração
@@ -55,7 +81,7 @@ cp .env.example .env
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
 | `POSTGRES_HOST` | localhost | Host do PostgreSQL |
-| `POSTGRES_PORT` | 5432 | Porta do PostgreSQL (o `.env.example` usa 5433, a porta do Postgres do compose local) |
+| `POSTGRES_PORT` | 5432 | Porta do PostgreSQL |
 | `POSTGRES_USER` | user | Usuário do banco |
 | `POSTGRES_PASSWORD` | password | Senha do banco |
 | `POSTGRES_DB` | mydb | Nome do banco de dados |
@@ -66,29 +92,39 @@ cp .env.example .env
 
 ## Execução
 
-### Com Docker Compose (Recomendado)
+### Com Docker Compose (Recomendado - a partir da raiz do projeto)
 
-Ambiente local isolado (Postgres próprio + migração + serviço), a partir **deste diretório**:
+A partir do diretório raiz do projeto (`mdca/`):
 
 ```bash
-docker compose up --build -d          # sobe db, aplica o schema e inicia o serviço
-docker compose run --rm migrate       # reaplica o schema manualmente (idempotente)
+# Subir todos os serviços (Postgres + Management Service + Financial Service)
+docker compose up --build -d
+
+# Apenas o Management Service e dependências
+docker compose up --build -d db management-migrate management-service
+
+# Ver logs
 docker compose logs -f management-service
-docker compose down                   # para tudo (use -v para apagar os dados)
+
+# Reaplicar migração manualmente
+docker compose run --rm management-migrate
+
+# Parar tudo (use -v para apagar os dados do Postgres)
+docker compose down
 ```
 
 - API: `http://localhost:8081` · Swagger: `http://localhost:8081/docs`
-- Postgres local exposto em `localhost:5433` (usuário/senha/banco: `management`)
-- Para usar o Neon em vez do Postgres local, defina `DATABASE_URL` no `.env`
-  (com `sslmode=require`; prefira o endpoint direto, não o `-pooler`).
+- Postgres exposto em `localhost:5432` (usuário/senha/banco: conforme `.env` da raiz)
 
-### Com Docker (standalone)
+> **Nota:** O `docker-compose.yml` na raiz do projeto já define os serviços `management-service` e `management-migrate`. O serviço `management-migrate` roda automaticamente antes do `management-service` aplicar as migrações do banco.
+
+### Com Docker (standalone - a partir deste diretório)
 
 ```bash
 # Build da imagem
 docker build -t management-service .
 
-# Executar container
+# Executar container (requer Postgres rodando e DATABASE_URL configurada)
 docker run -d \
   --name management-service \
   -p 8081:8081 \
@@ -108,7 +144,7 @@ venv\Scripts\activate  # Windows
 # Instalar o pacote e as dependências de desenvolvimento
 pip install -e ".[dev]"
 
-# Criar as tabelas (idempotente)
+# Criar as tabelas (idempotente) - requer Postgres rodando
 python -m management_service.db.migrate
 
 # Iniciar servidor
@@ -124,8 +160,13 @@ pytest
 # Com cobertura
 pytest --cov=management_service --cov-report=html
 
-# Apenas testes unitários
+# Apenas testes unitários (exclui integração se houver)
 pytest tests/ -k "not integration"
+
+# Testes específicos
+pytest tests/test_funcionarios_api.py -v
+pytest tests/test_educandos_api.py -v
+pytest tests/test_atividades_api.py -v
 ```
 
 ## Endpoints da API
