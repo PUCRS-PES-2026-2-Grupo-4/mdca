@@ -1,5 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import type { PendingSearchResponseDto } from '../../api/services/financeiro/contrato.ts'
+import { gerarCalendario } from '../calculos/ics.ts'
 import { calcularPendencias, PERIODOS, type EscopoDePendencias, type PeriodoDePendencias } from '../calculos/pendencias.ts'
 import { db } from '../db.ts'
 import { hoje } from '../relogio.ts'
@@ -60,5 +61,34 @@ export const pendencias = [
     }
 
     return HttpResponse.json(resposta)
+  }),
+
+  // Contrato 2.4: o mesmo conjunto da busca, como calendário para baixar.
+  http.get(rota('/transactions/pending/export.ics'), async ({ request }) => {
+    await delay()
+
+    let filtros: ReturnType<typeof lerFiltrosDePendencias>
+    try {
+      filtros = lerFiltrosDePendencias(new URL(request.url).searchParams)
+    } catch (falha) {
+      if (falha instanceof ParametroInvalido) return erro(400, falha.message)
+      throw falha
+    }
+
+    const { groups } = calcularPendencias(db.transacoes.listar(), filtros.escopo, filtros.periodo, hoje())
+    const pendentes = groups
+      .flatMap((grupo) => grupo.items)
+      .map((linha) => {
+        const { projectName, categoryName } = paraTransactionSummary(linha)
+
+        return { ...linha, projectName, categoryName }
+      })
+
+    return new HttpResponse(gerarCalendario(pendentes, hoje()), {
+      headers: {
+        'Content-Type': 'text/calendar; charset=utf-8',
+        'Content-Disposition': `attachment; filename="pendencias-${hoje()}.ics"`,
+      },
+    })
   }),
 ]

@@ -411,7 +411,7 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | `orcamentos/atualizar-orcamento.ts`             | `PUT /budgets/{id}`                      |
 | `orcamentos/remover-orcamento.ts`               | `DELETE /budgets/{id}`                   |
 | `referencias/listar-*.ts`                       | `GET /categories`, `/accounts`, `/partners`, `/projects` |
-| *(to create)* export `.ics` in `pendencias/`    | `GET /transactions/pending/export.ics`   |
+| `pendencias/exportar-pendencias-ics.ts`         | `GET /transactions/pending/export.ics`   |
 
 ## 6. Readings assumed by the frontend and the mock server
 
@@ -431,6 +431,7 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | `POST /transactions/{id}/payment` (2.1) | Response `{ "transaction": TransactionDetail, "pending": TransactionDetail \| null }`. The created transaction is `pago`, dated `date ?? today`, and a `planejado` becomes a `saida`. A non-recurring pending item is consumed (`pending: null`, its attachments move to the created transaction); a recurring one keeps its id and moves to its next occurrence (or is consumed if the recurrence ended). `404` unknown id, `409` not pending, `400` malformed `date`. |
 | Budgets (1.4, 2.2) | `overLimit` = `realized > amount`; `available` = `amount − realized`; `planned` = pending `saida` + `planejado`; for `Semestral`/`Anual` the window is the semester/calendar year that contains `month`. `BudgetInput` has no `accountId` (4.1). |
 | `budgetUsage` (1.1) | `spent` = paid `saida` of the project inside the budget's window around `month` (same window as 1.4), so it is the same number as `realized` in `GET /budgets/search`; `pct` = `spent / total × 100`, one decimal, not capped at 100. `projectedBalance30d`, `latestTransactions`, `upcomingDue` and `activeRecurringCount` are relative to **today**, not to `month`. |
+| Export `.ics` (2.4) | One all-day `VEVENT` per pending item on its due date, `SUMMARY` = `A pagar`/`A receber` + description + amount. The file name comes from `Content-Disposition` (`pendencias-<today>.ics`); the frontend falls back to `pendencias.ics`. Same filters and same `400` as 1.3. |
 | Attachments (2.1) | `pdf`, `png`, `jpg` up to 5 MB; anything else is `400`. Creating a transaction with files is two steps (`POST /transactions`, then one upload per file), so partial success is possible. |
 | "Geral" | Treated as a regular project row (the UI uses it as one), since `projectId` is required. |
 | Left as proposed | `/pages/*` prefix (4.3), recurrences only projected (4.5), Portuguese enum values end to end (4.7). |

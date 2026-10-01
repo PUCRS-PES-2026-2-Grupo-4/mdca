@@ -4,9 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { mensagemDeErro } from '../../../api/client/index.ts'
 import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
 import type { LancamentoResumido } from '../../../api/services/financeiro/lancamentos/types.ts'
+import { exportarPendenciasIcs } from '../../../api/services/financeiro/pendencias/exportar-pendencias-ics.ts'
 import { pendenciasQueryOptions } from '../../../api/services/financeiro/pendencias/buscar-pendencias.ts'
 import { registrarPagamento } from '../../../api/services/financeiro/pendencias/registrar-pagamento.ts'
 import type {
+  FiltrosDePendencias,
   GrupoDePendencias,
   PeriodoDePendencias,
 } from '../../../api/services/financeiro/pendencias/types.ts'
@@ -25,6 +27,7 @@ import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
 import { ArrowUp, ArrowDown } from '../../../components/icons/arrow-icons/index.tsx'
 import { Download } from '../../../components/icons/download-icon/index.tsx'
+import { baixarArquivo } from '../../../lib/baixar-arquivo.ts'
 import { formatarMoeda, isoParaBR, mesPorExtenso } from '../../../lib/format.ts'
 
 const PERIODOS: { label: string; value: PeriodoDePendencias }[] = [
@@ -73,12 +76,12 @@ export default function PendenciasPage() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
-  const { data, isPending, isError, error, isFetching, refetch } = useQuery(
-    pendenciasQueryOptions({
-      periodo,
-      projetoIds: projeto === TODOS_OS_PROJETOS ? [] : [Number(projeto)],
-    }),
-  )
+  // A lista e o export usam os mesmos filtros: o arquivo traz exatamente o que está na tela.
+  const filtros: FiltrosDePendencias = {
+    periodo,
+    projetoIds: projeto === TODOS_OS_PROJETOS ? [] : [Number(projeto)],
+  }
+  const { data, isPending, isError, error, isFetching, refetch } = useQuery(pendenciasQueryOptions(filtros))
 
   const { data: projetos } = useQuery(projetosQueryOptions())
   const opcoesDeProjeto = [
@@ -117,6 +120,12 @@ export default function PendenciasPage() {
     onError: (erro) => showToast(mensagemDeErro(erro), 'error'),
   })
 
+  const exportar = useMutation({
+    mutationFn: exportarPendenciasIcs,
+    onSuccess: ({ blob, nome }) => baixarArquivo(blob, nome),
+    onError: (erro) => showToast(mensagemDeErro(erro), 'error'),
+  })
+
   return (
     <div className="flex flex-col gap-8 p-6 md:p-8 max-w-7xl mx-auto">
       <PageHeader title="Pendências" subtitle={data ? mesPorExtenso(data.hoje) : undefined} />
@@ -150,7 +159,13 @@ export default function PendenciasPage() {
 
         <div className="flex-1" />
 
-        <Button variant="outline" size="sm">
+        <Button
+          variant="outline"
+          size="sm"
+          loading={exportar.isPending}
+          disabled={!data || data.total === 0}
+          onClick={() => exportar.mutate(filtros)}
+        >
           <Download className="w-4 h-4 mr-2" />
           Exportar .ics
         </Button>
