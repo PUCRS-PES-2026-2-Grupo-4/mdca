@@ -1,6 +1,7 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { consumirFalha } from '../falhas.ts'
 import { anexos } from './anexos.ts'
+import { paginas } from './paginas.ts'
 import { referencias } from './referencias.ts'
 import { transacoes } from './transacoes.ts'
 import { caminhoDe, erro, rota } from './rota.ts'
@@ -24,4 +25,4 @@ const naoImplementada = http.all(rota('/*'), ({ request }) =>
  * Rotas do mock server, na ordem em que o MSW tenta casar.
  * Cada recurso do contrato entra com o seu arquivo, entre `falhasForcadas` e `naoImplementada`.
  */
-export const handlers: RequestHandler[] = [falhasForcadas, ...referencias, ...transacoes, ...anexos, naoImplementada]
+export const handlers: RequestHandler[] = [falhasForcadas, ...referencias, ...paginas, ...transacoes, ...anexos, naoImplementada]

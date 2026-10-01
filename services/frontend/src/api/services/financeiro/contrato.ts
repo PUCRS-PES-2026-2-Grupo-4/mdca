@@ -74,3 +74,34 @@ export type TransactionInputDto = {
   notes?: string
   recurrence?: RecurrenceDto | null
 }
+
+/** Linha de resultado por projeto da Visão geral; o total usa os mesmos campos, sem o projeto. */
+export type ProjectResultDto = {
+  projectId: number
+  projectName: string
+  income: string
+  expenses: string
+  balance: string
+  planned: string
+}
+
+/** Resposta de `GET /pages/visao-geral`: tudo o que a tela mostra, numa chamada. */
+export type VisaoGeralResponseDto = {
+  month: string
+  result: {
+    income: string
+    expenses: string
+    balance: string
+    /** Soma dos pendentes do mês, de qualquer tipo. */
+    planned: string
+    projectedBalance30d: string
+  }
+  latestTransactions: TransactionSummaryDto[]
+  activeRecurringCount: number
+  upcomingDue: TransactionSummaryDto[]
+  budgetUsage: { projectId: number; projectName: string; total: string; spent: string; pct: number }[]
+  expensesByCategory: { categoryId: number; categoryName: string; amount: string; pct: number }[]
+  incomeByCategory: { categoryId: number; categoryName: string; amount: string; pct: number }[]
+  byProject: ProjectResultDto[]
+  totalByProject: Omit<ProjectResultDto, 'projectId' | 'projectName'>
+}
