@@ -1,10 +1,9 @@
-import { simularLatencia } from '../lancamentos/mock-db.ts'
-import { inserirOrcamento } from './mock-db.ts'
+import { api } from '../../../client/index.ts'
+import type { BudgetDto } from '../contrato.ts'
+import { paraBudgetInput, paraOrcamento } from './adaptar-orcamento.ts'
 import type { NovoOrcamento, Orcamento } from './types.ts'
 
-// Futuro: POST /financeiro/orcamentos
+/** POST /budgets — um projeto só pode ter um orçamento por período (`409` se já existe). */
 export async function criarOrcamento(dados: NovoOrcamento): Promise<Orcamento> {
-  await simularLatencia()
-
-  return inserirOrcamento(dados)
+  return paraOrcamento(await api.post<BudgetDto>('/financeiro/budgets', paraBudgetInput(dados)))
 }

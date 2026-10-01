@@ -1,3 +1,5 @@
+import type { FormEvent } from 'react'
+
 export interface BudgetFormData {
   projetoId: string
   valorTotal: string
@@ -11,10 +13,16 @@ interface BudgetFormProps {
   onSubmit: (data: BudgetFormData) => void
   onCancel: () => void
   isLoading?: boolean
+  /** Mensagem do backend quando o salvamento é recusado; o formulário continua aberto. */
+  error?: string
 }
 
-export function BudgetForm({ projetos, initialData, onSubmit, onCancel, isLoading }: BudgetFormProps) {
-  const handleAction = (formData: FormData) => {
+export function BudgetForm({ projetos, initialData, onSubmit, onCancel, isLoading, error }: BudgetFormProps) {
+  // `onSubmit` em vez de `action`: a action do React limpa os campos ao terminar, e quando o
+  // backend recusa o salvamento os dados precisam continuar na tela para corrigir.
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
     const data: BudgetFormData = {
       projetoId: formData.get('projetoId') as string,
       valorTotal: formData.get('valorTotal') as string,
@@ -24,7 +32,7 @@ export function BudgetForm({ projetos, initialData, onSubmit, onCancel, isLoadin
   }
 
   return (
-    <form action={handleAction} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-4">
       {/* Campo: Projeto (Select) */}
       <fieldset className="fieldset">
         <label className="fieldset-label text-base-content font-medium">Projeto</label>
@@ -69,6 +77,12 @@ export function BudgetForm({ projetos, initialData, onSubmit, onCancel, isLoadin
           <option value="Anual">Anual</option>
         </select>
       </fieldset>
+
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      )}
 
       {/* Ações */}
       <div className="flex justify-end gap-3 mt-8">

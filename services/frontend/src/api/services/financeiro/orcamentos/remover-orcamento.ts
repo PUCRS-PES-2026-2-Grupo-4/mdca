@@ -1,8 +1,6 @@
-import { simularLatencia } from '../lancamentos/mock-db.ts'
-import { apagarOrcamento } from './mock-db.ts'
+import { api } from '../../../client/index.ts'
 
-// Futuro: DELETE /financeiro/orcamentos/:id
+/** DELETE /budgets/{id} */
 export async function removerOrcamento(id: number): Promise<void> {
-  await simularLatencia()
-  apagarOrcamento(id)
+  await api.delete(`/financeiro/budgets/${id}`)
 }

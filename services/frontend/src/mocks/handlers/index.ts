@@ -1,6 +1,7 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { consumirFalha } from '../falhas.ts'
 import { anexos } from './anexos.ts'
+import { orcamentos } from './orcamentos.ts'
 import { paginas } from './paginas.ts'
 import { pendencias } from './pendencias.ts'
 import { referencias } from './referencias.ts'
@@ -33,5 +34,6 @@ export const handlers: RequestHandler[] = [
   ...pendencias,
   ...transacoes,
   ...anexos,
+  ...orcamentos,
   naoImplementada,
 ]
