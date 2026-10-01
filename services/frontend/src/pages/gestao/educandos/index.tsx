@@ -13,6 +13,7 @@ import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
 import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
 import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
+import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
 
 
 
@@ -37,6 +38,23 @@ const statusConfig: Record<StatusEducandos, { label: string; color: StatusBadgeC
 }
 
 const statusOptions = Object.entries(statusConfig).map(([value, { label }]) => ({ value, label }))
+
+const faixasEtarias = [
+  { value: '0-8', label: 'Até 8 anos', min: 0, max: 8 },
+  { value: '9-12', label: '9 a 12 anos', min: 9, max: 12 },
+  { value: '13-15', label: '13 a 15 anos', min: 13, max: 15 },
+  { value: '16+', label: '16 anos ou mais', min: 16, max: Infinity },
+]
+
+const faixaEtariaOptions = faixasEtarias.map(({ value, label }) => ({ value, label }))
+
+// Busca sem diferenciar maiúsculas nem acentos.
+function normalizarTexto(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
 
 const parentescoOptions = ['Mãe', 'Pai', 'Avó', 'Avô', 'Tia', 'Tio', 'Outro'].map((valor) => ({
   value: valor,
@@ -118,12 +136,45 @@ function esmaecer(educando: Educando): string {
 }
 
 function GestaoEducandos() {
+  const [busca, setBusca] = useState('')
+  const [filtroFaixas, setFiltroFaixas] = useState<string[]>([])
+  const [filtroStatus, setFiltroStatus] = useState<string[]>([])
   const [theme, setTheme] = useTheme()
   const [educandos, setEducandos] = useState<Educando[]>(educandosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
   const [idEmEdicao, setIdEmEdicao] = useState<number | null>(null)
   const [form, setForm] = useState<EducandoFormState>(criarFormVazio)
   const [erros, setErros] = useState<Partial<Record<keyof EducandoFormState, string>>>({})
+
+  const alternarItem = (valor: string, setLista: (fn: (atual: string[]) => string[]) => void) =>
+    setLista((atual) => (atual.includes(valor) ? atual.filter((item) => item !== valor) : [...atual, valor]))
+
+  const alternarFiltroFaixa = (valor: string) => alternarItem(valor, setFiltroFaixas)
+  const alternarFiltroStatus = (valor: string) => alternarItem(valor, setFiltroStatus)
+
+  const limparFiltros = () => {
+    setBusca('')
+    setFiltroFaixas([])
+    setFiltroStatus([])
+  }
+
+  const totalFiltrosAtivos = (busca.trim() ? 1 : 0) + filtroFaixas.length + filtroStatus.length
+
+  const educandosFiltrados = educandos.filter((educando) => {
+    const passaBusca =
+      !busca.trim() || normalizarTexto(educando.nome).includes(normalizarTexto(busca.trim()))
+
+    const passaStatus = filtroStatus.length === 0 || filtroStatus.includes(educando.status)
+
+    const idade = calcularIdade(educando.dataNascimento)
+    const passaFaixa =
+      filtroFaixas.length === 0 ||
+      faixasEtarias.some(
+        (faixa) => filtroFaixas.includes(faixa.value) && idade >= faixa.min && idade <= faixa.max,
+      )
+
+    return passaBusca && passaStatus && passaFaixa
+  })
 
   const totalAtivos = educandos.filter((item) => item.status === 'ativo').length
 
@@ -266,39 +317,79 @@ function GestaoEducandos() {
 
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
-      <header>
-        <PageHeader title="Educandos" subtitle={obterMesAnoAtual()} />     
-        <ActionBar leftContent={ // Inserir os filtros no leftContent dessa ActionBar
-            <></>
-          }
-          rightContent={
-            <>
-              <ThemeToggle theme={theme} onChange={setTheme} />
-              <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
-                + Cadastrar
+      <PageHeader title="Educandos" subtitle={obterMesAnoAtual()} />     
+      <ActionBar
+        leftContent={
+          <div className="flex min-w-0 flex-1 flex-nowrap items-center justify-start gap-2">
+            <div className="w-56 shrink-0">
+              <TextField
+                label=""
+                size="sm"
+                placeholder="Buscar por nome"
+                value={busca}
+                onChange={(event) => setBusca(event.target.value)}
+              />
+            </div>
+
+            <FilterMenu
+              label="Idade"
+              options={faixaEtariaOptions}
+              selected={filtroFaixas}
+              onToggle={alternarFiltroFaixa}
+            />
+            <FilterMenu
+              label="Status"
+              options={statusOptions}
+              selected={filtroStatus}
+              onToggle={alternarFiltroStatus}
+            />
+
+            {totalFiltrosAtivos > 0 && (
+              <Button type="button" size="sm" className="shrink-0" onClick={limparFiltros}>
+                Limpar filtros
               </Button>
-            </>
-          }/>
-      </header>
+            )}
+          </div>
+        }
+        rightContent={
+          <>
+            <ThemeToggle theme={theme} onChange={setTheme} />
+            <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
+              + Cadastrar
+            </Button>
+          </>
+        }
+      />
 
       <Card
         title={<span className="text-sm font-semibold uppercase tracking-wide">Crianças e jovens cadastrados</span>}
         actions={
           <span className="text-sm text-info">
-            {educandos.length} {educandos.length === 1 ? 'registro' : 'registros'} · {totalAtivos}{' '}
+            {educandosFiltrados.length} de {educandos.length}{' '}
+            {educandos.length === 1 ? 'registro' : 'registros'} · {totalAtivos}{' '}
             {totalAtivos === 1 ? 'ativo' : 'ativos'}
           </span>
         }
       >
         <DataTable
           columns={columns}
-          rows={educandos}
+          rows={educandosFiltrados}
           getRowId={(row) => String(row.id)}
-          emptyMessage="Nenhum educando cadastrado ainda."
+          emptyMessage={
+            totalFiltrosAtivos > 0
+              ? 'Nenhum educando encontrado com esses filtros.'
+              : 'Nenhum educando cadastrado ainda.'
+          }
           emptyAction={
-            <Button color="primary" size="sm" onClick={abrirModalCriacao}>
-              + Cadastrar
-            </Button>
+            totalFiltrosAtivos > 0 ? (
+              <Button size="sm" variant="outline" onClick={limparFiltros}>
+                Limpar filtros
+              </Button>
+            ) : (
+              <Button color="primary" size="sm" onClick={abrirModalCriacao}>
+                + Cadastrar
+              </Button>
+            )
           }
         />
       </Card>

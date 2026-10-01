@@ -14,6 +14,7 @@ import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
+import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
 
 type TipoMembro = 'funcionario' | 'voluntario'
 
@@ -137,6 +138,8 @@ function obterIniciais(nome: string): string {
 }
 
 function GestaoEquipe() {
+  const [filtroTipos, setFiltroTipos] = useState<TipoMembro[]>([])
+  const [filtroProjetos, setFiltroProjetos] = useState<string[]>([])
   const [theme, setTheme] = useTheme()
   const [membros, setMembros] = useState<Membro[]>(membrosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
@@ -179,6 +182,26 @@ function GestaoEquipe() {
     setMembros((atual) => atual.filter((item) => item.cpf !== membroParaExcluir.cpf))
     setMembroParaExcluir(null)
   }
+
+  const alternarFiltroTipo = (valor: string) => {
+    const tipo = valor as TipoMembro
+    setFiltroTipos((atual) =>
+      atual.includes(tipo) ? atual.filter((item) => item !== tipo) : [...atual, tipo],
+    )
+  }
+
+  const alternarFiltroProjeto = (projeto: string) => {
+    setFiltroProjetos((atual) =>
+      atual.includes(projeto) ? atual.filter((item) => item !== projeto) : [...atual, projeto],
+    )
+  }
+
+  const limparFiltros = () => {
+    setFiltroTipos([])
+    setFiltroProjetos([])
+  }
+
+  const temFiltroAtivo = filtroTipos.length > 0 || filtroProjetos.length > 0
 
   function atualizarCampo<K extends keyof MembroFormState>(campo: K) {
     return (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -233,6 +256,14 @@ function GestaoEquipe() {
 
     setModalAberto(false)
   }
+ 
+  const membrosFiltrados = membros.filter((membro) => {
+    const passaTipo = filtroTipos.length === 0 || filtroTipos.includes(membro.tipo)
+    const passaProjeto =
+      filtroProjetos.length === 0 ||
+      membro.projetosVinculados.some((projeto) => filtroProjetos.includes(projeto))
+    return passaTipo && passaProjeto
+  })
 
   const columns: DataTableColumn<Membro>[] = [
     {
@@ -285,11 +316,30 @@ function GestaoEquipe() {
 
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
-      {/* <header className="flex items-start justify-between"> */}
-      <header>
-        <PageHeader title="Equipe" subtitle={obterMesAnoAtual()} />
+      <PageHeader title="Equipe" subtitle={obterMesAnoAtual()} />
+      <div className="mt-2 justify-end">
         <ActionBar leftContent={
-          <></>
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <FilterMenu
+                label="Tipo"
+                options={tipoOptions}
+                selected={filtroTipos}
+                onToggle={alternarFiltroTipo}
+              />
+              <FilterMenu
+                label="Projetos"
+                options={projetosDisponiveis}
+                selected={filtroProjetos}
+                onToggle={alternarFiltroProjeto}
+              />
+              {temFiltroAtivo && (
+                <Button type="button" size="sm" onClick={limparFiltros}>
+                  Limpar filtros
+                </Button>
+              )}
+            </div>
+          </>
         }
         rightContent={
           <>
@@ -299,21 +349,32 @@ function GestaoEquipe() {
           </Button>
           </>
         }/>
-      </header>
+      </div>
+
 
       <Card
         title={<span className="text-sm font-semibold uppercase tracking-wide">Funcionários e voluntários</span>}
-        actions={<span className="text-sm text-base-content/60">{membros.length} membros</span>}
+        actions={<span className="text-sm text-base-content/60">{membrosFiltrados.length} membros</span>}
       >
         <DataTable
           columns={columns}
-          rows={membros}
+          rows={membrosFiltrados}
           getRowId={(row) => row.cpf}
-          emptyMessage="Nenhum membro cadastrado ainda."
+          emptyMessage={
+            temFiltroAtivo
+              ? 'Nenhum membro encontrado com esses filtros.'
+              : 'Nenhum membro cadastrado ainda.'
+          }
           emptyAction={
-            <Button color="primary" size="sm" onClick={abrirModalCriacao}>
-              + Cadastrar
-            </Button>
+            temFiltroAtivo ? (
+              <Button size="sm" variant="outline" onClick={limparFiltros}>
+                Limpar filtros
+              </Button>
+            ) : (
+              <Button color="primary" size="sm" onClick={abrirModalCriacao}>
+                + Cadastrar
+              </Button>
+            )
           }
         />
       </Card>

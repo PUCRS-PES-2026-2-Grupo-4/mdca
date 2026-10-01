@@ -7,21 +7,22 @@ import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 
 // ================================== MOCK ==================================================
 type StatusProjeto = 'andamento' | 'planejamento' | 'concluido'
+type tipoCategoria = 'servicoPublico' | 'Projeto' | 'Programa'
 type Projeto = {
   id: number
   nome: string
-  categoria: string
-  coordenador: string
+  categoria: tipoCategoria
+  financiador: string
   status: StatusProjeto
   educandos: number
   membros: number
 }
 const projetos: Projeto[] = [
-  { id: 1, nome: 'Reforço Escolar', categoria: 'Educação', coordenador: 'Ana Ferreira', status: 'andamento', educandos: 3, membros: 2 },
-  { id: 2, nome: 'Futsal Comunitário', categoria: 'Esporte', coordenador: 'Carlos Mendes', status: 'andamento', educandos: 2, membros: 2 },
-  { id: 3, nome: 'Inclusão Digital', categoria: 'Tecnologia', coordenador: 'Eduardo Lima', status: 'andamento', educandos: 1, membros: 2 },
-  { id: 4, nome: 'Saúde na Comunidade', categoria: 'Saúde', coordenador: 'Marina Souza', status: 'planejamento', educandos: 0, membros: 0 },
-  { id: 5, nome: 'Oficina de Teatro', categoria: 'Arte e Cultura', coordenador: 'Paulo Ribeiro', status: 'concluido', educandos: 0, membros: 0 },
+  { id: 1, nome: 'Reforço Escolar', categoria: 'servicoPublico', financiador: 'Governo Estadual', status: 'andamento', educandos: 3, membros: 2 },
+  { id: 2, nome: 'Futsal Comunitário', categoria: 'Programa', financiador: 'Centauro', status: 'andamento', educandos: 2, membros: 2 },
+  { id: 3, nome: 'Inclusão Digital', categoria: 'Projeto', financiador: 'Google', status: 'andamento', educandos: 1, membros: 2 },
+  { id: 4, nome: 'Saúde na Comunidade', categoria: 'servicoPublico', financiador: 'Governo Municipal', status: 'planejamento', educandos: 0, membros: 0 },
+  { id: 5, nome: 'Oficina de Teatro', categoria: 'Projeto', financiador: 'PUCRS', status: 'concluido', educandos: 0, membros: 0 },
 ]
 const educandosInativos = 1
 const voluntarios = 3
@@ -31,6 +32,31 @@ const voluntarios = 3
 function pluralizar(quantidade: number, singular: string, plural: string) {
   return `${quantidade} ${quantidade === 1 ? singular : plural}`
 }
+
+function consertaServPublico(categoria: string) {
+  return categoria === 'servicoPublico' ? "Serviço Público" : categoria
+}
+
+// ===== Será utlizada quando tivermos o back e o front funcionando juntos ======================
+// function projetoFinalizado(projeto: Pick<Projeto, 'dataFim'>, hoje: Date = new Date()): boolean {
+//   const dataFim = projeto.dataFim
+//   if (!dataFim) return false // sem data de fim (ou inválida) → não finalizado
+
+//   const inicioDoDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())
+//   return inicioDoDia > dataFim
+// }
+
+// // Só os finalizados
+// const finalizados = projetos.filter((projeto) => projetoFinalizado(projeto))
+
+// // Só os em andamento
+// const emAndamento = projetos.filter((projeto) => !projetoFinalizado(projeto))
+
+// // Contagem
+// const totalFinalizados = projetos.filter((projeto) => projetoFinalizado(projeto)).length
+// =============================================================================================
+
+
 
 function Titulo({ children }: { children: string }) {
   return (
@@ -102,7 +128,7 @@ function GestaoVisaoGeral() {
               <div className="list-col-grow">
                 <p className="text-sm font-bold">{projeto.nome}</p>
                 <p className="text-xs text-base-content/50">
-                  {projeto.categoria} · Coord. {projeto.coordenador}
+                  {consertaServPublico(projeto.categoria)} · Financ. {projeto.financiador}
                 </p>
               </div>
               <div className="flex gap-4 text-xs text-info">
@@ -120,7 +146,7 @@ function GestaoVisaoGeral() {
             <li key={nome} className="flex items-start gap-3">
               <span className="badge badge-xs badge-primary mt-1.5 shrink-0" aria-hidden="true" />
               <div>
-                <p className="text-xs font-bold">{nome}</p>
+                <p className="text-xs font-bold">{consertaServPublico(nome)}</p>
                 <p className="text-xs text-base-content/50">{pluralizar(total, 'projeto', 'projetos')}</p>
               </div>
             </li>
