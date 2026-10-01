@@ -14,6 +14,7 @@ import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
+import SegmentedControl from '../../../components/inputs/segmented-control/index.tsx'
 
 type TipoMembro = 'funcionario' | 'voluntario'
 
@@ -34,6 +35,8 @@ const tipoConfig: Record<TipoMembro, { label: string; color: StatusBadgeColor }>
 }
 
 const tipoOptions = Object.entries(tipoConfig).map(([value, { label }]) => ({ value, label }))
+type FiltroTipo = TipoMembro | 'todos'
+const filtroTipoOptions = [{ value: 'todos', label: 'Todos' }, ...tipoOptions]
 
 // Mock local dos projetos existentes, só para preencher "Projetos vinculados".
 const projetosDisponiveis = [
@@ -137,6 +140,7 @@ function obterIniciais(nome: string): string {
 }
 
 function GestaoEquipe() {
+  const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todos')
   const [theme, setTheme] = useTheme()
   const [membros, setMembros] = useState<Membro[]>(membrosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
@@ -234,6 +238,10 @@ function GestaoEquipe() {
     setModalAberto(false)
   }
 
+  const membrosFiltrados = membros.filter(
+    (membro) => filtroTipo === 'todos' || membro.tipo === filtroTipo,
+  )
+
   const columns: DataTableColumn<Membro>[] = [
     {
       key: 'nome',
@@ -285,29 +293,39 @@ function GestaoEquipe() {
 
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
-      {/* <header className="flex items-start justify-between"> */}
       <header>
         <PageHeader title="Equipe" subtitle={obterMesAnoAtual()} />
-        <ActionBar leftContent={
-          <></>
-        }
-        rightContent={
-          <>
-          <ThemeToggle theme={theme} onChange={setTheme} />
-          <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
-            + Cadastrar
-          </Button>
-          </>
-        }/>
+        <div className="mt-2 justify-end">
+          <ActionBar leftContent={
+            <>
+              <SegmentedControl
+                name="filtro-tipo"
+                options={filtroTipoOptions}
+                value={filtroTipo}
+                onChange={(valor) => setFiltroTipo(valor as FiltroTipo)}
+                size="sm"
+                color="primary"
+              />
+            </>
+          }
+          rightContent={
+            <>
+            <ThemeToggle theme={theme} onChange={setTheme} />
+            <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
+              + Cadastrar
+            </Button>
+            </>
+          }/>
+        </div>
       </header>
 
       <Card
         title={<span className="text-sm font-semibold uppercase tracking-wide">Funcionários e voluntários</span>}
-        actions={<span className="text-sm text-base-content/60">{membros.length} membros</span>}
+        actions={<span className="text-sm text-base-content/60">{membrosFiltrados.length} membros</span>}
       >
         <DataTable
           columns={columns}
-          rows={membros}
+          rows={membrosFiltrados}
           getRowId={(row) => row.cpf}
           emptyMessage="Nenhum membro cadastrado ainda."
           emptyAction={
