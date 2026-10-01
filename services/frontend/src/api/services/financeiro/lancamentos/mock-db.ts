@@ -1,68 +1,147 @@
+import { db } from '../../../../mocks/db.ts'
+import { HOJE_PADRAO } from '../../../../mocks/relogio.ts'
+import type { LinhaReferencia, LinhaTransacao } from '../../../../mocks/semente.ts'
 import type { Lancamento, NovoLancamento } from './types.ts'
 
 /** O "hoje" do mock: o protótipo se passa em 25/08/2026. Sai junto com o mock. */
-export const HOJE_MOCK = '2026-08-25'
+export const HOJE_MOCK = HOJE_PADRAO
 
 /**
- * TEMPORÁRIO: banco em memória enquanto o financial-service não expõe
- * `/financeiro/lancamentos`. Só os arquivos desta pasta conhecem este mock;
- * quando a API existir, some daqui e o resto do app não muda.
+ * TEMPORÁRIO: ponte entre os services que ainda não falam HTTP e o banco do mock
+ * server (`src/mocks/db.ts`). Traduz as linhas do banco (ids, centavos) para o
+ * `Lancamento` de hoje (nomes, reais) e de volta.
+ *
+ * As telas já migradas leem o mesmo banco pelos handlers, então as duas metades do
+ * app enxergam os mesmos dados. Cada função daqui some quando o service dela migra.
  */
-const LANCAMENTOS: Lancamento[] = [
-  { id: 'TXN-0091', descricao: 'Contrato Dev — Sprint 14', tipo: 'saida', valor: 28500, data: '2026-08-22', categoria: 'Pessoal', projeto: 'Inclusão Digital', conta: 'Conta Corrente — Banco do Brasil', anexos: ['NF-2891.pdf'], recorrente: false, status: 'pago' },
-  { id: 'TXN-0090', descricao: 'Doação mensal — Parceiro A', tipo: 'entrada', valor: 15000, data: '2026-08-20', categoria: 'Doações', projeto: 'Reforço Escolar', conta: 'Conta Corrente — Banco do Brasil', parceiro: 'Parceiro A', anexos: ['comprovante-pix.png'], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pago' },
-  { id: 'TXN-0089', descricao: 'Licenças SaaS Ferramentas', tipo: 'saida', valor: 4320, data: '2026-08-18', categoria: 'Infra', projeto: 'Geral', conta: 'Conta PJ — Sicredi', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pago' },
-  { id: 'TXN-0088', descricao: 'Patrocínio Projeto Futsal', tipo: 'entrada', valor: 42000, data: '2026-08-15', categoria: 'Patrocínio', projeto: 'Futsal Comunitário', conta: 'Conta Corrente — Banco do Brasil', parceiro: 'Empresa Beta Ltda', anexos: ['contrato-pat.pdf'], recorrente: false, status: 'pago' },
-  { id: 'TXN-0087', descricao: 'Servidores AWS — Agosto', tipo: 'saida', valor: 9870, data: '2026-08-12', categoria: 'Infra', projeto: 'Geral', conta: 'Conta PJ — Sicredi', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pago' },
-  { id: 'TXN-0086', descricao: 'Consultoria pedagógica', tipo: 'entrada', valor: 8000, data: '2026-08-08', categoria: 'Serviços', projeto: 'Reforço Escolar', conta: 'Conta Corrente — Banco do Brasil', anexos: ['NF-1234.pdf'], recorrente: false, status: 'pago' },
-  { id: 'TXN-0085', descricao: 'Material didático Q3', tipo: 'planejado', valor: 5600, data: '2026-08-30', categoria: 'Material', projeto: 'Reforço Escolar', conta: 'Caixa físico', anexos: [], recorrente: false, status: 'pendente' },
-  { id: 'TXN-0084', descricao: 'Uniformes — Futsal', tipo: 'planejado', valor: 3200, data: '2026-08-28', categoria: 'Operações', projeto: 'Futsal Comunitário', conta: 'Caixa físico', anexos: [], recorrente: false, status: 'pendente' },
-  { id: 'TXN-0083', descricao: 'Doação semanal — Igreja São José', tipo: 'entrada', valor: 1200, data: '2026-08-05', categoria: 'Doações', projeto: 'Geral', conta: 'Poupança — Caixa', parceiro: 'Igreja São José', anexos: [], recorrente: true, frequencia: 'semanal', fimRecorrencia: { modo: 'nunca' }, status: 'pago' },
-  { id: 'TXN-0082', descricao: 'Aluguel da sede — Agosto', tipo: 'saida', valor: 3200, data: '2026-08-01', categoria: 'Operações', projeto: 'Geral', conta: 'Conta Corrente — Banco do Brasil', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pago' },
-  { id: 'TXN-0081', descricao: 'Campanha de captação', tipo: 'saida', valor: 2800, data: '2026-08-14', categoria: 'Marketing', projeto: 'Geral', conta: 'Conta PJ — Sicredi', anexos: [], recorrente: false, status: 'cancelado', motivo: 'Campanha adiada para setembro' },
-  { id: 'TXN-0080', descricao: 'Edital FNDE — Repasse Agosto', tipo: 'entrada', valor: 25000, data: '2026-08-10', categoria: 'Editais', projeto: 'Reforço Escolar', conta: 'Conta Corrente — Banco do Brasil', anexos: ['extrato-edital.pdf'], recorrente: false, status: 'pago' },
-  { id: 'TXN-0079', descricao: 'Folha de pagamento — Agosto', tipo: 'saida', valor: 32000, data: '2026-08-05', categoria: 'Pessoal', projeto: 'Geral', conta: 'Conta Corrente — Banco do Brasil', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pendente' },
-  { id: 'TXN-0078', descricao: 'Oficina de teatro — Materiais', tipo: 'planejado', valor: 1800, data: '2026-08-26', categoria: 'Material', projeto: 'Saúde em Movimento', conta: 'Caixa físico', anexos: [], recorrente: false, status: 'pendente' },
-  { id: 'TXN-0077', descricao: 'Doação — Instituto Horizonte', tipo: 'entrada', valor: 8000, data: '2026-08-24', categoria: 'Doações', projeto: 'Inclusão Digital', conta: 'Poupança — Caixa', parceiro: 'Instituto Horizonte', anexos: [], recorrente: false, status: 'pendente' },
-  { id: 'TXN-0076', descricao: 'Folha de pagamento — Julho', tipo: 'saida', valor: 32000, data: '2026-07-05', categoria: 'Pessoal', projeto: 'Geral', conta: 'Conta Corrente — Banco do Brasil', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pago' },
-  { id: 'TXN-0075', descricao: 'Edital FNDE — Repasse Julho', tipo: 'entrada', valor: 25000, data: '2026-07-10', categoria: 'Editais', projeto: 'Reforço Escolar', conta: 'Conta Corrente — Banco do Brasil', anexos: ['extrato-edital.pdf'], recorrente: false, status: 'pago' },
-  { id: 'TXN-0074', descricao: 'Marketing institucional', tipo: 'saida', valor: 2800, data: '2026-07-18', categoria: 'Marketing', projeto: 'Geral', conta: 'Conta PJ — Sicredi', anexos: [], recorrente: false, status: 'pago' },
-  { id: 'TXN-0073', descricao: 'Aluguel da sede — Setembro', tipo: 'saida', valor: 3200, data: '2026-09-01', categoria: 'Operações', projeto: 'Geral', conta: 'Conta Corrente — Banco do Brasil', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pendente' },
-  { id: 'TXN-0072', descricao: 'Doação — Instituto Horizonte', tipo: 'entrada', valor: 8000, data: '2026-09-05', categoria: 'Doações', projeto: 'Reforço Escolar', conta: 'Poupança — Caixa', parceiro: 'Instituto Horizonte', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pendente' },
-  { id: 'TXN-0071', descricao: 'Material escolar Q4', tipo: 'planejado', valor: 4500, data: '2026-09-25', categoria: 'Material', projeto: 'Reforço Escolar', conta: 'Caixa físico', anexos: [], recorrente: false, status: 'pendente' },
-]
+const PREFIXO_DO_ID = 'TXN-'
 
-let sequencia = 92
+function paraIdLegado(id: number): string {
+  return `${PREFIXO_DO_ID}${String(id).padStart(4, '0')}`
+}
 
-export function proximoId(): string {
-  sequencia += 1
+function doIdLegado(id: string): number {
+  return Number(id.slice(PREFIXO_DO_ID.length))
+}
 
-  return `TXN-${String(sequencia).padStart(4, '0')}`
+function nomeDe(linhas: LinhaReferencia[], id: number): string {
+  return linhas.find((linha) => linha.id === id)?.name ?? ''
+}
+
+function idDe(linhas: LinhaReferencia[], nome: string, tabela: string): number {
+  const linha = linhas.find((candidata) => candidata.name === nome)
+  if (!linha) throw new Error(`${tabela} "${nome}" não existe no mock.`)
+
+  return linha.id
+}
+
+function paraLegado(linha: LinhaTransacao): Lancamento {
+  const lancamento: Lancamento = {
+    id: paraIdLegado(linha.id),
+    descricao: linha.description,
+    tipo: linha.type,
+    valor: linha.amountCents / 100,
+    data: linha.date,
+    categoria: nomeDe(db.categorias.listar(), linha.categoryId),
+    projeto: nomeDe(db.projetos.listar(), linha.projectId),
+    conta: nomeDe(db.contas.listar(), linha.accountId),
+    anexos: db.anexos.daTransacao(linha.id).map((anexo) => anexo.name),
+    recorrente: linha.recurrence !== null,
+    status: linha.status,
+  }
+
+  if (linha.partnerId !== null) {
+    lancamento.parceiro = nomeDe(db.parceiros.listar(), linha.partnerId)
+  }
+  if (linha.recurrence) {
+    lancamento.frequencia = linha.recurrence.frequency
+    lancamento.fimRecorrencia = { modo: linha.recurrence.end.mode }
+    if (linha.recurrence.end.value !== undefined) {
+      lancamento.fimRecorrencia.valor = linha.recurrence.end.value
+    }
+  }
+  if (linha.cancelReason !== null) lancamento.motivo = linha.cancelReason
+
+  return lancamento
+}
+
+/** Só traduz os campos presentes, para servir tanto à criação quanto à edição parcial. */
+function doLegado(dados: Partial<Lancamento>): Partial<Omit<LinhaTransacao, 'id'>> {
+  const linha: Partial<Omit<LinhaTransacao, 'id'>> = {}
+
+  if (dados.descricao !== undefined) linha.description = dados.descricao
+  if (dados.tipo !== undefined) linha.type = dados.tipo
+  if (dados.status !== undefined) linha.status = dados.status
+  if (dados.valor !== undefined) linha.amountCents = Math.round(dados.valor * 100)
+  if (dados.data !== undefined) linha.date = dados.data
+  if (dados.categoria !== undefined) {
+    linha.categoryId = idDe(db.categorias.listar(), dados.categoria, 'Categoria')
+  }
+  if (dados.projeto !== undefined) {
+    linha.projectId = idDe(db.projetos.listar(), dados.projeto, 'Projeto')
+  }
+  if (dados.conta !== undefined) linha.accountId = idDe(db.contas.listar(), dados.conta, 'Conta')
+  if ('parceiro' in dados) {
+    linha.partnerId = dados.parceiro ? idDe(db.parceiros.listar(), dados.parceiro, 'Parceiro') : null
+  }
+  if (dados.recorrente !== undefined) {
+    linha.recurrence = dados.recorrente
+      ? {
+          frequency: dados.frequencia ?? 'mensal',
+          end: {
+            mode: dados.fimRecorrencia?.modo ?? 'nunca',
+            ...(dados.fimRecorrencia?.valor !== undefined && { value: dados.fimRecorrencia.valor }),
+          },
+        }
+      : null
+  }
+  if ('motivo' in dados) linha.cancelReason = dados.motivo ?? null
+
+  return linha
+}
+
+/** Os anexos de hoje são só nomes: mantém os que continuam na lista, tira e cria o resto. */
+function sincronizarAnexos(transactionId: number, nomes: string[]): void {
+  const atuais = db.anexos.daTransacao(transactionId)
+
+  for (const anexo of atuais) {
+    if (!nomes.includes(anexo.name)) db.anexos.remover(anexo.id)
+  }
+  for (const nome of nomes) {
+    if (!atuais.some((anexo) => anexo.name === nome)) {
+      db.anexos.inserir({ transactionId, name: nome, url: '' })
+    }
+  }
 }
 
 export function lerLancamentos(): Lancamento[] {
-  return LANCAMENTOS.map((lancamento) => ({ ...lancamento }))
+  return db.transacoes.listar().map(paraLegado)
 }
 
 export function inserirLancamento(dados: NovoLancamento): Lancamento {
-  const lancamento: Lancamento = { id: proximoId(), ...dados }
-  LANCAMENTOS.unshift(lancamento)
+  const linha = db.transacoes.inserir({
+    partnerId: null,
+    notes: '',
+    recurrence: null,
+    cancelReason: null,
+    ...(doLegado(dados) as Omit<LinhaTransacao, 'id' | 'partnerId' | 'notes' | 'recurrence' | 'cancelReason'>),
+  })
+  sincronizarAnexos(linha.id, dados.anexos)
 
-  return { ...lancamento }
+  return paraLegado(linha)
 }
 
 export function substituirLancamento(id: string, dados: Partial<Lancamento>): Lancamento {
-  const indice = LANCAMENTOS.findIndex((lancamento) => lancamento.id === id)
-  if (indice < 0) throw new Error(`Lançamento ${id} não encontrado.`)
+  const linha = db.transacoes.atualizar(doIdLegado(id), doLegado(dados))
+  if (!linha) throw new Error(`Lançamento ${id} não encontrado.`)
 
-  LANCAMENTOS[indice] = { ...LANCAMENTOS[indice], ...dados }
+  if (dados.anexos) sincronizarAnexos(linha.id, dados.anexos)
 
-  return { ...LANCAMENTOS[indice] }
+  return paraLegado(linha)
 }
 
 export function removerLancamento(id: string): void {
-  const indice = LANCAMENTOS.findIndex((lancamento) => lancamento.id === id)
-  if (indice >= 0) LANCAMENTOS.splice(indice, 1)
+  db.transacoes.remover(doIdLegado(id))
 }
 
 /** Simula a latência de rede, para os estados de carregamento aparecerem. */

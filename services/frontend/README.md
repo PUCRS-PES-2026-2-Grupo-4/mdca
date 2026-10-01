@@ -16,10 +16,15 @@ Aplicação web do MDCA, construída com **React + TypeScript + Vite**.
 
 ```bash
 npm install
-npm run dev     # servidor de desenvolvimento
-npm run build   # checagem de tipos + build de produção
+npm run dev        # servidor de desenvolvimento, falando com o backend real (proxy do Vite)
+npm run dev:mock   # o mesmo, com o mock server no lugar do backend (veja `mocks/`)
+npm run build      # checagem de tipos + build de produção
 npm run lint
+npm run test       # testes unitários (Vitest)
 ```
+
+As dependências são instaladas pela raiz do repositório (o frontend é um workspace npm).
+Ao adicionar ou atualizar um pacote, commite o `package-lock.json` da raiz junto.
 
 ## Estrutura de pastas
 
@@ -69,6 +74,17 @@ frontend/
     │       └── equipe/
     │
     ├── lib/                  # funções puras compartilhadas (formatação, datas, regras)
+    │
+    ├── mocks/                # mock server (MSW): o backend de mentira, só com VITE_API_MOCK=1
+    │   ├── browser.ts        # liga o mock no navegador (service worker)
+    │   ├── node.ts           # o mesmo mock para os testes
+    │   ├── db.ts             # banco em memória
+    │   ├── semente.ts        # dados iniciais
+    │   ├── relogio.ts        # o "hoje" do mock
+    │   ├── falhas.ts         # erros forçados, para testar estados de erro
+    │   └── handlers/         # rotas do contrato, um arquivo por recurso
+    │
+    ├── test/                 # setup dos testes (Vitest)
     │
     ├── components/           # componentes compartilhados, agrupados por tipo
     │   ├── badges/           # status-badge
@@ -131,6 +147,66 @@ api/services/financeiro/lancamentos/
 ├── criar-lancamento.ts      # mutation
 └── listar-lancamentos.ts    # query (função + queryOptions)
 ```
+
+---
+
+### `mocks/` — mock server
+
+Enquanto o backend não fica pronto, o frontend roda contra um **mock server** feito com
+[MSW](https://mswjs.io): um service worker intercepta as requisições para `/api/financeiro/*`
+e responde seguindo o contrato de `docs/api/financeiro-rotas.md`. O resto do app (páginas,
+TanStack Query, `api/client`, `api/services`) roda igual a produção: só muda quem responde.
+
+```bash
+npm run dev:mock                # liga o mock no servidor de desenvolvimento
+npm run build                   # build de produção: hoje sai COM o mock (veja abaixo)
+VITE_API_MOCK=0 npm run build   # build de produção sem o mock, falando com o backend real
+```
+
+O mock liga com `VITE_API_MOCK=1` (é o que o `dev:mock` faz). Sem a flag, nada de `msw`
+entra no bundle e as requisições vão para o backend real.
+
+**Enquanto não existe backend publicado, o deploy vai com o mock:** o arquivo
+`.env.production` define `VITE_API_MOCK=1`, e por isso qualquer build de produção (o do
+GitHub Actions e o do Cloudflare) já sai com ele. Quando o frontend for apontado para a API
+de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexer.
+
+- **`handlers/`**: as rotas. Um arquivo por recurso do contrato, registrado em
+  `handlers/index.ts`. Escreva o handler **a partir do contrato**, e não do que é conveniente
+  para a tela; rota do financeiro sem handler responde `501`.
+- **`db.ts` e `semente.ts`**: banco em memória, com ids numéricos e dinheiro em centavos,
+  como o backend guarda. Vive só na aba: **recarregar a página volta para a semente**.
+- **`relogio.ts`**: o mock roda com a data fixa de `2026-08-25`, para as telas e os testes
+  serem previsíveis.
+- **`falhas.ts`**: erros forçados, para ver os estados de erro sem inventar dado mágico.
+  Com o mock ligado, no console do navegador:
+
+  ```js
+  __mdcaMock.falhar({ metodo: 'GET', caminho: '/transactions/search', status: 500 })
+  __mdcaMock.limpar()      // volta ao normal
+  __mdcaMock.reiniciar()   // volta o banco para a semente
+  ```
+
+  Para falhar já na primeira requisição da tela, use a URL:
+  `/financeiro/lancamentos?__falha=GET%20/transactions/search%20500`.
+
+Regras:
+
+- **Só o `main.tsx` liga o mock.** Páginas, componentes e `api/services` não importam de
+  `mocks/`. A exceção temporária são os `mock-db.ts` de `api/services/financeiro`, que fazem
+  a ponte com o banco do mock enquanto os services deles não falam HTTP; somem com a
+  migração.
+- `db.ts`, `semente.ts`, `relogio.ts` e `falhas.ts` **não importam `msw`**: só `browser.ts`,
+  `node.ts` e `handlers/` importam.
+- Ao atualizar o `msw`, rode `npx msw init public --save` para regerar o
+  `public/mockServiceWorker.js` na mesma versão.
+
+#### Testes
+
+Testes unitários ficam **ao lado do arquivo testado**, como `<arquivo>.test.ts`, e rodam com
+`npm run test` (Vitest, ambiente Node). O `test/setup.ts` sobe o mesmo mock server via
+`msw/node` e, depois de cada teste, volta o banco, o relógio e as falhas ao estado inicial.
+Importe `describe`, `it` e `expect` de `vitest` (não há globais).
 
 ---
 

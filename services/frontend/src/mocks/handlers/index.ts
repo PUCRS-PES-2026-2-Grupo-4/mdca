@@ -1,0 +1,22 @@
+import { http, type RequestHandler } from 'msw'
+import { consumirFalha } from '../falhas.ts'
+import { caminhoDe, erro, rota } from './rota.ts'
+
+/** Primeiro da fila: responde com a falha armada em `mocks/falhas.ts`, se houver. */
+const falhasForcadas = http.all(rota('/*'), ({ request }) => {
+  const falha = consumirFalha(request.method, caminhoDe(request))
+  if (!falha) return undefined
+
+  return erro(falha.status, falha.mensagem ?? 'Falha simulada pelo mock.')
+})
+
+/** Último da fila: rota do financeiro que o mock ainda não implementa. */
+const naoImplementada = http.all(rota('/*'), ({ request }) =>
+  erro(501, `Rota não implementada no mock: ${request.method} ${caminhoDe(request)}`),
+)
+
+/**
+ * Rotas do mock server, na ordem em que o MSW tenta casar.
+ * Cada recurso do contrato entra com o seu arquivo, entre `falhasForcadas` e `naoImplementada`.
+ */
+export const handlers: RequestHandler[] = [falhasForcadas, naoImplementada]
