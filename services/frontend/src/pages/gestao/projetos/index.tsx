@@ -367,7 +367,7 @@ function GestaoProjetos() {
             />
 
             {totalFiltrosAtivos > 0 && (
-              <Button type="button" variant="ghost" size="sm" onClick={limparFiltros}>
+              <Button type="button" size="sm" onClick={limparFiltros}>
                 Limpar filtros
               </Button>
             )}

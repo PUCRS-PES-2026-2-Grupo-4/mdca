@@ -320,25 +320,25 @@ function GestaoEquipe() {
       <div className="mt-2 justify-end">
         <ActionBar leftContent={
           <>
-            <Card title={'Filtros'}>
-              <div className="flex flex-wrap items-center gap-2">
-                <FilterMenu
-                  label="Tipo"
-                  options={tipoOptions}
-                  selected={filtroTipos}
-                  onToggle={alternarFiltroTipo}
-                />
-                <FilterMenu
-                  label="Projetos"
-                  options={projetosDisponiveis}
-                  selected={filtroProjetos}
-                  onToggle={alternarFiltroProjeto}
-                />
+            <div className="flex flex-wrap items-center gap-2">
+              <FilterMenu
+                label="Tipo"
+                options={tipoOptions}
+                selected={filtroTipos}
+                onToggle={alternarFiltroTipo}
+              />
+              <FilterMenu
+                label="Projetos"
+                options={projetosDisponiveis}
+                selected={filtroProjetos}
+                onToggle={alternarFiltroProjeto}
+              />
+              {temFiltroAtivo && (
                 <Button type="button" size="sm" onClick={limparFiltros}>
                   Limpar filtros
                 </Button>
-              </div>
-            </Card>
+              )}
+            </div>
           </>
         }
         rightContent={
