@@ -30,6 +30,7 @@ function paraLegado(linha: LinhaOrcamento): Orcamento {
 
   return {
     id: linha.id,
+    projetoId: linha.projectId,
     title: db.projetos.listar().find((projeto) => projeto.id === linha.projectId)?.name ?? '',
     budgetAmount: valorTotal,
     period: linha.period,
@@ -39,11 +40,8 @@ function paraLegado(linha: LinhaOrcamento): Orcamento {
 }
 
 function doLegado(dados: NovoOrcamento): Omit<LinhaOrcamento, 'id'> {
-  const projeto = db.projetos.listar().find((candidato) => candidato.name === dados.projeto)
-  if (!projeto) throw new Error(`Projeto "${dados.projeto}" não existe no mock.`)
-
   return {
-    projectId: projeto.id,
+    projectId: dados.projetoId,
     amountCents: Math.round(dados.valorTotal * 100),
     period: dados.periodo as PeriodoDeOrcamento,
   }

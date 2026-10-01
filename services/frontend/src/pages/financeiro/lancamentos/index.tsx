@@ -9,10 +9,8 @@ import { excluirLancamento } from '../../../api/services/financeiro/lancamentos/
 import { HOJE_MOCK } from '../../../api/services/financeiro/lancamentos/mock-db.ts'
 import { lancamentosQueryOptions } from '../../../api/services/financeiro/lancamentos/listar-lancamentos.ts'
 import { reativarLancamento } from '../../../api/services/financeiro/lancamentos/reativar-lancamento.ts'
+import { mensagemDeErro } from '../../../api/client/index.ts'
 import {
-  CATEGORIAS_DESPESA,
-  CATEGORIAS_RECEITA,
-  PROJETOS,
   type FiltrosLancamentos,
   type Lancamento,
   type NovoLancamento,
@@ -44,6 +42,7 @@ import { formatarMoeda, isoParaBR, mesPorExtensoDoMes, somarMeses } from '../../
 import { useDebouncedValue } from '../../../lib/use-debounced-value.ts'
 import LancamentoForm from './components/lancamento-form/index.tsx'
 import type { LancamentosSearch } from '../route.tsx'
+import { nomeDaReferencia, useReferencias } from '../use-referencias.ts'
 import './styles.css'
 
 const TIPOS: { value: TipoLancamento; label: string }[] = [
@@ -111,16 +110,19 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
   const buscaAtrasada = useDebouncedValue(busca)
   const [tipos, setTipos] = useState<TipoLancamento[]>([])
   const [status, setStatus] = useState<StatusLancamento[]>(inicial.status ? [inicial.status] : [])
-  const [categorias, setCategorias] = useState<string[]>(inicial.categoria ? [inicial.categoria] : [])
-  const [projetos, setProjetos] = useState<string[]>(inicial.projeto ? [inicial.projeto] : [])
+  const [categoriaIds, setCategoriaIds] = useState<number[]>(inicial.categoriaId ? [inicial.categoriaId] : [])
+  const [projetoIds, setProjetoIds] = useState<number[]>(inicial.projetoId ? [inicial.projetoId] : [])
+
+  const { referencias, categorias, projetos, erro: erroDasReferencias, tentandoDeNovo, tentarDeNovo } =
+    useReferencias()
 
   const [formAberto, setFormAberto] = useState(false)
   const [emEdicao, setEmEdicao] = useState<Lancamento | null>(null)
   const [acao, setAcao] = useState<AcaoComMotivo | null>(null)
 
   const filtros: FiltrosLancamentos = useMemo(
-    () => ({ mes, busca: buscaAtrasada, tipos, status, categorias, projetos }),
-    [mes, buscaAtrasada, tipos, status, categorias, projetos],
+    () => ({ mes, busca: buscaAtrasada, tipos, status, categoriaIds, projetoIds }),
+    [mes, buscaAtrasada, tipos, status, categoriaIds, projetoIds],
   )
 
   const { data: lancamentos = [], isPending } = useQuery(lancamentosQueryOptions(filtros))
@@ -186,18 +188,18 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
     }
   }, [lancamentos])
 
+  // Com um tipo só no filtro, sobram as categorias que fazem sentido para ele.
   const categoriasDisponiveis = useMemo(() => {
-    if (tipos.length === 1) {
-      return tipos[0] === 'entrada' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA
-    }
+    if (!categorias || tipos.length !== 1) return categorias ?? []
+    const tipoDaCategoria = tipos[0] === 'entrada' ? 'receita' : 'despesa'
 
-    return [...CATEGORIAS_RECEITA, ...CATEGORIAS_DESPESA]
-  }, [tipos])
+    return categorias.filter((categoria) => categoria.tipo === tipoDaCategoria)
+  }, [categorias, tipos])
 
   const filtrosAtivos =
-    tipos.length + status.length + categorias.length + projetos.length + (busca ? 1 : 0)
+    tipos.length + status.length + categoriaIds.length + projetoIds.length + (busca ? 1 : 0)
 
-  function alternar<T extends string>(valor: T, lista: T[], definir: (lista: T[]) => void) {
+  function alternar<T extends string | number>(valor: T, lista: T[], definir: (lista: T[]) => void) {
     definir(lista.includes(valor) ? lista.filter((item) => item !== valor) : [...lista, valor])
   }
 
@@ -205,8 +207,8 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
     setBusca('')
     setTipos([])
     setStatus([])
-    setCategorias([])
-    setProjetos([])
+    setCategoriaIds([])
+    setProjetoIds([])
   }
 
   function abrirNovo() {
@@ -265,7 +267,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
           </>
         }
         rightContent={
-          <Button color="secondary" onClick={abrirNovo}>
+          <Button color="secondary" disabled={!referencias} onClick={abrirNovo}>
             + Novo lançamento
           </Button>
         }
@@ -307,20 +309,20 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
                 onRemove={() => alternar(valor, status, setStatus)}
               />
             ))}
-            {categorias.map((valor) => (
+            {categoriaIds.map((id) => (
               <FilterChip
-                key={valor}
-                label={valor}
+                key={`categoria-${id}`}
+                label={nomeDaReferencia(categorias, id)}
                 color="secondary"
-                onRemove={() => alternar(valor, categorias, setCategorias)}
+                onRemove={() => alternar(id, categoriaIds, setCategoriaIds)}
               />
             ))}
-            {projetos.map((valor) => (
+            {projetoIds.map((id) => (
               <FilterChip
-                key={valor}
-                label={valor}
+                key={`projeto-${id}`}
+                label={nomeDaReferencia(projetos, id)}
                 color="secondary"
-                onRemove={() => alternar(valor, projetos, setProjetos)}
+                onRemove={() => alternar(id, projetoIds, setProjetoIds)}
               />
             ))}
           </>
@@ -350,18 +352,29 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
         <FilterMenu
           label="Categoria"
           color="secondary"
-          options={categoriasDisponiveis.map((categoria) => ({ value: categoria, label: categoria }))}
-          selected={categorias}
-          onToggle={(valor) => alternar(valor, categorias, setCategorias)}
+          disabled={!categorias}
+          options={categoriasDisponiveis.map((categoria) => ({ value: String(categoria.id), label: categoria.nome }))}
+          selected={categoriaIds.map(String)}
+          onToggle={(valor) => alternar(Number(valor), categoriaIds, setCategoriaIds)}
         />
         <FilterMenu
           label="Projeto"
           color="secondary"
-          options={PROJETOS.map((projeto) => ({ value: projeto, label: projeto }))}
-          selected={projetos}
-          onToggle={(valor) => alternar(valor, projetos, setProjetos)}
+          disabled={!projetos}
+          options={(projetos ?? []).map((projeto) => ({ value: String(projeto.id), label: projeto.nome }))}
+          selected={projetoIds.map(String)}
+          onToggle={(valor) => alternar(Number(valor), projetoIds, setProjetoIds)}
         />
       </FilterBar>
+
+      {erroDasReferencias && (
+        <p role="alert" className="-mt-6 flex flex-wrap items-center gap-2 text-sm text-error">
+          Não foi possível carregar as opções de filtro e do formulário: {mensagemDeErro(erroDasReferencias)}
+          <Button size="sm" variant="ghost" loading={tentandoDeNovo} onClick={tentarDeNovo}>
+            Tentar de novo
+          </Button>
+        </p>
+      )}
 
       {isPending ? (
         <div className="flex flex-col gap-3">
@@ -428,6 +441,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
                         <IconButton
                           icon={<PencilIcon className="size-4" />}
                           label="Editar lançamento"
+                          disabled={!referencias}
                           onClick={() => abrirEdicao(lancamento)}
                         />
                         <IconButton
@@ -455,14 +469,17 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
         onClose={fecharForm}
         title={emEdicao ? 'Editar lançamento' : 'Novo lançamento'}
       >
-        <LancamentoForm
-          key={emEdicao?.id ?? `novo-${mes}`}
-          initial={emEdicao ?? undefined}
-          dataPadrao={mes === MES_INICIAL ? HOJE : `${mes}-01`}
-          loading={criar.isPending || atualizar.isPending}
-          onSubmit={salvar}
-          onCancel={fecharForm}
-        />
+        {referencias && (
+          <LancamentoForm
+            key={emEdicao?.id ?? `novo-${mes}`}
+            initial={emEdicao ?? undefined}
+            referencias={referencias}
+            dataPadrao={mes === MES_INICIAL ? HOJE : `${mes}-01`}
+            loading={criar.isPending || atualizar.isPending}
+            onSubmit={salvar}
+            onCancel={fecharForm}
+          />
+        )}
       </Modal>
 
       <ConfirmDialog

@@ -1,6 +1,7 @@
 export type Orcamento = {
   id: number
-  /** Nome do projeto; casa com `PROJETOS` dos lançamentos. */
+  projetoId: number
+  /** Nome do projeto. */
   title: string
   budgetAmount: number
   period: string
@@ -14,7 +15,7 @@ export type Orcamento = {
 }
 
 export type NovoOrcamento = {
-  projeto: string
+  projetoId: number
   valorTotal: number
   periodo: string
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   inserirLancamento,
   lerLancamentos,
+  lerProjetos,
   removerLancamento,
   substituirLancamento,
 } from './mock-db.ts'
@@ -67,10 +68,10 @@ describe('ponte dos lançamentos com o banco do mock server', () => {
       tipo: 'entrada',
       valor: 1234.56,
       data: '2026-08-25',
-      categoria: 'Eventos',
-      projeto: 'Geral',
-      conta: 'Caixa físico',
-      parceiro: 'Maria Oliveira (PF)',
+      categoriaId: 5,
+      projetoId: 5,
+      contaId: 4,
+      parceiroId: 5,
       anexos: ['recibo.pdf'],
       recorrente: true,
       frequencia: 'quinzenal',
@@ -114,19 +115,39 @@ describe('ponte dos lançamentos com o banco do mock server', () => {
 
   it('edita trocando referências e anexos', () => {
     const editado = substituirLancamento(91, {
-      ...lerLancamentos()[0],
-      projeto: 'Geral',
+      projetoId: 5,
+      parceiroId: 2,
       valor: 100.1,
       anexos: ['outro.pdf'],
       recorrente: false,
     })
 
-    expect(editado).toMatchObject({ projeto: 'Geral', valor: 100.1, anexos: ['outro.pdf'] })
+    expect(editado).toMatchObject({
+      projetoId: 5,
+      projeto: 'Geral',
+      parceiroId: 2,
+      parceiro: 'Igreja São José',
+      valor: 100.1,
+      anexos: ['outro.pdf'],
+    })
   })
 
-  it('acusa lançamento e referência que não existem', () => {
+  it('tira o parceiro quando o formulário manda sem ele', () => {
+    expect(substituirLancamento(90, { parceiroId: undefined })).not.toHaveProperty('parceiroId')
+  })
+
+  it('acusa lançamento que não existe', () => {
     expect(() => substituirLancamento(9999, { status: 'pago' })).toThrow('não encontrado')
-    expect(() => substituirLancamento(91, { categoria: 'Inexistente' })).toThrow('não existe no mock')
+  })
+
+  it('lista os projetos na ordem das telas', () => {
+    expect(lerProjetos().map((projeto) => projeto.nome)).toEqual([
+      'Geral',
+      'Reforço Escolar',
+      'Futsal Comunitário',
+      'Inclusão Digital',
+      'Saúde em Movimento',
+    ])
   })
 
   it('remove o lançamento', () => {

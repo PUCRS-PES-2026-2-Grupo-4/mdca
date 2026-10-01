@@ -72,7 +72,7 @@ function FinanceiroVisaoGeral() {
   const { data: resumo, isPending } = useQuery(resumoFinanceiroQueryOptions(mes))
 
   const nomeDoMes = mesPorExtensoDoMes(mes)
-  const abrirLancamentos = (filtro: { categoria?: string; projeto?: string }) =>
+  const abrirLancamentos = (filtro: { categoriaId?: number; projetoId?: number }) =>
     navigate({ to: '/financeiro/lancamentos', search: { mes, ...filtro } })
 
   const colunas: DataTableColumn<LinhaDoProjeto>[] = [
@@ -112,7 +112,7 @@ function FinanceiroVisaoGeral() {
   ]
 
   const linhasDoProjeto: LinhaDoProjeto[] = resumo?.porProjeto.length
-    ? [...resumo.porProjeto, { projeto: 'Total', ...resumo.totalPorProjeto, total: true }]
+    ? [...resumo.porProjeto, { projetoId: 0, projeto: 'Total', ...resumo.totalPorProjeto, total: true }]
     : []
 
   return (
@@ -252,7 +252,7 @@ function FinanceiroVisaoGeral() {
             <div className="space-y-5">
               {resumo.orcamentos.map((orcamento) => (
                 <ProgressBar
-                  key={orcamento.projeto}
+                  key={orcamento.projetoId}
                   label={orcamento.projeto}
                   valueLabel={`${formatarMoeda(orcamento.gasto)} de ${formatarMoeda(orcamento.total)} · ${porcentagem(orcamento.pct)}`}
                   value={orcamento.pct}
@@ -274,13 +274,13 @@ function FinanceiroVisaoGeral() {
               color="error"
               emptyMessage="Sem despesas no mês."
               items={resumo.gastosPorCategoria.map((fatia) => ({
-                id: fatia.categoria,
+                id: String(fatia.categoriaId),
                 label: fatia.categoria,
                 value: fatia.valor,
                 valueLabel: formatarMoeda(fatia.valor),
                 hint: porcentagem(fatia.pct),
               }))}
-              onItemClick={(categoria) => abrirLancamentos({ categoria })}
+              onItemClick={(id) => abrirLancamentos({ categoriaId: Number(id) })}
               footer={
                 <span className="flex justify-between">
                   <span>Total</span>
@@ -302,13 +302,13 @@ function FinanceiroVisaoGeral() {
               color="success"
               emptyMessage="Sem receitas no mês."
               items={resumo.receitasPorCategoria.map((fatia) => ({
-                id: fatia.categoria,
+                id: String(fatia.categoriaId),
                 label: fatia.categoria,
                 value: fatia.valor,
                 valueLabel: formatarMoeda(fatia.valor),
                 hint: porcentagem(fatia.pct),
               }))}
-              onItemClick={(categoria) => abrirLancamentos({ categoria })}
+              onItemClick={(id) => abrirLancamentos({ categoriaId: Number(id) })}
               footer={
                 <span className="flex justify-between">
                   <span>Total</span>
@@ -326,9 +326,9 @@ function FinanceiroVisaoGeral() {
         <DataTable
           columns={colunas}
           rows={linhasDoProjeto}
-          getRowId={(linha) => linha.projeto}
+          getRowId={(linha) => (linha.total ? 'total' : String(linha.projetoId))}
           onRowClick={(linha) => {
-            if (!linha.total) abrirLancamentos({ projeto: linha.projeto })
+            if (!linha.total) abrirLancamentos({ projetoId: linha.projetoId })
           }}
           loading={isPending}
           skeletonRows={4}

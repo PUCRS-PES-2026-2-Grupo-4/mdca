@@ -19,8 +19,8 @@ export async function listarLancamentos(filtros: FiltrosLancamentos = {}): Promi
     .filter((lancamento) => !busca || normalizar(lancamento.descricao).includes(busca))
     .filter((lancamento) => !filtros.tipos?.length || filtros.tipos.includes(lancamento.tipo))
     .filter((lancamento) => !filtros.status?.length || filtros.status.includes(lancamento.status))
-    .filter((lancamento) => !filtros.categorias?.length || filtros.categorias.includes(lancamento.categoria))
-    .filter((lancamento) => !filtros.projetos?.length || filtros.projetos.includes(lancamento.projeto))
+    .filter((lancamento) => !filtros.categoriaIds?.length || filtros.categoriaIds.includes(lancamento.categoriaId))
+    .filter((lancamento) => !filtros.projetoIds?.length || filtros.projetoIds.includes(lancamento.projetoId))
     .sort((a, b) => b.data.localeCompare(a.data))
 }
 

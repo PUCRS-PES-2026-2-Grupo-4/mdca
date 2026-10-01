@@ -40,3 +40,9 @@ export type TransactionDetailDto = TransactionSummaryDto & {
   attachments: AttachmentDto[]
   recurrence: RecurrenceDto | null
 }
+
+/** Categoria das rotas de referência; `kind` diz se ela serve para receita ou despesa. */
+export type CategoryDto = { id: number; name: string; kind: 'receita' | 'despesa' }
+
+/** Item das demais rotas de referência (contas, parceiros, projetos). */
+export type LookupDto = { id: number; name: string }

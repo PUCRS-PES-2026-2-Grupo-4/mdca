@@ -6,6 +6,7 @@ import { criarOrcamento } from '../../../api/services/financeiro/orcamentos/cria
 import { orcamentosQueryOptions } from '../../../api/services/financeiro/orcamentos/listar-orcamentos.ts'
 import { removerOrcamento } from '../../../api/services/financeiro/orcamentos/remover-orcamento.ts'
 import type { NovoOrcamento, Orcamento } from '../../../api/services/financeiro/orcamentos/types.ts'
+import { projetosQueryOptions } from '../../../api/services/financeiro/referencias/listar-projetos.ts'
 import { BudgetCard } from './components/budget-card'
 import { ActionBar } from '../../../components/layout/action-bar'
 import { PageHeader } from '../../../components/layout/page-header'
@@ -14,24 +15,12 @@ import { Modal } from '../../../components/modals/modal'
 import { BudgetForm } from './components/budget-form'
 import type { BudgetFormData } from './components/budget-form'
 
-// Ids das opções do BudgetForm → nome do projeto.
-const PROJETOS_DO_FORM: Record<string, string> = {
-  '1': 'Reforço Escolar',
-  '2': 'Futsal Comunitário',
-  '3': 'Inclusão Digital',
-  '4': 'Saúde em Movimento',
-}
-
 function paraNovoOrcamento(data: BudgetFormData): NovoOrcamento {
   return {
-    projeto: PROJETOS_DO_FORM[data.projetoId] ?? `Projeto ${data.projetoId}`,
+    projetoId: Number(data.projetoId),
     valorTotal: Number(data.valorTotal),
     periodo: data.periodo,
   }
-}
-
-function idDoProjeto(projeto: string): string {
-  return Object.keys(PROJETOS_DO_FORM).find((id) => PROJETOS_DO_FORM[id] === projeto) ?? ''
 }
 
 export default function FinanceiroOrcamento() {
@@ -41,6 +30,7 @@ export default function FinanceiroOrcamento() {
   const [budgetToDelete, setBudgetToDelete] = useState<Orcamento | null>(null)
 
   const { data: budgets = [] } = useQuery(orcamentosQueryOptions())
+  const { data: projetos } = useQuery(projetosQueryOptions())
 
   // A Visão Geral mostra o uso dos orçamentos; o resumo dela também precisa ser recarregado.
   const invalidar = () => invalidarFinanceiro(queryClient)
@@ -98,6 +88,7 @@ export default function FinanceiroOrcamento() {
           rightContent={
             <button 
               onClick={() => setIsAddModalOpen(true)}
+              disabled={!projetos}
               className="btn btn-secondary text-secondary-content rounded-xl px-6"
             >
               + Novo orçamento
@@ -123,11 +114,14 @@ export default function FinanceiroOrcamento() {
         onClose={() => setIsAddModalOpen(false)} 
         title="Novo Orçamento"
       >
-        <BudgetForm 
-          onSubmit={handleCreateBudget} 
-          onCancel={() => setIsAddModalOpen(false)} 
-          isLoading={criar.isPending}
-        />
+        {projetos && (
+          <BudgetForm 
+            projetos={projetos}
+            onSubmit={handleCreateBudget} 
+            onCancel={() => setIsAddModalOpen(false)} 
+            isLoading={criar.isPending}
+          />
+        )}
       </Modal>
 
       {/* Modal de Edição */}
@@ -136,10 +130,11 @@ export default function FinanceiroOrcamento() {
         onClose={() => setEditingBudget(null)} 
         title="Editar Orçamento"
       >
-        {editingBudget && (
+        {editingBudget && projetos && (
           <BudgetForm 
+            projetos={projetos}
             initialData={{
-              projetoId: idDoProjeto(editingBudget.title),
+              projetoId: String(editingBudget.projetoId),
               valorTotal: editingBudget.budgetAmount.toString(),
               periodo: editingBudget.period
             }}

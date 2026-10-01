@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { HOJE_MOCK } from '../../../api/services/financeiro/lancamentos/mock-db'
 import type { Lancamento } from '../../../api/services/financeiro/lancamentos/types'
+import { projetosQueryOptions } from '../../../api/services/financeiro/referencias/listar-projetos'
 import { resumoFinanceiroQueryOptions } from '../../../api/services/financeiro/visao-geral/obter-resumo'
 
 import { PageHeader } from '../../../components/layout/page-header'
@@ -30,15 +31,6 @@ const MOCK_PERIODOS = [
   { label: '7 dias', value: '7d' },
   { label: '30 dias', value: '30d' },
   { label: 'Todas', value: 'todas' },
-]
-
-const MOCK_PROJETOS = [
-  { label: 'Todos os projetos', value: 'todos' },
-  { label: 'Geral', value: 'geral' },
-  { label: 'Reforço Escolar', value: 'reforco' },
-  { label: 'Futsal Comunitário', value: 'futsal' },
-  { label: 'Inclusão Digital', value: 'inclusao' },
-  { label: 'Saúde em Movimento', value: 'saude' },
 ]
 
 const MOCK_PROJECAO = [
@@ -105,12 +97,18 @@ export default function PendenciasPage() {
     resumoFinanceiroQueryOptions(HOJE_MOCK.slice(0, 7)),
   )
 
+  const { data: projetos } = useQuery(projetosQueryOptions())
+  const opcoesDeProjeto = [
+    { label: 'Todos os projetos', value: 'todos' },
+    ...(projetos ?? []).map((item) => ({ label: item.nome, value: String(item.id) })),
+  ]
+
   const pendencias = resumo?.proximosVencimentos ?? []
 
   const pendenciasFiltradas = useMemo(() => {
     return pendencias.filter((lancamento) => {
       const pertenceAoProjeto =
-        projeto === 'todos' || lancamento.projeto === projeto
+        projeto === 'todos' || String(lancamento.projetoId) === projeto
       
       if (!pertenceAoProjeto) return false
 
@@ -176,7 +174,7 @@ export default function PendenciasPage() {
           </span>
           <Select
             label="Projeto"
-            options={MOCK_PROJETOS}
+            options={opcoesDeProjeto}
             value={projeto}
             onChange={(e) => setProjeto(e.target.value)}
           />

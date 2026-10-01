@@ -9,21 +9,13 @@ export const HOJE_MOCK = HOJE_PADRAO
 /**
  * TEMPORÁRIO: ponte entre os services que ainda não falam HTTP e o banco do mock
  * server (`src/mocks/db.ts`). Traduz as linhas do banco (centavos, só ids) para o
- * `Lancamento` das telas (reais, ids com nomes) e de volta: o formulário ainda
- * devolve as referências por nome.
+ * `Lancamento` das telas (reais, ids com os nomes resolvidos) e de volta.
  *
  * As telas já migradas leem o mesmo banco pelos handlers, então as duas metades do
  * app enxergam os mesmos dados. Cada função daqui some quando o service dela migra.
  */
 function nomeDe(linhas: LinhaReferencia[], id: number): string {
   return linhas.find((linha) => linha.id === id)?.name ?? ''
-}
-
-function idDe(linhas: LinhaReferencia[], nome: string, tabela: string): number {
-  const linha = linhas.find((candidata) => candidata.name === nome)
-  if (!linha) throw new Error(`${tabela} "${nome}" não existe no mock.`)
-
-  return linha.id
 }
 
 function paraLegado(linha: LinhaTransacao): Lancamento {
@@ -60,8 +52,11 @@ function paraLegado(linha: LinhaTransacao): Lancamento {
   return lancamento
 }
 
+/** O que os services ainda mandam para a ponte: os campos do formulário e o motivo do cancelamento. */
+type Mudancas = Partial<NovoLancamento> & { motivo?: string }
+
 /** Só traduz os campos presentes, para servir tanto à criação quanto à edição parcial. */
-function doLegado(dados: Partial<Lancamento>): Partial<Omit<LinhaTransacao, 'id'>> {
+function doLegado(dados: Mudancas): Partial<Omit<LinhaTransacao, 'id'>> {
   const linha: Partial<Omit<LinhaTransacao, 'id'>> = {}
 
   if (dados.descricao !== undefined) linha.description = dados.descricao
@@ -69,16 +64,10 @@ function doLegado(dados: Partial<Lancamento>): Partial<Omit<LinhaTransacao, 'id'
   if (dados.status !== undefined) linha.status = dados.status
   if (dados.valor !== undefined) linha.amountCents = Math.round(dados.valor * 100)
   if (dados.data !== undefined) linha.date = dados.data
-  if (dados.categoria !== undefined) {
-    linha.categoryId = idDe(db.categorias.listar(), dados.categoria, 'Categoria')
-  }
-  if (dados.projeto !== undefined) {
-    linha.projectId = idDe(db.projetos.listar(), dados.projeto, 'Projeto')
-  }
-  if (dados.conta !== undefined) linha.accountId = idDe(db.contas.listar(), dados.conta, 'Conta')
-  if ('parceiro' in dados) {
-    linha.partnerId = dados.parceiro ? idDe(db.parceiros.listar(), dados.parceiro, 'Parceiro') : null
-  }
+  if (dados.categoriaId !== undefined) linha.categoryId = dados.categoriaId
+  if (dados.projetoId !== undefined) linha.projectId = dados.projetoId
+  if (dados.contaId !== undefined) linha.accountId = dados.contaId
+  if ('parceiroId' in dados) linha.partnerId = dados.parceiroId ?? null
   if (dados.recorrente !== undefined) {
     linha.recurrence = dados.recorrente
       ? {
@@ -109,6 +98,11 @@ function sincronizarAnexos(transactionId: number, nomes: string[]): void {
   }
 }
 
+/** Os projetos, na ordem das telas. Só para o resumo, enquanto ele é calculado aqui no cliente. */
+export function lerProjetos(): { id: number; nome: string }[] {
+  return db.projetos.listar().map((projeto) => ({ id: projeto.id, nome: projeto.name }))
+}
+
 export function lerLancamentos(): Lancamento[] {
   return db.transacoes.listar().map(paraLegado)
 }
@@ -126,7 +120,7 @@ export function inserirLancamento(dados: NovoLancamento): Lancamento {
   return paraLegado(linha)
 }
 
-export function substituirLancamento(id: number, dados: Partial<Lancamento>): Lancamento {
+export function substituirLancamento(id: number, dados: Mudancas): Lancamento {
   const linha = db.transacoes.atualizar(id, doLegado(dados))
   if (!linha) throw new Error(`Lançamento ${id} não encontrado.`)
 

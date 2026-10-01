@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
-import { HOJE_MOCK, lerLancamentos, simularLatencia } from '../lancamentos/mock-db.ts'
-import { PROJETOS, type Lancamento } from '../lancamentos/types.ts'
+import { HOJE_MOCK, lerLancamentos, lerProjetos, simularLatencia } from '../lancamentos/mock-db.ts'
+import type { Lancamento } from '../lancamentos/types.ts'
 import { lerOrcamentos } from '../orcamentos/mock-db.ts'
 
 export type ResultadoDoMes = {
@@ -13,11 +13,12 @@ export type ResultadoDoMes = {
   saldoProjetado30d: number
 }
 
-export type FatiaPorCategoria = { categoria: string; valor: number; pct: number }
+export type FatiaPorCategoria = { categoriaId: number; categoria: string; valor: number; pct: number }
 
-export type UsoDoOrcamento = { projeto: string; total: number; gasto: number; pct: number }
+export type UsoDoOrcamento = { projetoId: number; projeto: string; total: number; gasto: number; pct: number }
 
 export type ResultadoDoProjeto = {
+  projetoId: number
   projeto: string
   receitas: number
   despesas: number
@@ -35,7 +36,7 @@ export type ResumoFinanceiro = {
   gastosPorCategoria: FatiaPorCategoria[]
   receitasPorCategoria: FatiaPorCategoria[]
   porProjeto: ResultadoDoProjeto[]
-  totalPorProjeto: Omit<ResultadoDoProjeto, 'projeto'>
+  totalPorProjeto: Omit<ResultadoDoProjeto, 'projetoId' | 'projeto'>
 }
 
 const DIAS_DA_PROJECAO = 30
@@ -102,7 +103,7 @@ function ultimaDeCadaSerie(lancamentos: Lancamento[]): Lancamento[] {
   const series = new Map<string, Lancamento>()
   for (const lancamento of lancamentos) {
     if (!lancamento.recorrente || lancamento.status === 'cancelado') continue
-    const chave = [lancamento.tipo, lancamento.categoria, lancamento.projeto, lancamento.valor, lancamento.frequencia].join('|')
+    const chave = [lancamento.tipo, lancamento.categoriaId, lancamento.projetoId, lancamento.valor, lancamento.frequencia].join('|')
     const atual = series.get(chave)
     if (!atual || lancamento.data > atual.data) series.set(chave, lancamento)
   }
@@ -112,13 +113,20 @@ function ultimaDeCadaSerie(lancamentos: Lancamento[]): Lancamento[] {
 
 function porCategoria(lancamentos: Lancamento[]): FatiaPorCategoria[] {
   const total = somar(lancamentos)
-  const valores = new Map<string, number>()
+  const fatias = new Map<number, FatiaPorCategoria>()
   for (const lancamento of lancamentos) {
-    valores.set(lancamento.categoria, (valores.get(lancamento.categoria) ?? 0) + lancamento.valor)
+    const fatia = fatias.get(lancamento.categoriaId) ?? {
+      categoriaId: lancamento.categoriaId,
+      categoria: lancamento.categoria,
+      valor: 0,
+      pct: 0,
+    }
+    fatia.valor += lancamento.valor
+    fatias.set(lancamento.categoriaId, fatia)
   }
 
-  return [...valores.entries()]
-    .map(([categoria, valor]) => ({ categoria, valor, pct: total ? (valor / total) * 100 : 0 }))
+  return [...fatias.values()]
+    .map((fatia) => ({ ...fatia, pct: total ? (fatia.valor / total) * 100 : 0 }))
     .sort((a, b) => b.valor - a.valor)
 }
 
@@ -148,10 +156,11 @@ function calcularResumo(mes: string, hoje: string): ResumoFinanceiro {
 
   const orcamentos = lerOrcamentos().map((orcamento) => {
     const gasto = somar(
-      pagos.filter((lancamento) => lancamento.tipo === 'saida' && lancamento.projeto === orcamento.title),
+      pagos.filter((lancamento) => lancamento.tipo === 'saida' && lancamento.projetoId === orcamento.projetoId),
     )
 
     return {
+      projetoId: orcamento.projetoId,
       projeto: orcamento.title,
       total: orcamento.budgetAmount,
       gasto,
@@ -159,13 +168,14 @@ function calcularResumo(mes: string, hoje: string): ResumoFinanceiro {
     }
   })
 
-  const porProjeto = PROJETOS.map((projeto) => {
-    const doProjeto = (lancamento: Lancamento) => lancamento.projeto === projeto
+  const porProjeto = lerProjetos().map((projeto) => {
+    const doProjeto = (lancamento: Lancamento) => lancamento.projetoId === projeto.id
     const receitas = somar(entradasDoMes.filter(doProjeto))
     const despesas = somar(saidasDoMes.filter(doProjeto))
 
     return {
-      projeto,
+      projetoId: projeto.id,
+      projeto: projeto.nome,
       receitas,
       despesas,
       saldo: receitas - despesas,
