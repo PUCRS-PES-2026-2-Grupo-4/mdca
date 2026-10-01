@@ -51,14 +51,6 @@ htmlcov/
 # Test cache
 .pytest_cache/
 
-# Python cache
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Egg info
-*.egg-info/
-
 # IDEs and editors
 .idea/
 .vscode/

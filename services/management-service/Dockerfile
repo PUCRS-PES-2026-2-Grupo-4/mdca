@@ -34,8 +34,9 @@ RUN addgroup -S appgroup && adduser -S -G appgroup -h /home/appuser -D appuser
 
 WORKDIR /app
 
-COPY --from=builder /install/usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
-COPY --from=builder /install/usr/local/bin /usr/local/bin
+COPY --from=builder /install/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+COPY --from=builder /install/bin /usr/local/bin
+
 
 USER appuser
 
