@@ -22,15 +22,17 @@ RUN pip install --no-cache-dir --only-binary=:all: --prefix=/install .
 
 
 # ---- Runtime Stage ----
-FROM python:3.11-alpine AS runtime
+FROM python:3.11-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/home/appuser/.local/bin:${PATH}"
 
-RUN apk add --no-cache libpq curl
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 curl \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN addgroup -S appgroup && adduser -S -G appgroup -h /home/appuser -D appuser
+RUN addgroup --system appgroup && adduser --system --ingroup appgroup --home /home/appuser --disabled-password --disabled-login appuser
 
 WORKDIR /app
 
