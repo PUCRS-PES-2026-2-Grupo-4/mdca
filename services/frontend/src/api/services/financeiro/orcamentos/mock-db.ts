@@ -1,58 +1,69 @@
+import { db } from '../../../../mocks/db.ts'
+import type { LinhaOrcamento, PeriodoDeOrcamento } from '../../../../mocks/semente.ts'
 import type { NovoOrcamento, Orcamento } from './types.ts'
 
 /**
- * TEMPORÁRIO: banco em memória enquanto o financial-service não expõe
- * `/financeiro/orcamentos`. Só os arquivos desta pasta conhecem este mock.
+ * TEMPORÁRIO: ponte entre os services de orçamento e o banco do mock server
+ * (`src/mocks/db.ts`), enquanto eles não falam HTTP.
+ *
+ * O banco só guarda projeto, valor e período. Os agregados abaixo são os números
+ * fixos do protótipo; passam a ser calculados dos lançamentos quando o
+ * `GET /budgets/search` entrar.
  */
-const ORCAMENTOS: Orcamento[] = [
-  { id: 1, title: 'Reforço Escolar', budgetAmount: 50000, period: 'Mensal', realizedAmount: 0, plannedAmount: 10100, availableAmount: 50000, revenues: 48000, expenses: 0, balance: 48000 },
-  { id: 2, title: 'Futsal Comunitário', budgetAmount: 30000, period: 'Mensal', realizedAmount: 0, plannedAmount: 3200, availableAmount: 30000, revenues: 42000, expenses: 0, balance: 42000 },
-  { id: 3, title: 'Inclusão Digital', budgetAmount: 40000, period: 'Mensal', realizedAmount: 37000, plannedAmount: 0, availableAmount: 3000, revenues: 30000, expenses: 37000, balance: -7000, hasWarning: true },
-  { id: 4, title: 'Saúde em Movimento', budgetAmount: 25000, period: 'Mensal', realizedAmount: 0, plannedAmount: 0, availableAmount: 25000, revenues: 0, expenses: 0, balance: 0 },
-]
+type Agregados = Pick<
+  Orcamento,
+  'realizedAmount' | 'plannedAmount' | 'revenues' | 'expenses' | 'balance' | 'hasWarning'
+>
 
-let sequencia = 4
+const SEM_MOVIMENTO: Agregados = { realizedAmount: 0, plannedAmount: 0, revenues: 0, expenses: 0, balance: 0 }
+
+const AGREGADOS_DO_PROTOTIPO: Record<number, Agregados> = {
+  1: { realizedAmount: 0, plannedAmount: 10100, revenues: 48000, expenses: 0, balance: 48000 },
+  2: { realizedAmount: 0, plannedAmount: 3200, revenues: 42000, expenses: 0, balance: 42000 },
+  3: { realizedAmount: 37000, plannedAmount: 0, revenues: 30000, expenses: 37000, balance: -7000, hasWarning: true },
+  4: SEM_MOVIMENTO,
+}
+
+function paraLegado(linha: LinhaOrcamento): Orcamento {
+  const agregados = AGREGADOS_DO_PROTOTIPO[linha.id] ?? SEM_MOVIMENTO
+  const valorTotal = linha.amountCents / 100
+
+  return {
+    id: linha.id,
+    title: db.projetos.listar().find((projeto) => projeto.id === linha.projectId)?.name ?? '',
+    budgetAmount: valorTotal,
+    period: linha.period,
+    availableAmount: valorTotal - agregados.realizedAmount,
+    ...agregados,
+  }
+}
+
+function doLegado(dados: NovoOrcamento): Omit<LinhaOrcamento, 'id'> {
+  const projeto = db.projetos.listar().find((candidato) => candidato.name === dados.projeto)
+  if (!projeto) throw new Error(`Projeto "${dados.projeto}" não existe no mock.`)
+
+  return {
+    projectId: projeto.id,
+    amountCents: Math.round(dados.valorTotal * 100),
+    period: dados.periodo as PeriodoDeOrcamento,
+  }
+}
 
 export function lerOrcamentos(): Orcamento[] {
-  return ORCAMENTOS.map((orcamento) => ({ ...orcamento }))
+  return db.orcamentos.listar().map(paraLegado)
 }
 
 export function inserirOrcamento(dados: NovoOrcamento): Orcamento {
-  sequencia += 1
-  const orcamento: Orcamento = {
-    id: sequencia,
-    title: dados.projeto,
-    budgetAmount: dados.valorTotal,
-    period: dados.periodo,
-    realizedAmount: 0,
-    plannedAmount: 0,
-    availableAmount: dados.valorTotal,
-    revenues: 0,
-    expenses: 0,
-    balance: 0,
-  }
-  ORCAMENTOS.push(orcamento)
-
-  return { ...orcamento }
+  return paraLegado(db.orcamentos.inserir(doLegado(dados)))
 }
 
 export function substituirOrcamento(id: number, dados: NovoOrcamento): Orcamento {
-  const indice = ORCAMENTOS.findIndex((orcamento) => orcamento.id === id)
-  if (indice < 0) throw new Error(`Orçamento ${id} não encontrado.`)
+  const linha = db.orcamentos.atualizar(id, doLegado(dados))
+  if (!linha) throw new Error(`Orçamento ${id} não encontrado.`)
 
-  const atual = ORCAMENTOS[indice]
-  ORCAMENTOS[indice] = {
-    ...atual,
-    title: dados.projeto,
-    budgetAmount: dados.valorTotal,
-    period: dados.periodo,
-    availableAmount: dados.valorTotal - atual.realizedAmount,
-  }
-
-  return { ...ORCAMENTOS[indice] }
+  return paraLegado(linha)
 }
 
 export function apagarOrcamento(id: number): void {
-  const indice = ORCAMENTOS.findIndex((orcamento) => orcamento.id === id)
-  if (indice >= 0) ORCAMENTOS.splice(indice, 1)
+  db.orcamentos.remover(id)
 }

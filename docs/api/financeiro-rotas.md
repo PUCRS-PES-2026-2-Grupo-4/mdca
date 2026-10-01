@@ -412,3 +412,30 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | `orcamentos/remover-orcamento.ts`               | `DELETE /budgets/{id}`                   |
 | *(to create)* `referencias/*.ts`                | `GET /categories`, `/accounts`, `/partners`, `/projects` |
 | *(to create)* export `.ics` in `pendencias/`    | `GET /transactions/pending/export.ics`   |
+
+## 6. Readings assumed by the frontend and the mock server
+
+> **Pending backend confirmation.** The frontend is being integrated against a mock server
+> (`services/frontend/src/mocks`) while the `financial-service` is not ready. Where this document is open
+> or silent, the mock had to pick a reading. They are listed here so the backend can confirm or correct
+> each one; a correction means changing the mock handler and, at most, one frontend adapter.
+
+| Topic | Reading used by frontend + mock |
+| --- | --- |
+| Clock (4.4) | **New route** `GET /today` → `{ "today": "yyyy-mm-dd" }`, used by Lançamentos and Visão geral to learn the current month before their first request. `GET /transactions/search` without `month` means "all months", so an envelope field cannot bootstrap it. Pendências keeps `today` in its envelope. |
+| Delete reason (4.2) | `DELETE /transactions/{id}?reason=…`; `400` without it. |
+| State conflicts | `409`: cancelling a cancelled transaction, reactivating one that is not cancelled, paying one that is not pending, creating a second budget for the same project and period. |
+| `TransactionInput.status` | `cancelado` is rejected with `400`: cancelling goes through `/cancellation`, which requires the reason. |
+| Pendências `7d` / `30d` (4.6) | The window is **inclusive of overdue** items (due date ≤ today + N), which is what the sample in 1.3 shows (`total: 7` with an `atrasadas` group). `atrasadas`, `hoje` and `todas` are literal. |
+| `projection` (1.3) | `hoje` = paid balance; `+Nd` = paid balance + pending items due in `[today, today+N]` + projected recurrences in the same window (overdue items excluded, as the dashboard does today); `atrasadas` = paid balance + net overdue. |
+| `POST /transactions/{id}/payment` (2.1) | Response `{ "transaction": TransactionDetail, "pending": TransactionDetail \| null }`. The created transaction is `pago`, dated `date ?? today`, and a `planejado` becomes a `saida`. A non-recurring pending item is consumed (`pending: null`); a recurring one moves to its next occurrence. |
+| Budgets (1.4, 2.2) | `overLimit` = `realized > amount`; `available` = `amount − realized`; `planned` = pending `saida` + `planejado`; for `Semestral`/`Anual` the window is the semester/calendar year that contains `month`. `BudgetInput` has no `accountId` (4.1). |
+| Attachments (2.1) | `pdf`, `png`, `jpg` up to 5 MB; anything else is `400`. Creating a transaction with files is two steps (`POST /transactions`, then one upload per file), so partial success is possible. |
+| "Geral" | Treated as a regular project row (the UI uses it as one), since `projectId` is required. |
+| Left as proposed | `/pages/*` prefix (4.3), recurrences only projected (4.5), Portuguese enum values end to end (4.7). |
+
+Known mismatches with the `financial-service` as it is today, **not** resolved here:
+
+- Accounts: this contract has a flat `GET /accounts`; the service exposes `/projects/{projectId}/accounts`.
+- Dates: this contract says `yyyy-mm-dd`; Go serialises `time.Time` as RFC 3339. The frontend adapter accepts both.
+- The numbers in the JSON samples above are illustrative; they are not what the seed data produces.
