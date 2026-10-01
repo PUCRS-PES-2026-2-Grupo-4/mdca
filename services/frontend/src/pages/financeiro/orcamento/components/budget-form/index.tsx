@@ -5,13 +5,15 @@ export interface BudgetFormData {
 }
 
 interface BudgetFormProps {
+  /** Projetos que o select oferece, vindos da API. */
+  projetos: { id: number; nome: string }[]
   initialData?: BudgetFormData
   onSubmit: (data: BudgetFormData) => void
   onCancel: () => void
   isLoading?: boolean
 }
 
-export function BudgetForm({ initialData, onSubmit, onCancel, isLoading }: BudgetFormProps) {
+export function BudgetForm({ projetos, initialData, onSubmit, onCancel, isLoading }: BudgetFormProps) {
   const handleAction = (formData: FormData) => {
     const data: BudgetFormData = {
       projetoId: formData.get('projetoId') as string,
@@ -33,10 +35,9 @@ export function BudgetForm({ initialData, onSubmit, onCancel, isLoading }: Budge
           required
         >
           <option value="" disabled>Selecione um projeto</option>
-          <option value="1">Reforço Escolar</option>
-          <option value="2">Futsal Comunitário</option>
-          <option value="3">Inclusão Digital</option>
-          <option value="4">Saúde em Movimento</option>
+          {projetos.map((projeto) => (
+            <option key={projeto.id} value={projeto.id}>{projeto.nome}</option>
+          ))}
         </select>
       </fieldset>
 

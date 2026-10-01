@@ -39,17 +39,17 @@ export type Lancamento = LancamentoResumido & {
   fimRecorrencia?: FimRecorrencia
 }
 
-/** O que o formulário devolve para criar ou editar. */
+/** O que o formulário devolve para criar ou editar: as referências vão por id. */
 export type NovoLancamento = {
   descricao: string
   tipo: TipoLancamento
   status: StatusLancamento
   valor: number
   data: string
-  categoria: string
-  projeto: string
-  conta: string
-  parceiro?: string
+  categoriaId: number
+  projetoId: number
+  contaId: number
+  parceiroId?: number
   anexos: string[]
   recorrente: boolean
   frequencia?: Frequencia
@@ -63,33 +63,6 @@ export type FiltrosLancamentos = {
   busca?: string
   tipos?: TipoLancamento[]
   status?: StatusLancamento[]
-  categorias?: string[]
-  projetos?: string[]
+  categoriaIds?: number[]
+  projetoIds?: number[]
 }
-
-export const CATEGORIAS_RECEITA = ['Doações', 'Patrocínio', 'Editais', 'Serviços', 'Eventos']
-export const CATEGORIAS_DESPESA = ['Pessoal', 'Infra', 'Marketing', 'Operações', 'Material']
-export const CATEGORIAS = [...CATEGORIAS_RECEITA, ...CATEGORIAS_DESPESA]
-
-export const PROJETOS = [
-  'Geral',
-  'Reforço Escolar',
-  'Futsal Comunitário',
-  'Inclusão Digital',
-  'Saúde em Movimento',
-]
-
-export const CONTAS = [
-  'Conta Corrente — Banco do Brasil',
-  'Poupança — Caixa',
-  'Conta PJ — Sicredi',
-  'Caixa físico',
-]
-
-export const PARCEIROS = [
-  'Parceiro A',
-  'Igreja São José',
-  'Empresa Beta Ltda',
-  'Instituto Horizonte',
-  'Maria Oliveira (PF)',
-]

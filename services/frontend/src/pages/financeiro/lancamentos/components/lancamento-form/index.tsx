@@ -1,17 +1,17 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import {
-  CATEGORIAS_DESPESA,
-  CATEGORIAS_RECEITA,
-  CONTAS,
-  PARCEIROS,
-  PROJETOS,
-  type Frequencia,
-  type Lancamento,
-  type NovoLancamento,
-  type StatusLancamento,
-  type TipoLancamento,
+import type {
+  Frequencia,
+  Lancamento,
+  NovoLancamento,
+  StatusLancamento,
+  TipoLancamento,
 } from '../../../../../api/services/financeiro/lancamentos/types.ts'
+import type {
+  Categoria,
+  Referencia,
+  Referencias,
+} from '../../../../../api/services/financeiro/referencias/types.ts'
 import Button from '../../../../../components/buttons/button/index.tsx'
 import CurrencyField from '../../../../../components/inputs/currency-field/index.tsx'
 import DateField from '../../../../../components/inputs/date-field/index.tsx'
@@ -23,6 +23,8 @@ import TextField from '../../../../../components/inputs/text-field/index.tsx'
 
 export type LancamentoFormProps = {
   initial?: Lancamento
+  /** Categorias, projetos, contas e parceiros que os selects oferecem. */
+  referencias: Referencias
   /** Data sugerida ao criar: o dia de hoje, ou o início do mês que está aberto. */
   dataPadrao: string
   onSubmit: (dados: NovoLancamento) => void
@@ -53,18 +55,31 @@ const FINS_RECORRENCIA = [
   { value: 'data', label: 'Em uma data' },
 ]
 
-const paraOpcoes = (valores: string[]) => valores.map((valor) => ({ value: valor, label: valor }))
+const paraOpcoes = (itens: Referencia[]) => itens.map((item) => ({ value: String(item.id), label: item.nome }))
 
-function estadoInicial(initial: Lancamento | undefined, dataPadrao: string): NovoLancamento {
+/** Entrada usa categoria de receita; saída e planejado, de despesa. */
+function categoriasDoTipo(categorias: Categoria[], tipo: TipoLancamento): Categoria[] {
+  const tipoDaCategoria = tipo === 'entrada' ? 'receita' : 'despesa'
+
+  return categorias.filter((categoria) => categoria.tipo === tipoDaCategoria)
+}
+
+function estadoInicial(
+  initial: Lancamento | undefined,
+  dataPadrao: string,
+  referencias: Referencias,
+): NovoLancamento {
+  const tipo = initial?.tipo ?? 'entrada'
+
   return {
     descricao: initial?.descricao ?? '',
-    tipo: initial?.tipo ?? 'entrada',
+    tipo,
     valor: initial?.valor ?? 0,
     data: initial?.data ?? dataPadrao,
-    categoria: initial?.categoria ?? CATEGORIAS_RECEITA[0],
-    projeto: initial?.projeto ?? PROJETOS[0],
-    conta: initial?.conta ?? CONTAS[0],
-    parceiro: initial?.parceiro,
+    categoriaId: initial?.categoriaId ?? categoriasDoTipo(referencias.categorias, tipo)[0]?.id ?? 0,
+    projetoId: initial?.projetoId ?? referencias.projetos[0]?.id ?? 0,
+    contaId: initial?.contaId ?? referencias.contas[0]?.id ?? 0,
+    parceiroId: initial?.parceiroId,
     anexos: initial?.anexos ?? [],
     recorrente: initial?.recorrente ?? false,
     frequencia: initial?.frequencia ?? 'mensal',
@@ -74,22 +89,32 @@ function estadoInicial(initial: Lancamento | undefined, dataPadrao: string): Nov
 }
 
 /** Formulário de lançamento. Só monta o dado e devolve; quem salva é a página. */
-function LancamentoForm({ initial, dataPadrao, onSubmit, onCancel, loading = false }: LancamentoFormProps) {
-  const [form, setForm] = useState<NovoLancamento>(() => estadoInicial(initial, dataPadrao))
+function LancamentoForm({
+  initial,
+  referencias,
+  dataPadrao,
+  onSubmit,
+  onCancel,
+  loading = false,
+}: LancamentoFormProps) {
+  const [form, setForm] = useState<NovoLancamento>(() => estadoInicial(initial, dataPadrao, referencias))
   const [erros, setErros] = useState<{ descricao?: string; valor?: string; data?: string }>({})
 
-  const categorias = form.tipo === 'entrada' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA
+  const categorias = categoriasDoTipo(referencias.categorias, form.tipo)
 
   const alterar = <Campo extends keyof NovoLancamento>(campo: Campo, valor: NovoLancamento[Campo]) => {
     setForm((atual) => ({ ...atual, [campo]: valor }))
   }
 
-  const alterarTipo = (tipo: string) => {
-    const proximasCategorias = tipo === 'entrada' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA
+  const alterarTipo = (valor: string) => {
+    const tipo = valor as TipoLancamento
+    const proximasCategorias = categoriasDoTipo(referencias.categorias, tipo)
     setForm((atual) => ({
       ...atual,
-      tipo: tipo as TipoLancamento,
-      categoria: proximasCategorias.includes(atual.categoria) ? atual.categoria : proximasCategorias[0],
+      tipo,
+      categoriaId: proximasCategorias.some((categoria) => categoria.id === atual.categoriaId)
+        ? atual.categoriaId
+        : (proximasCategorias[0]?.id ?? 0),
     }))
   }
 
@@ -149,15 +174,15 @@ function LancamentoForm({ initial, dataPadrao, onSubmit, onCancel, loading = fal
           label="Categoria"
           name="categoria"
           options={paraOpcoes(categorias)}
-          value={form.categoria}
-          onChange={(event) => alterar('categoria', event.target.value)}
+          value={String(form.categoriaId)}
+          onChange={(event) => alterar('categoriaId', Number(event.target.value))}
         />
         <Select
           label="Projeto"
           name="projeto"
-          options={paraOpcoes(PROJETOS)}
-          value={form.projeto}
-          onChange={(event) => alterar('projeto', event.target.value)}
+          options={paraOpcoes(referencias.projetos)}
+          value={String(form.projetoId)}
+          onChange={(event) => alterar('projetoId', Number(event.target.value))}
         />
       </div>
 
@@ -165,9 +190,9 @@ function LancamentoForm({ initial, dataPadrao, onSubmit, onCancel, loading = fal
         <Select
           label="Conta / Caixa"
           name="conta"
-          options={paraOpcoes(CONTAS)}
-          value={form.conta}
-          onChange={(event) => alterar('conta', event.target.value)}
+          options={paraOpcoes(referencias.contas)}
+          value={String(form.contaId)}
+          onChange={(event) => alterar('contaId', Number(event.target.value))}
         />
         <Select
           label="Status"
@@ -182,9 +207,9 @@ function LancamentoForm({ initial, dataPadrao, onSubmit, onCancel, loading = fal
         label="Doador / Parceiro"
         name="parceiro"
         placeholder="Nenhum"
-        options={paraOpcoes(PARCEIROS)}
-        value={form.parceiro ?? ''}
-        onChange={(event) => alterar('parceiro', event.target.value || undefined)}
+        options={paraOpcoes(referencias.parceiros)}
+        value={form.parceiroId === undefined ? '' : String(form.parceiroId)}
+        onChange={(event) => alterar('parceiroId', event.target.value ? Number(event.target.value) : undefined)}
       />
 
       <FileInput

@@ -46,6 +46,7 @@ frontend/
     │       │   ├── lancamentos/
     │       │   │   └── criar-lancamento.ts
     │       │   ├── orcamentos/
+    │       │   ├── referencias/  # categorias, contas, parceiros e projetos (filtros e selects)
     │       │   └── visao-geral/  # resumo agregado do mês (obter-resumo.ts)
     │       ├── gestao/
     │       └── projetos/
@@ -260,7 +261,7 @@ da rota raiz e cria o router. A rota raiz fica em `src/root-route.tsx`, e não n
 | `/componentes` | `pages/componentes` — vitrine dos componentes |
 | `/financeiro` | redireciona para `/financeiro/visao-geral` |
 | `/financeiro/visao-geral` | `pages/financeiro/visao-geral` |
-| `/financeiro/lancamentos` | `pages/financeiro/lancamentos` — aceita `?mes=aaaa-mm&categoria=&projeto=&status=` como filtro inicial |
+| `/financeiro/lancamentos` | `pages/financeiro/lancamentos` — aceita `?mes=aaaa-mm&categoriaId=&projetoId=&status=` como filtro inicial |
 | `/financeiro/pendencias` | `pages/financeiro/pendencias` |
 | `/financeiro/orcamento` | `pages/financeiro/orcamento` |
 | `/financeiro/parceiros` | `pages/financeiro/parceiros` |
@@ -288,7 +289,12 @@ Os links são tipados: `<Link to="/financeiro/lancamentos" />` só compila se a 
 Quando uma tela precisa abrir outra já filtrada, a rota de destino declara os filtros com
 `validateSearch` (e descarta o que for inválido), e a tela lê com
 `getRouteApi('<rota>').useSearch()`. Exemplo: a Visão Geral do financeiro abre
-`/financeiro/lancamentos?mes=2026-08&categoria=Infra`.
+`/financeiro/lancamentos?mes=2026-08&categoriaId=7`. Referências vão na URL **pelo id**, e não
+pelo nome: é o id que a API filtra.
+
+As opções de filtro e de select do financeiro (categorias, projetos, contas e parceiros) vêm da
+API, por `api/services/financeiro/referencias`. Nenhuma tela guarda essas listas fixas no
+código. Quem precisa das quatro de uma vez usa o hook `pages/financeiro/use-referencias.ts`.
 
 Telas **compõem componentes de `components/`**. Se você está escrevendo um botão, tabela ou
 dropdown dentro de uma página, ele provavelmente deveria estar em `components/`.
