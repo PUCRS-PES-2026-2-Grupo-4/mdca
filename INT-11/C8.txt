@@ -1,0 +1,22 @@
+$ npm run build   # sem a flag
+dist/index.html                   0.83 kB │ gzip:   0.44 kB
+dist/assets/index-B9msmUMe.css  135.23 kB │ gzip:  19.88 kB
+dist/assets/index-CcxmXxZf.js   458.67 kB │ gzip: 136.34 kB
+✓ built in 225ms
+
+$ ls dist/assets
+index-B9msmUMe.css
+index-CcxmXxZf.js
+
+$ grep -rlE "setupWorker|Mocking enabled" dist/assets | wc -l
+       0
+
+$ npx vite build --mode mock   # com o mock
+dist/index.html                    0.83 kB │ gzip:   0.44 kB
+dist/assets/index-B9msmUMe.css   135.23 kB │ gzip:  19.88 kB
+dist/assets/browser-CQyP8xwI.js  391.32 kB │ gzip: 152.28 kB
+dist/assets/index-D2XofiVz.js    460.44 kB │ gzip: 137.13 kB
+✓ built in 173ms
+
+$ grep -rlE "Mocking enabled" dist/assets
+dist/assets/browser-CQyP8xwI.js
