@@ -12,6 +12,9 @@ import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
+import FilterBar from '../../../components/filters/filter-bar/index.tsx'
+import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
+import PeriodStepper from '../../../components/filters/period-stepper/index.tsx'
 
 type Financiador = {
   cnpj: string
@@ -120,12 +123,36 @@ const formVazio: ProjetoFormState = {
   financiadorCnpj: '',
 }
 
-function obterMesAnoAtual(): string {
-  const formatado = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date())
+function formatarMesAno(data: Date): string {
+  const formatado = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(data)
   return formatado.charAt(0).toUpperCase() + formatado.slice(1)
 }
 
+function obterMesAnoAtual(): string {
+  return formatarMesAno(new Date())
+}
+
+function converterData(valor?: string): Date | null {
+  if (!valor) return null
+  const [dia, mes, ano] = valor.split('/').map(Number)
+  if (!dia || !mes || !ano) return null
+  return new Date(ano, mes - 1, dia)
+}
+
+// Busca sem diferenciar maiúsculas nem acentos.
+function normalizarTexto(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
 function GestaoProjetos() {
+  const [busca, setBusca] = useState('')
+  const [filtroTipos, setFiltroTipos] = useState<string[]>([])
+  const [filtroFinanciadores, setFiltroFinanciadores] = useState<string[]>([])
+  // Primeiro dia do mês selecionado; null significa "todos os períodos".
+  const [periodo, setPeriodo] = useState<Date | null>(null)
   const [theme, setTheme] = useTheme()
   const [projetos, setProjetos] = useState<Projeto[]>(projetosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
@@ -133,6 +160,54 @@ function GestaoProjetos() {
   const [form, setForm] = useState<ProjetoFormState>(formVazio)
   const [erros, setErros] = useState<Partial<Record<keyof ProjetoFormState, string>>>({})
   const [projetoParaExcluir, setProjetoParaExcluir] = useState<Projeto | null>(null)
+
+  const alternarItem = (valor: string, setLista: (fn: (atual: string[]) => string[]) => void) =>
+    setLista((atual) => (atual.includes(valor) ? atual.filter((item) => item !== valor) : [...atual, valor]))
+
+  const alternarFiltroTipo = (valor: string) => alternarItem(valor, setFiltroTipos)
+  const alternarFiltroFinanciador = (valor: string) => alternarItem(valor, setFiltroFinanciadores)
+
+  const deslocarPeriodo = (passo: number) => {
+    setPeriodo((atual) => {
+      const hoje = new Date()
+      // A primeira interação parte do mês atual.
+      if (atual === null) return new Date(hoje.getFullYear(), hoje.getMonth(), 1)
+      return new Date(atual.getFullYear(), atual.getMonth() + passo, 1)
+    })
+  }
+
+  const limparFiltros = () => {
+    setBusca('')
+    setFiltroTipos([])
+    setFiltroFinanciadores([])
+    setPeriodo(null)
+  }
+
+  const totalFiltrosAtivos =
+    (busca.trim() ? 1 : 0) + filtroTipos.length + filtroFinanciadores.length + (periodo ? 1 : 0)
+
+  const projetosFiltrados = projetos.filter((projeto) => {
+    const passaBusca =
+      !busca.trim() || normalizarTexto(projeto.nome).includes(normalizarTexto(busca.trim()))
+
+    const passaTipo = filtroTipos.length === 0 || filtroTipos.includes(projeto.tipo)
+
+    const passaFinanciador =
+      filtroFinanciadores.length === 0 ||
+      (projeto.financiadorCnpj !== undefined && filtroFinanciadores.includes(projeto.financiadorCnpj))
+
+    let passaPeriodo = true
+    if (periodo) {
+      const inicioDoMes = periodo
+      const fimDoMes = new Date(periodo.getFullYear(), periodo.getMonth() + 1, 0)
+      const inicio = converterData(projeto.dataInicio)
+      const fim = converterData(projeto.dataFim)
+      // O projeto aparece se estiver ativo em algum dia do mês.
+      passaPeriodo = (inicio === null || inicio <= fimDoMes) && (fim === null || fim >= inicioDoMes)
+    }
+
+    return passaBusca && passaTipo && passaFinanciador && passaPeriodo
+  })
 
   const abrirModalCriacao = () => {
     setProjetoEmEdicaoId(null)
@@ -255,35 +330,86 @@ function GestaoProjetos() {
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
       {/* <header className="flex items-start justify-between"> */}
-      <header>
-        <PageHeader title="Projetos" subtitle={obterMesAnoAtual()} />
-        <ActionBar leftContent={
-          <></>
+      <PageHeader title="Projetos" subtitle={obterMesAnoAtual()} />
+      
+      <ActionBar
+        leftContent={
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-start gap-2">
+            <div className="w-56 max-w-full">
+              <TextField
+                label=""
+                size="sm"
+                placeholder="Buscar por título"
+                value={busca}
+                onChange={(event) => setBusca(event.target.value)}
+              />
+            </div>
+
+            <FilterMenu
+              label="Tipo"
+              options={tipoOptions}
+              selected={filtroTipos}
+              onToggle={alternarFiltroTipo}
+            />
+            <FilterMenu
+              label="Financiador"
+              options={financiadorOptions}
+              selected={filtroFinanciadores}
+              onToggle={alternarFiltroFinanciador}
+            />
+
+            <PeriodStepper
+              label={periodo ? formatarMesAno(periodo) : 'Todos os períodos'}
+              onPrevious={() => deslocarPeriodo(-1)}
+              onNext={() => deslocarPeriodo(1)}
+              previousLabel="Mês anterior"
+              nextLabel="Próximo mês"
+            />
+
+            {totalFiltrosAtivos > 0 && (
+              <Button type="button" variant="ghost" size="sm" onClick={limparFiltros}>
+                Limpar filtros
+              </Button>
+            )}
+          </div>
         }
         rightContent={
-          <>
-          <ThemeToggle theme={theme} onChange={setTheme} />
-          <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
-            + Novo Projeto
-          </Button>
-          </>
-
-        }/>
-      </header>
+          <div className="flex shrink-0 items-center gap-2">
+            <ThemeToggle theme={theme} onChange={setTheme} />
+            <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
+              + Novo Projeto
+            </Button>
+          </div>
+        }
+      />
 
       <Card
         title={<span className="text-sm font-semibold uppercase tracking-wide">Todos os projetos</span>}
-        actions={<span className="text-sm text-base-content/60">{projetos.length} projetos</span>}
+        actions={
+          <span className="text-sm text-base-content/60">
+            {projetosFiltrados.length} de {projetos.length} projetos
+          </span>
+        }
       >
         <DataTable
           columns={columns}
-          rows={projetos}
+          rows={projetosFiltrados}
           getRowId={(row) => row.id}
-          emptyMessage="Nenhum projeto cadastrado ainda."
+          emptyMessage={
+            totalFiltrosAtivos > 0
+              ? 'Nenhum projeto encontrado com esses filtros.'
+              : 'Nenhum projeto cadastrado ainda.'
+          }
           emptyAction={
-            <Button color="primary" size="sm" onClick={abrirModalCriacao}>
-              + Novo Projeto
-            </Button>
+            totalFiltrosAtivos > 0 ? (
+              <Button size="sm" variant="outline" onClick={limparFiltros}>
+                Limpar filtros
+              </Button>
+            ) : (
+              <Button color="primary" size="sm" onClick={abrirModalCriacao}>
+                + Novo Projeto
+              </Button>
+            )
           }
         />
       </Card>
