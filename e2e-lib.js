@@ -73,6 +73,32 @@ async (page) => {
     const ir = (item) => page.getByRole('complementary').getByRole('link', { name: item, exact: true }).click()
     const linha = (descricao) => page.locator('li', { hasText: descricao }).first()
 
+    /** Menu de filtro (dropdown com checkboxes) da barra de filtros. */
+    const menu = (rotulo) => {
+      const botao = page.locator('section[aria-label="Filtros"]').getByRole('button', { name: new RegExp(`^${rotulo}`) }).first()
+      const caixa = botao.locator('xpath=..')
+      const fechar = () => page.getByRole('heading', { level: 1 }).first().click()
+      return {
+        botao,
+        desabilitado: async () => (await botao.getAttribute('aria-disabled')) === 'true',
+        esperarHabilitado: () => caixa.locator('[role="button"][aria-disabled="false"]').waitFor(),
+        opcoes: async () => (await caixa.locator('li').allInnerTexts()).map((opcao) => opcao.trim()),
+        abrir: () => botao.click(),
+        fechar,
+        marcar: async (opcao) => {
+          await botao.click()
+          await caixa.getByText(opcao, { exact: true }).click()
+          await fechar()
+        },
+      }
+    }
+
+    /** Um filtro ativo aparece como chip na barra de filtros, depois do rótulo "ATIVOS". */
+    const temChip = async (rotulo) => {
+      const barra = await page.locator('section[aria-label="Filtros"]').innerText()
+      return (barra.split(/ATIVOS/i)[1] ?? '').includes(rotulo)
+    }
+
     async function gravar() {
       await page.screencast.start({ path: `${DIR}/walkthrough.webm` })
     }
@@ -83,7 +109,7 @@ async (page) => {
       return JSON.stringify(resultados, null, 1)
     }
 
-    return { DIR, MOCK, SEM_MOCK, conferir, texto, temNaTela, legenda, semLegenda, captura, cenario, falhar, limparFalhas, zerarRequisicoes, requisicoes, ir, linha, gravar, terminar }
+    return { DIR, MOCK, SEM_MOCK, conferir, texto, temNaTela, legenda, semLegenda, captura, cenario, falhar, limparFalhas, zerarRequisicoes, requisicoes, ir, linha, menu, temChip, gravar, terminar }
   }
   return 'biblioteca E2E carregada'
 }
