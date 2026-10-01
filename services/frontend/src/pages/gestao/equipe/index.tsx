@@ -14,7 +14,7 @@ import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
-import SegmentedControl from '../../../components/inputs/segmented-control/index.tsx'
+import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
 
 type TipoMembro = 'funcionario' | 'voluntario'
 
@@ -35,8 +35,6 @@ const tipoConfig: Record<TipoMembro, { label: string; color: StatusBadgeColor }>
 }
 
 const tipoOptions = Object.entries(tipoConfig).map(([value, { label }]) => ({ value, label }))
-type FiltroTipo = TipoMembro | 'todos'
-const filtroTipoOptions = [{ value: 'todos', label: 'Todos' }, ...tipoOptions]
 
 // Mock local dos projetos existentes, só para preencher "Projetos vinculados".
 const projetosDisponiveis = [
@@ -140,7 +138,8 @@ function obterIniciais(nome: string): string {
 }
 
 function GestaoEquipe() {
-  const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todos')
+  const [filtroTipos, setFiltroTipos] = useState<TipoMembro[]>([])
+  const [filtroProjetos, setFiltroProjetos] = useState<string[]>([])
   const [theme, setTheme] = useTheme()
   const [membros, setMembros] = useState<Membro[]>(membrosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
@@ -183,6 +182,26 @@ function GestaoEquipe() {
     setMembros((atual) => atual.filter((item) => item.cpf !== membroParaExcluir.cpf))
     setMembroParaExcluir(null)
   }
+
+  const alternarFiltroTipo = (valor: string) => {
+    const tipo = valor as TipoMembro
+    setFiltroTipos((atual) =>
+      atual.includes(tipo) ? atual.filter((item) => item !== tipo) : [...atual, tipo],
+    )
+  }
+
+  const alternarFiltroProjeto = (projeto: string) => {
+    setFiltroProjetos((atual) =>
+      atual.includes(projeto) ? atual.filter((item) => item !== projeto) : [...atual, projeto],
+    )
+  }
+
+  const limparFiltros = () => {
+    setFiltroTipos([])
+    setFiltroProjetos([])
+  }
+
+  const temFiltroAtivo = filtroTipos.length > 0 || filtroProjetos.length > 0
 
   function atualizarCampo<K extends keyof MembroFormState>(campo: K) {
     return (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -237,10 +256,14 @@ function GestaoEquipe() {
 
     setModalAberto(false)
   }
-
-  const membrosFiltrados = membros.filter(
-    (membro) => filtroTipo === 'todos' || membro.tipo === filtroTipo,
-  )
+ 
+  const membrosFiltrados = membros.filter((membro) => {
+    const passaTipo = filtroTipos.length === 0 || filtroTipos.includes(membro.tipo)
+    const passaProjeto =
+      filtroProjetos.length === 0 ||
+      membro.projetosVinculados.some((projeto) => filtroProjetos.includes(projeto))
+    return passaTipo && passaProjeto
+  })
 
   const columns: DataTableColumn<Membro>[] = [
     {
@@ -293,31 +316,41 @@ function GestaoEquipe() {
 
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
-      <header>
-        <PageHeader title="Equipe" subtitle={obterMesAnoAtual()} />
-        <div className="mt-2 justify-end">
-          <ActionBar leftContent={
-            <>
-              <SegmentedControl
-                name="filtro-tipo"
-                options={filtroTipoOptions}
-                value={filtroTipo}
-                onChange={(valor) => setFiltroTipo(valor as FiltroTipo)}
-                size="sm"
-                color="primary"
-              />
-            </>
-          }
-          rightContent={
-            <>
-            <ThemeToggle theme={theme} onChange={setTheme} />
-            <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
-              + Cadastrar
-            </Button>
-            </>
-          }/>
-        </div>
-      </header>
+      <PageHeader title="Equipe" subtitle={obterMesAnoAtual()} />
+      <div className="mt-2 justify-end">
+        <ActionBar leftContent={
+          <>
+            <Card title={'Filtros'}>
+              <div className="flex flex-wrap items-center gap-2">
+                <FilterMenu
+                  label="Tipo"
+                  options={tipoOptions}
+                  selected={filtroTipos}
+                  onToggle={alternarFiltroTipo}
+                />
+                <FilterMenu
+                  label="Projetos"
+                  options={projetosDisponiveis}
+                  selected={filtroProjetos}
+                  onToggle={alternarFiltroProjeto}
+                />
+                <Button type="button" size="sm" onClick={limparFiltros}>
+                  Limpar filtros
+                </Button>
+              </div>
+            </Card>
+          </>
+        }
+        rightContent={
+          <>
+          <ThemeToggle theme={theme} onChange={setTheme} />
+          <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
+            + Cadastrar
+          </Button>
+          </>
+        }/>
+      </div>
+
 
       <Card
         title={<span className="text-sm font-semibold uppercase tracking-wide">Funcionários e voluntários</span>}
@@ -327,11 +360,21 @@ function GestaoEquipe() {
           columns={columns}
           rows={membrosFiltrados}
           getRowId={(row) => row.cpf}
-          emptyMessage="Nenhum membro cadastrado ainda."
+          emptyMessage={
+            temFiltroAtivo
+              ? 'Nenhum membro encontrado com esses filtros.'
+              : 'Nenhum membro cadastrado ainda.'
+          }
           emptyAction={
-            <Button color="primary" size="sm" onClick={abrirModalCriacao}>
-              + Cadastrar
-            </Button>
+            temFiltroAtivo ? (
+              <Button size="sm" variant="outline" onClick={limparFiltros}>
+                Limpar filtros
+              </Button>
+            ) : (
+              <Button color="primary" size="sm" onClick={abrirModalCriacao}>
+                + Cadastrar
+              </Button>
+            )
           }
         />
       </Card>
