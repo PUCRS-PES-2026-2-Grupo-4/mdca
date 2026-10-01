@@ -1,8 +1,10 @@
 import { delay, http, HttpResponse } from 'msw'
-import type { TransactionSearchResponseDto } from '../../api/services/financeiro/contrato.ts'
+import type { PaymentResponseDto, TransactionSearchResponseDto } from '../../api/services/financeiro/contrato.ts'
 import { calcularMetricas } from '../calculos/metricas.ts'
+import { registrarPagamento } from '../calculos/pagamento.ts'
 import { normalizar } from '../calculos/texto.ts'
 import { db } from '../db.ts'
+import { hoje } from '../relogio.ts'
 import type { LinhaTransacao, StatusDeTransacao, TipoDeTransacao } from '../semente.ts'
 import { dinheiro, paraTransactionDetail } from '../serializar.ts'
 import { EntradaInvalida, motivoObrigatorio, validarTransactionInput } from '../validacao.ts'
@@ -158,5 +160,38 @@ export const transacoes = [
     const reativada = db.transacoes.atualizar(atual.id, { status: 'pendente', cancelReason: null })
 
     return HttpResponse.json(paraTransactionDetail(reativada!))
+  }),
+  // Contrato 2.1: registrar como pago. Cria a transação efetiva e consome (ou avança) a pendência.
+  http.post(rota('/transactions/:id/payment'), async ({ params, request }) => {
+    await delay()
+
+    const pendente = db.transacoes.obter(Number(params.id))
+    if (!pendente) return erro(404, NAO_ENCONTRADO)
+    if (pendente.status !== 'pendente') return erro(409, 'Só é possível registrar o pagamento de um lançamento pendente.')
+
+    // O corpo é opcional: sem `date`, o pagamento é de hoje.
+    const corpo = (await request.json().catch(() => null)) as { date?: unknown } | null
+    const data = corpo?.date ?? hoje()
+    if (typeof data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data))) {
+      return erro(400, 'date inválida. Use yyyy-mm-dd.')
+    }
+
+    const pagamento = registrarPagamento(pendente, data)
+    const paga = db.transacoes.inserir(pagamento.paga)
+    let restante: LinhaTransacao | undefined
+    if (pagamento.pendente) {
+      restante = db.transacoes.atualizar(pendente.id, pagamento.pendente)
+    } else {
+      // Os comprovantes da pendência passam a ser do lançamento que a substitui.
+      for (const anexo of db.anexos.daTransacao(pendente.id)) db.anexos.atualizar(anexo.id, { transactionId: paga.id })
+      db.transacoes.remover(pendente.id)
+    }
+
+    const resposta: PaymentResponseDto = {
+      transaction: paraTransactionDetail(paga),
+      pending: restante ? paraTransactionDetail(restante) : null,
+    }
+
+    return HttpResponse.json(resposta)
   }),
 ]

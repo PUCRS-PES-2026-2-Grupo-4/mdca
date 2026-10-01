@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { mensagemDeErro } from '../../../api/client/index.ts'
+import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
 import type { LancamentoResumido } from '../../../api/services/financeiro/lancamentos/types.ts'
 import { pendenciasQueryOptions } from '../../../api/services/financeiro/pendencias/buscar-pendencias.ts'
+import { registrarPagamento } from '../../../api/services/financeiro/pendencias/registrar-pagamento.ts'
 import type {
   GrupoDePendencias,
   PeriodoDePendencias,
@@ -20,6 +22,7 @@ import StatusBadge from '../../../components/badges/status-badge/index.tsx'
 import LineChart from '../../../components/charts/line-chart/index.tsx'
 import StatCard, { type StatCardTone } from '../../../components/cards/stat-card/index.tsx'
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
+import { useToast } from '../../../components/feedback/toast/toast-context.ts'
 import { ArrowUp, ArrowDown } from '../../../components/icons/arrow-icons/index.tsx'
 import { Download } from '../../../components/icons/download-icon/index.tsx'
 import { formatarMoeda, isoParaBR, mesPorExtenso } from '../../../lib/format.ts'
@@ -67,6 +70,8 @@ function tomDoSaldo(valor: number): StatCardTone {
 export default function PendenciasPage() {
   const [periodo, setPeriodo] = useState<PeriodoDePendencias>('30d')
   const [projeto, setProjeto] = useState(TODOS_OS_PROJETOS)
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
 
   const { data, isPending, isError, error, isFetching, refetch } = useQuery(
     pendenciasQueryOptions({
@@ -102,19 +107,15 @@ export default function PendenciasPage() {
     saldo: ponto.saldo,
   }))
 
-  const handleRegistrarPagamento = (id: number) => {
-    /*
-     * -------------------------------------------------------------
-     * INTEGRAÇÃO COM A API (Quando o backend estiver pronto)
-     * -------------------------------------------------------------
-     * REGRA DE NEGÓCIO: A ação de "Registrar/Marcar como pago" não
-     * deve apenas alterar o status da pendência. O backend (ou a
-     * mutation enviada pelo frontend) deve gerar um novo 'lançamento'
-     * financeiro automaticamente, herdando TODAS as informações da
-     * pendência (valor, tipo, projeto, metadados, etc).
-     */
-    console.log('Registrar pagamento da pendência:', id)
-  }
+  // O backend cria o lançamento pago a partir da pendência; aqui só se pede e se recarrega.
+  const pagar = useMutation({
+    mutationFn: (id: number) => registrarPagamento(id),
+    onSuccess: async ({ lancamento }) => {
+      await invalidarFinanceiro(queryClient)
+      showToast(lancamento.tipo === 'entrada' ? 'Recebimento registrado.' : 'Pagamento registrado.')
+    },
+    onError: (erro) => showToast(mensagemDeErro(erro), 'error'),
+  })
 
   return (
     <div className="flex flex-col gap-8 p-6 md:p-8 max-w-7xl mx-auto">
@@ -260,7 +261,9 @@ export default function PendenciasPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => handleRegistrarPagamento(item.id)}
+                              loading={pagar.isPending && pagar.variables === item.id}
+                              disabled={pagar.isPending}
+                              onClick={() => pagar.mutate(item.id)}
                             >
                               {item.tipo === 'entrada'
                                 ? 'Registrar pago'
