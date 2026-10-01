@@ -105,3 +105,20 @@ export type VisaoGeralResponseDto = {
   byProject: ProjectResultDto[]
   totalByProject: Omit<ProjectResultDto, 'projectId' | 'projectName'>
 }
+
+export type PendingPeriodDto = 'atrasadas' | 'hoje' | '7d' | '30d' | 'todas'
+
+/** Resposta de `GET /transactions/pending/search`: a lista agrupada, os cards e o gráfico. */
+export type PendingSearchResponseDto = {
+  today: string
+  total: number
+  /** Agrupadas pelo vencimento; a chave é a data ou `atrasadas`, que vem primeiro. */
+  groups: { key: string; items: TransactionSummaryDto[] }[]
+  metrics: {
+    currentBalance: string
+    receivable: string
+    payable: string
+    projectedBalance30d: string
+  }
+  projection: { milestone: string; balance: string }[]
+}
