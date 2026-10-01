@@ -20,6 +20,7 @@ import SegmentedControl from '../../../../../components/inputs/segmented-control
 import Select from '../../../../../components/inputs/select/index.tsx'
 import Switch from '../../../../../components/inputs/switch/index.tsx'
 import TextField from '../../../../../components/inputs/text-field/index.tsx'
+import { useAnexos } from './use-anexos.ts'
 
 export type LancamentoFormProps = {
   initial?: Lancamento
@@ -27,7 +28,8 @@ export type LancamentoFormProps = {
   referencias: Referencias
   /** Data sugerida ao criar: o dia de hoje, ou o início do mês que está aberto. */
   dataPadrao: string
-  onSubmit: (dados: NovoLancamento) => void
+  /** `arquivos` só vem ao criar: são os anexos escolhidos, para enviar depois que o lançamento existir. */
+  onSubmit: (dados: NovoLancamento, arquivos: File[]) => void
   onCancel: () => void
   loading?: boolean
 }
@@ -80,7 +82,6 @@ function estadoInicial(
     projetoId: initial?.projetoId ?? referencias.projetos[0]?.id ?? 0,
     contaId: initial?.contaId ?? referencias.contas[0]?.id ?? 0,
     parceiroId: initial?.parceiroId,
-    anexos: initial?.anexos ?? [],
     recorrente: initial?.recorrente ?? false,
     frequencia: initial?.frequencia ?? 'mensal',
     fimRecorrencia: initial?.fimRecorrencia ?? { modo: 'nunca' },
@@ -88,7 +89,10 @@ function estadoInicial(
   }
 }
 
-/** Formulário de lançamento. Só monta o dado e devolve; quem salva é a página. */
+/**
+ * Formulário de lançamento. Monta o dado e devolve; quem salva é a página.
+ * A exceção são os anexos de um lançamento que já existe: sobem e saem na hora (veja `use-anexos.ts`).
+ */
 function LancamentoForm({
   initial,
   referencias,
@@ -99,6 +103,7 @@ function LancamentoForm({
 }: LancamentoFormProps) {
   const [form, setForm] = useState<NovoLancamento>(() => estadoInicial(initial, dataPadrao, referencias))
   const [erros, setErros] = useState<{ descricao?: string; valor?: string; data?: string }>({})
+  const anexos = useAnexos(initial)
 
   const categorias = categoriasDoTipo(referencias.categorias, form.tipo)
 
@@ -129,7 +134,7 @@ function LancamentoForm({
     setErros(novosErros)
     if (Object.keys(novosErros).length > 0) return
 
-    onSubmit({ ...form, descricao: form.descricao.trim() })
+    onSubmit({ ...form, descricao: form.descricao.trim() }, anexos.naFila)
   }
 
   return (
@@ -215,12 +220,21 @@ function LancamentoForm({
       <FileInput
         label="Anexos"
         name="anexos"
-        files={form.anexos}
-        hint="Nota fiscal, comprovante ou contrato."
-        onAdd={(arquivos) =>
-          alterar('anexos', [...form.anexos, ...Array.from(arquivos).map((arquivo) => arquivo.name)])
+        accept=".pdf,.png,.jpg,.jpeg"
+        files={anexos.itens.map((item) => ({
+          id: item.chave,
+          name: item.nome,
+          href: item.url,
+          status: item.estado === 'enviando' ? 'uploading' : item.estado === 'erro' ? 'error' : undefined,
+          message: item.mensagem,
+        }))}
+        hint={
+          initial
+            ? 'Nota fiscal, comprovante ou contrato (PDF, PNG ou JPG). Anexar e remover valem na hora.'
+            : 'Nota fiscal, comprovante ou contrato (PDF, PNG ou JPG). Enviados ao salvar.'
         }
-        onRemove={(nome) => alterar('anexos', form.anexos.filter((anexo) => anexo !== nome))}
+        onAdd={anexos.adicionar}
+        onRemove={(chave) => void anexos.remover(chave)}
       />
 
       <div className="rounded-box border border-base-300 bg-base-300/40 p-4">
@@ -279,10 +293,11 @@ function LancamentoForm({
       </div>
 
       <div className="mt-4 flex justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel}>
+        {/* Sem `type`, um botão dentro de <form> é de envio: cancelar tentaria salvar. */}
+        <Button type="button" variant="ghost" onClick={onCancel}>
           Cancelar
         </Button>
-        <Button type="submit" color="secondary" loading={loading}>
+        <Button type="submit" color="secondary" loading={loading} disabled={anexos.ocupado}>
           Salvar
         </Button>
       </div>

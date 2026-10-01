@@ -33,7 +33,7 @@ function paraLegado(linha: LinhaTransacao): Lancamento {
     contaId: linha.accountId,
     conta: nomeDe(db.contas.listar(), linha.accountId),
     recorrente: linha.recurrence !== null,
-    anexos: db.anexos.daTransacao(linha.id).map((anexo) => anexo.name),
+    anexos: db.anexos.daTransacao(linha.id).map((anexo) => ({ id: anexo.id, nome: anexo.name, url: anexo.url })),
   }
 
   if (linha.partnerId !== null) {
@@ -84,20 +84,6 @@ function doLegado(dados: Mudancas): Partial<Omit<LinhaTransacao, 'id'>> {
   return linha
 }
 
-/** Os anexos de hoje são só nomes: mantém os que continuam na lista, tira e cria o resto. */
-function sincronizarAnexos(transactionId: number, nomes: string[]): void {
-  const atuais = db.anexos.daTransacao(transactionId)
-
-  for (const anexo of atuais) {
-    if (!nomes.includes(anexo.name)) db.anexos.remover(anexo.id)
-  }
-  for (const nome of nomes) {
-    if (!atuais.some((anexo) => anexo.name === nome)) {
-      db.anexos.inserir({ transactionId, name: nome, url: '' })
-    }
-  }
-}
-
 /** Os projetos, na ordem das telas. Só para o resumo, enquanto ele é calculado aqui no cliente. */
 export function lerProjetos(): { id: number; nome: string }[] {
   return db.projetos.listar().map((projeto) => ({ id: projeto.id, nome: projeto.name }))
@@ -115,7 +101,6 @@ export function inserirLancamento(dados: NovoLancamento): Lancamento {
     cancelReason: null,
     ...(doLegado(dados) as Omit<LinhaTransacao, 'id' | 'partnerId' | 'notes' | 'recurrence' | 'cancelReason'>),
   })
-  sincronizarAnexos(linha.id, dados.anexos)
 
   return paraLegado(linha)
 }
@@ -123,8 +108,6 @@ export function inserirLancamento(dados: NovoLancamento): Lancamento {
 export function substituirLancamento(id: number, dados: Mudancas): Lancamento {
   const linha = db.transacoes.atualizar(id, doLegado(dados))
   if (!linha) throw new Error(`Lançamento ${id} não encontrado.`)
-
-  if (dados.anexos) sincronizarAnexos(linha.id, dados.anexos)
 
   return paraLegado(linha)
 }

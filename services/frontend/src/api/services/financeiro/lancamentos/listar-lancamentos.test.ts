@@ -22,7 +22,7 @@ describe('busca de lançamentos (GET /transactions/search)', () => {
       projeto: 'Inclusão Digital',
       contaId: 1,
       conta: 'Conta Corrente — Banco do Brasil',
-      anexos: ['NF-2891.pdf'],
+      anexos: [{ id: 1, nome: 'NF-2891.pdf', url: expect.stringMatching(/^blob:/) }],
       recorrente: false,
     })
   })

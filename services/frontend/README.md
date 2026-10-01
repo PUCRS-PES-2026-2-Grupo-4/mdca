@@ -375,7 +375,7 @@ itens por prop.
 | `inputs/textarea` | Texto longo |
 | `inputs/checkbox` · `inputs/switch` | Marcação e alternância |
 | `inputs/segmented-control` | Escolha única entre poucas opções (rádios no `join`) |
-| `inputs/file-input` | Seleção de arquivos com lista do que foi anexado |
+| `inputs/file-input` | Seleção de arquivos com a lista do que foi escolhido; cada item pode ter link, envio em andamento ou erro (`files`, `onAdd`, `onRemove`) |
 | `inputs/field-message` | Linha de ajuda ou erro abaixo de um campo |
 | `layout/sidebar` | Navegação lateral do módulo |
 | `layout/page-header` | Título e subtítulo da tela |
