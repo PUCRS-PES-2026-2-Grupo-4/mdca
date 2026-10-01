@@ -1,5 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import { db } from '../db.ts'
+import { hoje } from '../relogio.ts'
 import { rota } from './rota.ts'
 
 /**
@@ -7,6 +8,13 @@ import { rota } from './rota.ts'
  * Devolvem arrays simples, na ordem em que as telas mostram.
  */
 export const referencias = [
+  // A data de hoje do backend: as telas não confiam no relógio do navegador.
+  http.get(rota('/today'), async () => {
+    await delay()
+
+    return HttpResponse.json({ today: hoje() })
+  }),
+
   http.get(rota('/categories'), async () => {
     await delay()
 

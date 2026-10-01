@@ -19,6 +19,7 @@ import { LegendItem } from '../../../components/data-display/legend'
 import { Modal } from '../../../components/modals/modal'
 import { BudgetForm } from './components/budget-form'
 import type { BudgetFormData } from './components/budget-form'
+import Button from '../../../components/buttons/button/index.tsx'
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
 import { mesPorExtensoDoMes } from '../../../lib/format.ts'
@@ -42,7 +43,8 @@ export default function FinanceiroOrcamento() {
   // Sem mês: o backend usa o mês corrente e diz qual foi, para o subtítulo.
   const { data: busca, isPending, isError, error, isFetching, refetch } = useQuery(orcamentosQueryOptions())
   const budgets = busca?.orcamentos ?? []
-  const { data: projetos } = useQuery(projetosQueryOptions())
+  const projetosQuery = useQuery(projetosQueryOptions())
+  const projetos = projetosQuery.data
 
   // A Visão Geral mostra o uso dos orçamentos; o resumo dela também precisa ser recarregado.
   const invalidar = () => invalidarFinanceiro(queryClient)
@@ -125,6 +127,16 @@ export default function FinanceiroOrcamento() {
           }
         />
       </div>
+
+      {/* Sem os projetos não dá para criar nem editar: avisa, em vez de só deixar o botão desabilitado. */}
+      {projetosQuery.isError && (
+        <p role="alert" className="-mt-6 flex flex-wrap items-center gap-2 text-sm text-error">
+          Não foi possível carregar os projetos: {mensagemDeErro(projetosQuery.error)}
+          <Button size="sm" variant="ghost" loading={projetosQuery.isFetching} onClick={() => void projetosQuery.refetch()}>
+            Tentar de novo
+          </Button>
+        </p>
+      )}
 
       {isError ? (
         <ErrorState

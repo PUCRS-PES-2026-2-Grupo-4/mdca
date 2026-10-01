@@ -7,7 +7,6 @@ import { atualizarLancamento } from '../../../api/services/financeiro/lancamento
 import { cancelarLancamento } from '../../../api/services/financeiro/lancamentos/cancelar-lancamento.ts'
 import { criarLancamento } from '../../../api/services/financeiro/lancamentos/criar-lancamento.ts'
 import { excluirLancamento } from '../../../api/services/financeiro/lancamentos/excluir-lancamento.ts'
-import { HOJE_MOCK } from '../../../api/services/financeiro/lancamentos/mock-db.ts'
 import { lancamentosQueryOptions } from '../../../api/services/financeiro/lancamentos/listar-lancamentos.ts'
 import { reativarLancamento } from '../../../api/services/financeiro/lancamentos/reativar-lancamento.ts'
 import { mensagemDeErro } from '../../../api/client/index.ts'
@@ -40,7 +39,8 @@ import List from '../../../components/lists/list/index.tsx'
 import ListRow from '../../../components/lists/list-row/index.tsx'
 import ConfirmDialog from '../../../components/modals/confirm-dialog/index.tsx'
 import { Modal } from '../../../components/modals/modal/index.tsx'
-import { formatarMoeda, isoParaBR, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
+import { formatarMoeda, isoParaBR, mesDaData, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
+import { ComHoje } from '../com-hoje.tsx'
 import { useDebouncedValue } from '../../../lib/use-debounced-value.ts'
 import LancamentoForm from './components/lancamento-form/index.tsx'
 import type { LancamentosSearch } from '../route.tsx'
@@ -92,22 +92,21 @@ const ICONES_POR_TIPO: Record<TipoLancamento, string> = {
 
 type AcaoComMotivo = { lancamento: Lancamento; tipo: 'cancelar' | 'excluir' }
 
-// Enquanto o backend não existe, o "hoje" vem do mock.
-const HOJE = HOJE_MOCK
-const MES_INICIAL = HOJE.slice(0, 7)
-
 const rota = getRouteApi('/financeiro/lancamentos')
 
 type FinanceiroLancamentosProps = {
   /** Filtros vindos da URL (ex.: um clique na Visão Geral); valem como estado inicial. */
   inicial: LancamentosSearch
+  /** Data de hoje (ISO) segundo o backend: define o mês em que a tela abre. */
+  hoje: string
 }
 
-function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
+function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
-  const [mes, setMes] = useState(inicial.mes ?? MES_INICIAL)
+  const mesDeHoje = mesDaData(hoje)
+  const [mes, setMes] = useState(inicial.mes ?? mesDeHoje)
   const [busca, setBusca] = useState('')
   const buscaAtrasada = useDebouncedValue(busca)
   const [tipos, setTipos] = useState<TipoLancamento[]>([])
@@ -509,7 +508,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
             key={emEdicao?.id ?? `novo-${mes}`}
             initial={emEdicao ?? undefined}
             referencias={referencias}
-            dataPadrao={mes === MES_INICIAL ? HOJE : `${mes}-01`}
+            dataPadrao={mes === mesDeHoje ? hoje : `${mes}-01`}
             loading={criar.isPending || atualizar.isPending}
             error={erroAoSalvar ? mensagemDeErro(erroAoSalvar) : undefined}
             onSubmit={salvar}
@@ -545,7 +544,11 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
 function FinanceiroLancamentosRota() {
   const search = rota.useSearch()
 
-  return <FinanceiroLancamentos key={JSON.stringify(search)} inicial={search} />
+  return (
+    <ComHoje titulo="Lançamentos">
+      {(hoje) => <FinanceiroLancamentos key={JSON.stringify(search)} inicial={search} hoje={hoje} />}
+    </ComHoje>
+  )
 }
 
 export default FinanceiroLancamentosRota

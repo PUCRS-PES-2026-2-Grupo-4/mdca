@@ -155,3 +155,6 @@ export type BudgetDto = {
 export type BudgetSearchResponseDto = { month: string; budgets: BudgetDto[] }
 
 export type BudgetInputDto = { projectId: number; amount: string; period: BudgetPeriodDto }
+
+/** Resposta de `GET /today`: a data corrente do backend. */
+export type TodayDto = { today: string }

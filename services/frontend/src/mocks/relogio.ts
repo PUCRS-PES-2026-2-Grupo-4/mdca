@@ -8,7 +8,7 @@ export function hoje(): string {
   return atual
 }
 
-/** Só para testes: troca o "hoje" do mock. */
+/** Troca o "hoje" do mock: usado pelos testes e pelo `__mdcaMock.definirHoje` do navegador. */
 export function definirHoje(iso: string): void {
   atual = iso
 }

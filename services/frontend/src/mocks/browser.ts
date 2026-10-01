@@ -2,12 +2,15 @@ import { setupWorker } from 'msw/browser'
 import { reiniciarDb } from './db.ts'
 import { armarFalha, lerFalha, limparFalhas, type Falha } from './falhas.ts'
 import { handlers } from './handlers/index.ts'
+import { definirHoje, reiniciarRelogio } from './relogio.ts'
 
 type ControleDoMock = {
   /** Arma um erro forçado: `__mdcaMock.falhar({ metodo: 'GET', caminho: '/transactions/search', status: 500 })`. */
   falhar: (falha: Falha) => void
   limpar: () => void
-  /** Volta o banco em memória para a semente. */
+  /** Muda a data de hoje do mock (`aaaa-mm-dd`), para ver as telas em outro dia. */
+  definirHoje: (data: string) => void
+  /** Volta o banco em memória para a semente e o relógio para a data padrão. */
   reiniciar: () => void
 }
 
@@ -28,7 +31,15 @@ function armarFalhasDaUrl(): void {
 /** Liga o mock server no navegador. Chamado só pelo `main.tsx`, com `VITE_API_MOCK=1`. */
 export async function iniciarMock(): Promise<void> {
   armarFalhasDaUrl()
-  window.__mdcaMock = { falhar: armarFalha, limpar: limparFalhas, reiniciar: reiniciarDb }
+  window.__mdcaMock = {
+    falhar: armarFalha,
+    limpar: limparFalhas,
+    definirHoje,
+    reiniciar: () => {
+      reiniciarDb()
+      reiniciarRelogio()
+    },
+  }
 
   await setupWorker(...handlers).start({
     onUnhandledFrame: 'bypass',

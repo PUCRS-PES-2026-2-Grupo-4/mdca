@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
-import { HOJE_MOCK } from '../../../api/services/financeiro/lancamentos/mock-db.ts'
 import { mensagemDeErro } from '../../../api/client/index.ts'
 import type { LancamentoResumido, TipoLancamento } from '../../../api/services/financeiro/lancamentos/types.ts'
 import {
@@ -20,9 +19,8 @@ import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import List from '../../../components/lists/list/index.tsx'
 import ListRow from '../../../components/lists/list-row/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
-import { formatarMoeda, isoParaBR, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
-
-const MES_INICIAL = HOJE_MOCK.slice(0, 7)
+import { formatarMoeda, isoParaBR, mesDaData, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
+import { ComHoje } from '../com-hoje.tsx'
 
 // A página é quem conhece o domínio: traduz tipo e uso do orçamento para cores do tema.
 const ICONES_POR_TIPO: Record<TipoLancamento, string> = {
@@ -68,9 +66,14 @@ function Rotulo({ children }: { children: ReactNode }) {
 
 const CLASSE_DO_LINK = 'link link-hover text-sm font-medium text-secondary'
 
-function FinanceiroVisaoGeral() {
+type VisaoGeralProps = {
+  /** Data de hoje (ISO) segundo o backend: define o mês em que a tela abre. */
+  hoje: string
+}
+
+function VisaoGeral({ hoje }: VisaoGeralProps) {
   const navigate = useNavigate()
-  const [mes, setMes] = useState(MES_INICIAL)
+  const [mes, setMes] = useState(mesDaData(hoje))
   const { data: resumo, isPending, isError, error, isFetching, refetch } = useQuery(resumoFinanceiroQueryOptions(mes))
 
   const nomeDoMes = mesPorExtensoDoMes(mes)
@@ -183,7 +186,7 @@ function FinanceiroVisaoGeral() {
               <StatCard
                 label="Saldo projetado (30d)"
                 value={resumo ? formatarMoeda(resumo.resultado.saldoProjetado30d) : '—'}
-                sub={`A partir de ${isoParaBR(HOJE_MOCK)}`}
+                sub={`A partir de ${isoParaBR(hoje)}`}
                 tone={resumo && resumo.resultado.saldoProjetado30d < 0 ? 'error' : 'secondary'}
               />
             </div>
@@ -237,7 +240,7 @@ function FinanceiroVisaoGeral() {
                           icon={ICONES_POR_TIPO[lancamento.tipo]}
                           title={lancamento.descricao}
                           meta={`${lancamento.projeto} · ${
-                            lancamento.data < HOJE_MOCK ? 'venceu em' : 'vence em'
+                            lancamento.data < hoje ? 'venceu em' : 'vence em'
                           } ${isoParaBR(lancamento.data)}`}
                           badge={<StatusBadge label="Pendente" color="warning" />}
                           value={valorDoLancamento(lancamento)}
@@ -350,6 +353,10 @@ function FinanceiroVisaoGeral() {
       )}
     </div>
   )
+}
+
+function FinanceiroVisaoGeral() {
+  return <ComHoje titulo="Visão Geral">{(hoje) => <VisaoGeral hoje={hoje} />}</ComHoje>
 }
 
 export default FinanceiroVisaoGeral

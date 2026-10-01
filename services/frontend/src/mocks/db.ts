@@ -18,9 +18,7 @@ import {
  * Banco em memória do mock server: a única fonte de dados do financeiro enquanto o
  * financial-service não existe. Os handlers (`mocks/handlers`) leem e escrevem aqui.
  *
- * Este arquivo NÃO pode importar `msw`: enquanto a migração para HTTP não termina, os
- * `mock-db.ts` de `api/services` ainda o importam, e a biblioteca iria junto para o
- * bundle de produção.
+ * Só os handlers (e os testes) leem e escrevem aqui: o app conhece o mock apenas pelo HTTP.
  *
  * O estado vive só na memória da aba: recarregar a página volta para a semente.
  */
