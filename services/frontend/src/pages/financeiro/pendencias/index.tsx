@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { HOJE_MOCK } from '../../../api/services/financeiro/lancamentos/mock-db'
-import type { Lancamento } from '../../../api/services/financeiro/lancamentos/types'
+import type { LancamentoResumido } from '../../../api/services/financeiro/lancamentos/types'
 import { projetosQueryOptions } from '../../../api/services/financeiro/referencias/listar-projetos'
 import { resumoFinanceiroQueryOptions } from '../../../api/services/financeiro/visao-geral/obter-resumo'
 
@@ -55,8 +55,8 @@ function rotuloData(data: string): string {
     .toUpperCase()
 }
 
-function agruparPorData(lancamentos: Lancamento[]) {
-  const grupos = new Map<string, Lancamento[]>()
+function agruparPorData(lancamentos: LancamentoResumido[]) {
+  const grupos = new Map<string, LancamentoResumido[]>()
 
   for (const lancamento of lancamentos) {
     const chave = lancamento.data < HOJE_MOCK ? 'atrasadas' : lancamento.data
@@ -80,7 +80,7 @@ function agruparPorData(lancamentos: Lancamento[]) {
 
 const formatarMoeda = (valor: number) => `R$ ${valor.toLocaleString('pt-BR')}`
 
-function valorDoLancamento(lancamento: Lancamento): string {
+function valorDoLancamento(lancamento: LancamentoResumido): string {
   const valor =
     lancamento.tipo === 'entrada'
       ? lancamento.valor
