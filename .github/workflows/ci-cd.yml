@@ -43,6 +43,9 @@ jobs:
               - 'services/auth-service/**'
             frontend:
               - 'services/frontend/**'
+              # The frontend installs from the root lockfile (npm workspace).
+              - 'package.json'
+              - 'package-lock.json'
 
   # ─────────────────────────────────────────────
   # 2a. Test Docker builds for backend services
