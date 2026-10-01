@@ -12,7 +12,6 @@ import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
-import FilterBar from '../../../components/filters/filter-bar/index.tsx'
 import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
 import PeriodStepper from '../../../components/filters/period-stepper/index.tsx'
 
