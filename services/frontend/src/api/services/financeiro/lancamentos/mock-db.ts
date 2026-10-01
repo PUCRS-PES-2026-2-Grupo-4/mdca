@@ -8,22 +8,13 @@ export const HOJE_MOCK = HOJE_PADRAO
 
 /**
  * TEMPORÁRIO: ponte entre os services que ainda não falam HTTP e o banco do mock
- * server (`src/mocks/db.ts`). Traduz as linhas do banco (ids, centavos) para o
- * `Lancamento` de hoje (nomes, reais) e de volta.
+ * server (`src/mocks/db.ts`). Traduz as linhas do banco (centavos, só ids) para o
+ * `Lancamento` das telas (reais, ids com nomes) e de volta: o formulário ainda
+ * devolve as referências por nome.
  *
  * As telas já migradas leem o mesmo banco pelos handlers, então as duas metades do
  * app enxergam os mesmos dados. Cada função daqui some quando o service dela migra.
  */
-const PREFIXO_DO_ID = 'TXN-'
-
-function paraIdLegado(id: number): string {
-  return `${PREFIXO_DO_ID}${String(id).padStart(4, '0')}`
-}
-
-function doIdLegado(id: string): number {
-  return Number(id.slice(PREFIXO_DO_ID.length))
-}
-
 function nomeDe(linhas: LinhaReferencia[], id: number): string {
   return linhas.find((linha) => linha.id === id)?.name ?? ''
 }
@@ -37,20 +28,24 @@ function idDe(linhas: LinhaReferencia[], nome: string, tabela: string): number {
 
 function paraLegado(linha: LinhaTransacao): Lancamento {
   const lancamento: Lancamento = {
-    id: paraIdLegado(linha.id),
+    id: linha.id,
     descricao: linha.description,
     tipo: linha.type,
+    status: linha.status,
     valor: linha.amountCents / 100,
     data: linha.date,
+    categoriaId: linha.categoryId,
     categoria: nomeDe(db.categorias.listar(), linha.categoryId),
+    projetoId: linha.projectId,
     projeto: nomeDe(db.projetos.listar(), linha.projectId),
+    contaId: linha.accountId,
     conta: nomeDe(db.contas.listar(), linha.accountId),
-    anexos: db.anexos.daTransacao(linha.id).map((anexo) => anexo.name),
     recorrente: linha.recurrence !== null,
-    status: linha.status,
+    anexos: db.anexos.daTransacao(linha.id).map((anexo) => anexo.name),
   }
 
   if (linha.partnerId !== null) {
+    lancamento.parceiroId = linha.partnerId
     lancamento.parceiro = nomeDe(db.parceiros.listar(), linha.partnerId)
   }
   if (linha.recurrence) {
@@ -131,8 +126,8 @@ export function inserirLancamento(dados: NovoLancamento): Lancamento {
   return paraLegado(linha)
 }
 
-export function substituirLancamento(id: string, dados: Partial<Lancamento>): Lancamento {
-  const linha = db.transacoes.atualizar(doIdLegado(id), doLegado(dados))
+export function substituirLancamento(id: number, dados: Partial<Lancamento>): Lancamento {
+  const linha = db.transacoes.atualizar(id, doLegado(dados))
   if (!linha) throw new Error(`Lançamento ${id} não encontrado.`)
 
   if (dados.anexos) sincronizarAnexos(linha.id, dados.anexos)
@@ -140,8 +135,8 @@ export function substituirLancamento(id: string, dados: Partial<Lancamento>): La
   return paraLegado(linha)
 }
 
-export function removerLancamento(id: string): void {
-  db.transacoes.remover(doIdLegado(id))
+export function removerLancamento(id: number): void {
+  db.transacoes.remover(id)
 }
 
 /** Simula a latência de rede, para os estados de carregamento aparecerem. */

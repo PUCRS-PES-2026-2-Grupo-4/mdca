@@ -1,0 +1,163 @@
+/**
+ * Cliente HTTP compartilhado: o único lugar que conhece a URL base, os headers
+ * padrão e o tratamento de erro. Os services de `api/services` só chamam `api.*`.
+ *
+ * A base padrão é `/api`: em desenvolvimento o Vite encaminha `/api/financeiro` e
+ * `/api/gestao` para os serviços (veja `vite.config.ts`). Para apontar para outro
+ * endereço, defina `VITE_API_URL`.
+ */
+const URL_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
+
+const MENSAGEM_PADRAO = 'Algo deu errado. Tente de novo.'
+const MENSAGEM_SEM_CONEXAO = 'Não foi possível falar com o servidor.'
+
+/** Erro de uma chamada à API. `status` 0 significa que a requisição nem chegou ao servidor. */
+export class ApiError extends Error {
+  readonly status: number
+  /** Corpo da resposta de erro, quando o servidor mandou um. */
+  readonly corpo: unknown
+
+  constructor(status: number, mensagem: string, corpo?: unknown) {
+    super(mensagem)
+    this.name = 'ApiError'
+    this.status = status
+    this.corpo = corpo
+  }
+}
+
+/** Texto para mostrar ao usuário a partir de qualquer erro de chamada. */
+export function mensagemDeErro(erro: unknown, padrao = MENSAGEM_PADRAO): string {
+  return erro instanceof ApiError ? erro.message : padrao
+}
+
+type ValorDeQuery = string | number | boolean | null | undefined | readonly (string | number)[]
+
+export type Query = Record<string, ValorDeQuery>
+
+export type OpcoesDeRequisicao = {
+  /** Vira query string: vazios ficam de fora e listas vão separadas por vírgula. */
+  query?: Query
+  signal?: AbortSignal
+}
+
+export type ArquivoBaixado = {
+  blob: Blob
+  /** Nome sugerido pelo servidor (`Content-Disposition`), se houver. */
+  nome?: string
+}
+
+function montarUrl(caminho: string, query?: Query): string {
+  const parametros = new URLSearchParams()
+
+  for (const [chave, valor] of Object.entries(query ?? {})) {
+    if (valor === undefined || valor === null || valor === '') continue
+    if (Array.isArray(valor)) {
+      if (valor.length > 0) parametros.set(chave, valor.join(','))
+      continue
+    }
+    parametros.set(chave, String(valor))
+  }
+
+  const texto = parametros.toString()
+
+  return `${URL_BASE}${caminho}${texto ? `?${texto}` : ''}`
+}
+
+/** O backend responde erro como `{ "error": "mensagem" }`. */
+async function paraApiError(resposta: Response): Promise<ApiError> {
+  const texto = await resposta.text().catch(() => '')
+  let corpo: unknown = texto
+
+  try {
+    corpo = texto ? JSON.parse(texto) : undefined
+  } catch {
+    // Resposta de erro que não é JSON (ex.: página de erro de um proxy).
+  }
+
+  const mensagem =
+    typeof corpo === 'object' && corpo !== null && 'error' in corpo && typeof corpo.error === 'string'
+      ? corpo.error
+      : MENSAGEM_PADRAO
+
+  return new ApiError(resposta.status, mensagem, corpo)
+}
+
+type Requisicao = OpcoesDeRequisicao & {
+  metodo: string
+  /** Objeto vira JSON; `FormData` vai como multipart (o navegador define o Content-Type). */
+  corpo?: unknown
+}
+
+async function requisitar(caminho: string, { metodo, query, signal, corpo }: Requisicao): Promise<Response> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  let body: BodyInit | undefined
+
+  if (corpo instanceof FormData) {
+    body = corpo
+  } else if (corpo !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify(corpo)
+  }
+
+  let resposta: Response
+  try {
+    resposta = await fetch(montarUrl(caminho, query), { method: metodo, headers, body, signal })
+  } catch (erro) {
+    // Cancelamento não é falha: quem cancelou (ex.: o TanStack Query) trata.
+    if (erro instanceof DOMException && erro.name === 'AbortError') throw erro
+    throw new ApiError(0, MENSAGEM_SEM_CONEXAO)
+  }
+
+  if (!resposta.ok) throw await paraApiError(resposta)
+
+  return resposta
+}
+
+async function comoJson<Resposta>(resposta: Response): Promise<Resposta> {
+  if (resposta.status === 204) return undefined as Resposta
+
+  const texto = await resposta.text()
+
+  return (texto ? JSON.parse(texto) : undefined) as Resposta
+}
+
+function nomeDoArquivo(resposta: Response): string | undefined {
+  const disposicao = resposta.headers.get('Content-Disposition') ?? ''
+  const nome = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposicao)?.[1]
+
+  return nome ? decodeURIComponent(nome) : undefined
+}
+
+export const api = {
+  async get<Resposta>(caminho: string, opcoes: OpcoesDeRequisicao = {}): Promise<Resposta> {
+    return comoJson<Resposta>(await requisitar(caminho, { ...opcoes, metodo: 'GET' }))
+  },
+
+  async post<Resposta>(caminho: string, corpo?: unknown, opcoes: OpcoesDeRequisicao = {}): Promise<Resposta> {
+    return comoJson<Resposta>(await requisitar(caminho, { ...opcoes, metodo: 'POST', corpo }))
+  },
+
+  async put<Resposta>(caminho: string, corpo?: unknown, opcoes: OpcoesDeRequisicao = {}): Promise<Resposta> {
+    return comoJson<Resposta>(await requisitar(caminho, { ...opcoes, metodo: 'PUT', corpo }))
+  },
+
+  async delete<Resposta = void>(caminho: string, opcoes: OpcoesDeRequisicao = {}): Promise<Resposta> {
+    return comoJson<Resposta>(await requisitar(caminho, { ...opcoes, metodo: 'DELETE' }))
+  },
+
+  /** Upload em `multipart/form-data`. */
+  async enviarArquivo<Resposta>(
+    caminho: string,
+    formulario: FormData,
+    opcoes: OpcoesDeRequisicao = {},
+  ): Promise<Resposta> {
+    return comoJson<Resposta>(await requisitar(caminho, { ...opcoes, metodo: 'POST', corpo: formulario }))
+  },
+
+  /** Baixa uma resposta que não é JSON (ex.: um `.ics`). */
+  async baixar(caminho: string, opcoes: OpcoesDeRequisicao = {}): Promise<ArquivoBaixado> {
+    const resposta = await requisitar(caminho, { ...opcoes, metodo: 'GET' })
+
+    return { blob: await resposta.blob(), nome: nomeDoArquivo(resposta) }
+  },
+}

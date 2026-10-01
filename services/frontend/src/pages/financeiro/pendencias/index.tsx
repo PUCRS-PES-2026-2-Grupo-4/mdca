@@ -139,7 +139,7 @@ export default function PendenciasPage() {
 
   const totalFiltrado = pendenciasFiltradas.length
 
-  const handleRegistrarPagamento = (id: string) => {
+  const handleRegistrarPagamento = (id: number) => {
     /*
      * -------------------------------------------------------------
      * INTEGRAÇÃO COM A API (Quando o backend estiver pronto)

@@ -10,6 +10,7 @@ import OptionCard from '../../components/cards/option-card/index.tsx'
 import StatCard from '../../components/cards/stat-card/index.tsx'
 import { LegendItem } from '../../components/data-display/legend/index.tsx'
 import ProgressBar from '../../components/data-display/progress-bar/index.tsx'
+import ErrorState from '../../components/feedback/error-state/index.tsx'
 import { useToast } from '../../components/feedback/toast/toast-context.ts'
 import ChipGroup from '../../components/filters/chip-group/index.tsx'
 import FilterBar from '../../components/filters/filter-bar/index.tsx'
@@ -654,6 +655,21 @@ function Componentes() {
               <Button variant="ghost" onClick={() => showToast('Importação em andamento.', 'info')}>
                 Informação
               </Button>
+            </Variacao>
+          </Demo>
+
+          <Demo nome="ErrorState" pasta="feedback/error-state" classes="rounded-box · text-error">
+            <Variacao rotulo="com nova tentativa">
+              <ErrorState
+                message="O servidor não respondeu."
+                onRetry={() => showToast('Tentando de novo…', 'info')}
+              />
+            </Variacao>
+            <Variacao rotulo="tentando de novo">
+              <ErrorState message="O servidor não respondeu." onRetry={() => {}} retrying />
+            </Variacao>
+            <Variacao rotulo="só a mensagem, com título próprio">
+              <ErrorState title="Lista indisponível" message="Não há o que tentar de novo aqui." />
             </Variacao>
           </Demo>
 

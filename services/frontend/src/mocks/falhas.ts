@@ -7,6 +7,7 @@ export type Falha = {
   metodo: string
   /** Caminho relativo à base do financeiro; aceita `:param` e `*` num segmento. Ex.: `/transactions/:id`. */
   caminho: string
+  /** Status HTTP da resposta de erro; `0` simula a rede fora do ar (sem resposta). */
   status: number
   mensagem?: string
   /** Quantas vezes falhar. Sem ele, a falha vale até `limparFalhas()`. */

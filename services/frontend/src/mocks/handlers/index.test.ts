@@ -22,6 +22,12 @@ describe('mock server: rotas de base', () => {
     expect(await resposta.json()).toEqual({ error: 'categoria inválida' })
   })
 
+  it('com status 0, simula a rede fora do ar', async () => {
+    armarFalha({ metodo: 'GET', caminho: '/transactions/search', status: 0 })
+
+    await expect(fetch(`${BASE}/transactions/search`)).rejects.toThrow()
+  })
+
   it('usa uma mensagem padrão quando a falha não traz uma', async () => {
     armarFalha({ metodo: 'GET', caminho: '/transactions/:id', status: 500 })
 

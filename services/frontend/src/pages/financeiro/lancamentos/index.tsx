@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
+import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
 import { atualizarLancamento } from '../../../api/services/financeiro/lancamentos/atualizar-lancamento.ts'
 import { cancelarLancamento } from '../../../api/services/financeiro/lancamentos/cancelar-lancamento.ts'
 import { criarLancamento } from '../../../api/services/financeiro/lancamentos/criar-lancamento.ts'
@@ -124,7 +125,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
 
   const { data: lancamentos = [], isPending } = useQuery(lancamentosQueryOptions(filtros))
 
-  const invalidar = () => queryClient.invalidateQueries({ queryKey: ['financeiro', 'lancamentos'] })
+  const invalidar = () => invalidarFinanceiro(queryClient)
 
   const criar = useMutation({
     mutationFn: (dados: NovoLancamento) => criarLancamento(dados),
@@ -136,7 +137,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
   })
 
   const atualizar = useMutation({
-    mutationFn: ({ id, dados }: { id: string; dados: NovoLancamento }) => atualizarLancamento(id, dados),
+    mutationFn: ({ id, dados }: { id: number; dados: NovoLancamento }) => atualizarLancamento(id, dados),
     onSuccess: async () => {
       await invalidar()
       fecharForm()
@@ -145,7 +146,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
   })
 
   const cancelar = useMutation({
-    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => cancelarLancamento(id, motivo),
+    mutationFn: ({ id, motivo }: { id: number; motivo: string }) => cancelarLancamento(id, motivo),
     onSuccess: async () => {
       await invalidar()
       setAcao(null)
@@ -154,7 +155,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
   })
 
   const excluir = useMutation({
-    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => excluirLancamento(id, motivo),
+    mutationFn: ({ id, motivo }: { id: number; motivo: string }) => excluirLancamento(id, motivo),
     onSuccess: async () => {
       await invalidar()
       setAcao(null)
@@ -163,7 +164,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
   })
 
   const reativar = useMutation({
-    mutationFn: (id: string) => reativarLancamento(id),
+    mutationFn: (id: number) => reativarLancamento(id),
     onSuccess: async () => {
       await invalidar()
       showToast('Lançamento reativado.')

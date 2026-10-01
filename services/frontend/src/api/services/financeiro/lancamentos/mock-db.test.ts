@@ -8,7 +8,9 @@ import {
 import type { Lancamento } from './types.ts'
 
 /** Cópia literal do array que o mock antigo guardava: a ponte tem que devolver o mesmo. */
-const ANTES_DO_MOCK_SERVER: Lancamento[] = [
+type LancamentoAntigo = Omit<Lancamento, 'id' | 'categoriaId' | 'projetoId' | 'contaId' | 'parceiroId'> & { id: string }
+
+const ANTES_DO_MOCK_SERVER: LancamentoAntigo[] = [
   { id: 'TXN-0091', descricao: 'Contrato Dev — Sprint 14', tipo: 'saida', valor: 28500, data: '2026-08-22', categoria: 'Pessoal', projeto: 'Inclusão Digital', conta: 'Conta Corrente — Banco do Brasil', anexos: ['NF-2891.pdf'], recorrente: false, status: 'pago' },
   { id: 'TXN-0090', descricao: 'Doação mensal — Parceiro A', tipo: 'entrada', valor: 15000, data: '2026-08-20', categoria: 'Doações', projeto: 'Reforço Escolar', conta: 'Conta Corrente — Banco do Brasil', parceiro: 'Parceiro A', anexos: ['comprovante-pix.png'], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pago' },
   { id: 'TXN-0089', descricao: 'Licenças SaaS Ferramentas', tipo: 'saida', valor: 4320, data: '2026-08-18', categoria: 'Infra', projeto: 'Geral', conta: 'Conta PJ — Sicredi', anexos: [], recorrente: true, frequencia: 'mensal', fimRecorrencia: { modo: 'nunca' }, status: 'pago' },
@@ -32,9 +34,31 @@ const ANTES_DO_MOCK_SERVER: Lancamento[] = [
   { id: 'TXN-0071', descricao: 'Material escolar Q4', tipo: 'planejado', valor: 4500, data: '2026-09-25', categoria: 'Material', projeto: 'Reforço Escolar', conta: 'Caixa físico', anexos: [], recorrente: false, status: 'pendente' },
 ]
 
+/** Desfaz o que a migração para ids acrescentou, para comparar com o array antigo. */
+function comoAntes({ id, categoriaId, projetoId, contaId, parceiroId, ...resto }: Lancamento): LancamentoAntigo {
+  void [categoriaId, projetoId, contaId, parceiroId]
+
+  return { ...resto, id: `TXN-${String(id).padStart(4, '0')}` }
+}
+
 describe('ponte dos lançamentos com o banco do mock server', () => {
   it('devolve exatamente os lançamentos do mock antigo, na mesma ordem', () => {
-    expect(lerLancamentos()).toEqual(ANTES_DO_MOCK_SERVER)
+    expect(lerLancamentos().map(comoAntes)).toEqual(ANTES_DO_MOCK_SERVER)
+  })
+
+  it('acrescenta os ids das referências ao lado dos nomes', () => {
+    expect(lerLancamentos()[1]).toMatchObject({
+      id: 90,
+      categoriaId: 1,
+      categoria: 'Doações',
+      projetoId: 1,
+      projeto: 'Reforço Escolar',
+      contaId: 1,
+      conta: 'Conta Corrente — Banco do Brasil',
+      parceiroId: 1,
+      parceiro: 'Parceiro A',
+    })
+    expect(lerLancamentos()[0].parceiroId).toBeUndefined()
   })
 
   it('cria no início da lista, com o próximo id', () => {
@@ -55,14 +79,18 @@ describe('ponte dos lançamentos com o banco do mock server', () => {
     })
 
     expect(criado).toEqual({
-      id: 'TXN-0093',
+      id: 93,
       descricao: 'Rifa beneficente',
       tipo: 'entrada',
       valor: 1234.56,
       data: '2026-08-25',
+      categoriaId: 5,
       categoria: 'Eventos',
+      projetoId: 5,
       projeto: 'Geral',
+      contaId: 4,
       conta: 'Caixa físico',
+      parceiroId: 5,
       parceiro: 'Maria Oliveira (PF)',
       anexos: ['recibo.pdf'],
       recorrente: true,
@@ -75,18 +103,18 @@ describe('ponte dos lançamentos com o banco do mock server', () => {
   })
 
   it('cancela e reativa mexendo só no status e no motivo', () => {
-    const cancelado = substituirLancamento('TXN-0091', { status: 'cancelado', motivo: 'duplicidade' })
+    const cancelado = substituirLancamento(91, { status: 'cancelado', motivo: 'duplicidade' })
     expect(cancelado).toMatchObject({ status: 'cancelado', motivo: 'duplicidade', valor: 28500 })
     expect(cancelado.anexos).toEqual(['NF-2891.pdf'])
 
-    const reativado = substituirLancamento('TXN-0091', { status: 'pendente', motivo: undefined })
+    const reativado = substituirLancamento(91, { status: 'pendente', motivo: undefined })
     expect(reativado.status).toBe('pendente')
     expect(reativado.motivo).toBeUndefined()
   })
 
   it('edita trocando referências e anexos', () => {
-    const editado = substituirLancamento('TXN-0091', {
-      ...ANTES_DO_MOCK_SERVER[0],
+    const editado = substituirLancamento(91, {
+      ...lerLancamentos()[0],
       projeto: 'Geral',
       valor: 100.1,
       anexos: ['outro.pdf'],
@@ -97,14 +125,14 @@ describe('ponte dos lançamentos com o banco do mock server', () => {
   })
 
   it('acusa lançamento e referência que não existem', () => {
-    expect(() => substituirLancamento('TXN-9999', { status: 'pago' })).toThrow('não encontrado')
-    expect(() => substituirLancamento('TXN-0091', { categoria: 'Inexistente' })).toThrow('não existe no mock')
+    expect(() => substituirLancamento(9999, { status: 'pago' })).toThrow('não encontrado')
+    expect(() => substituirLancamento(91, { categoria: 'Inexistente' })).toThrow('não existe no mock')
   })
 
   it('remove o lançamento', () => {
-    removerLancamento('TXN-0091')
+    removerLancamento(91)
 
-    expect(lerLancamentos().map((lancamento) => lancamento.id)).not.toContain('TXN-0091')
+    expect(lerLancamentos().map((lancamento) => lancamento.id)).not.toContain(91)
     expect(lerLancamentos()).toHaveLength(20)
   })
 })

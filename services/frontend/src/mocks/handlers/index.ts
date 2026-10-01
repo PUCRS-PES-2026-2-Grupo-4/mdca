@@ -1,4 +1,4 @@
-import { http, type RequestHandler } from 'msw'
+import { http, HttpResponse, type RequestHandler } from 'msw'
 import { consumirFalha } from '../falhas.ts'
 import { caminhoDe, erro, rota } from './rota.ts'
 
@@ -6,6 +6,8 @@ import { caminhoDe, erro, rota } from './rota.ts'
 const falhasForcadas = http.all(rota('/*'), ({ request }) => {
   const falha = consumirFalha(request.method, caminhoDe(request))
   if (!falha) return undefined
+  // Status 0 simula a rede fora do ar: a requisição falha sem resposta.
+  if (falha.status === 0) return HttpResponse.error()
 
   return erro(falha.status, falha.mensagem ?? 'Falha simulada pelo mock.')
 })

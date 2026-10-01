@@ -1,0 +1,42 @@
+/**
+ * Formatos que trafegam na API do financeiro, exatamente como em
+ * `docs/api/financeiro-rotas.md`: nomes em inglês, dinheiro como string decimal
+ * (`"1500.50"`) e ids numéricos.
+ *
+ * Só os services e os `adaptar-*.ts` usam estes tipos. As páginas trabalham com os
+ * tipos de domínio (`lancamentos/types.ts`, …), já com número e nomes em português.
+ */
+export type TransactionTypeDto = 'entrada' | 'saida' | 'planejado'
+export type TransactionStatusDto = 'pago' | 'pendente' | 'cancelado'
+
+export type RecurrenceDto = {
+  frequency: 'mensal' | 'quinzenal' | 'semanal'
+  end: { mode: 'nunca' | 'ocorrencias' | 'data'; value?: string }
+}
+
+export type AttachmentDto = { id: number; name: string; url: string }
+
+export type TransactionSummaryDto = {
+  id: number
+  description: string
+  type: TransactionTypeDto
+  status: TransactionStatusDto
+  amount: string
+  date: string
+  categoryId: number
+  categoryName: string
+  projectId: number
+  projectName: string
+  accountId: number
+  accountName: string
+  recurring: boolean
+  cancelReason: string | null
+}
+
+export type TransactionDetailDto = TransactionSummaryDto & {
+  partnerId: number | null
+  partnerName: string | null
+  notes: string
+  attachments: AttachmentDto[]
+  recurrence: RecurrenceDto | null
+}
