@@ -405,7 +405,7 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | `lancamentos/cancelar-lancamento.ts`            | `POST /transactions/{id}/cancellation`   |
 | `lancamentos/reativar-lancamento.ts`            | `DELETE /transactions/{id}/cancellation` |
 | `pendencias/buscar-pendencias.ts`               | `GET /transactions/pending/search`       |
-| *(to create)* `pendencias/registrar-pagamento.ts` | `POST /transactions/{id}/payment`      |
+| `pendencias/registrar-pagamento.ts`             | `POST /transactions/{id}/payment`        |
 | `orcamentos/listar-orcamentos.ts`               | `GET /budgets/search`                    |
 | `orcamentos/criar-orcamento.ts`                 | `POST /budgets`                          |
 | `orcamentos/atualizar-orcamento.ts`             | `PUT /budgets/{id}`                      |
@@ -428,7 +428,7 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | `TransactionInput.status` | `cancelado` is rejected with `400`: cancelling goes through `/cancellation`, which requires the reason. |
 | Pendências `7d` / `30d` (4.6) | The window is **inclusive of overdue** items (due date ≤ today + N), which is what the sample in 1.3 shows (`total: 7` with an `atrasadas` group). `atrasadas`, `hoje` and `todas` are literal. |
 | `projection` (1.3) | `hoje` = paid balance; `+Nd` = paid balance + pending items due in `[today, today+N]` + projected recurrences in the same window (overdue items excluded, as the dashboard does today); `atrasadas` = paid balance + net overdue. |
-| `POST /transactions/{id}/payment` (2.1) | Response `{ "transaction": TransactionDetail, "pending": TransactionDetail \| null }`. The created transaction is `pago`, dated `date ?? today`, and a `planejado` becomes a `saida`. A non-recurring pending item is consumed (`pending: null`); a recurring one moves to its next occurrence. |
+| `POST /transactions/{id}/payment` (2.1) | Response `{ "transaction": TransactionDetail, "pending": TransactionDetail \| null }`. The created transaction is `pago`, dated `date ?? today`, and a `planejado` becomes a `saida`. A non-recurring pending item is consumed (`pending: null`, its attachments move to the created transaction); a recurring one keeps its id and moves to its next occurrence (or is consumed if the recurrence ended). `404` unknown id, `409` not pending, `400` malformed `date`. |
 | Budgets (1.4, 2.2) | `overLimit` = `realized > amount`; `available` = `amount − realized`; `planned` = pending `saida` + `planejado`; for `Semestral`/`Anual` the window is the semester/calendar year that contains `month`. `BudgetInput` has no `accountId` (4.1). |
 | `budgetUsage` (1.1) | `spent` = paid `saida` of the project inside the budget's window around `month` (same window as 1.4), so it is the same number as `realized` in `GET /budgets/search`; `pct` = `spent / total × 100`, one decimal, not capped at 100. `projectedBalance30d`, `latestTransactions`, `upcomingDue` and `activeRecurringCount` are relative to **today**, not to `month`. |
 | Attachments (2.1) | `pdf`, `png`, `jpg` up to 5 MB; anything else is `400`. Creating a transaction with files is two steps (`POST /transactions`, then one upload per file), so partial success is possible. |

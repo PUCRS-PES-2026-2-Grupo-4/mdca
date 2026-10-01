@@ -122,3 +122,12 @@ export type PendingSearchResponseDto = {
   }
   projection: { milestone: string; balance: string }[]
 }
+
+/**
+ * Resposta de `POST /transactions/{id}/payment`: o lançamento pago que foi criado e como
+ * ficou a pendência (`null` se foi consumida; a recorrente passa para a próxima ocorrência).
+ */
+export type PaymentResponseDto = {
+  transaction: TransactionDetailDto
+  pending: TransactionDetailDto | null
+}
