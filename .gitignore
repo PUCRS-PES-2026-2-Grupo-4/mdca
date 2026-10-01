@@ -1,6 +1,5 @@
-# Node.js dependencies and generated lockfiles
+# Node.js dependencies (the root package-lock.json is versioned: CI runs `npm ci`)
 node_modules/
-package-lock.json
 
 # Local environment overrides
 .env
