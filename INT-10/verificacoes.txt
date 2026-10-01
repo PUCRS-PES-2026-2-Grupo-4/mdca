@@ -1,0 +1,41 @@
+# INT-10 - verificacoes fora do navegador (branch frontend/int-10-remover-mocks)
+
+$ git grep -nE "HOJE_MOCK|mock-db|MOCK_|simularLatencia" -- services/frontend/src
+(codigo de saida 1: 1 = nada encontrado)
+
+$ find services/frontend/src/api -name "mock-db*"
+(nenhum arquivo)
+
+$ git grep -nE "mocks/" -- services/frontend/src ":!services/frontend/src/mocks" ":!*.test.ts" ":!services/frontend/src/test"
+services/frontend/src/main.tsx:10:      const { iniciarMock } = await import('./mocks/browser.ts')
+(fora dos testes, so o main.tsx referencia src/mocks: e ele que liga o mock, atras da flag)
+
+$ VITE_API_MOCK=0 npm run build   # build sem o mock, para o backend de verdade
+dist/index.html                   0.83 kB │ gzip:   0.44 kB
+dist/assets/index-DiVVbPPG.css  135.99 kB │ gzip:  19.95 kB
+dist/assets/index-3E_6CSNx.js   466.06 kB │ gzip: 138.34 kB
+✓ built in 221ms
+
+$ grep -cE "msw|mockServiceWorker|__mdcaMock|Rota não implementada|Instituto Horizonte|Contrato Dev|Uniformes — Futsal" dist/assets/*.js
+0
+(0 = o bundle nao tem msw, controles do mock nem textos da semente)
+
+$ npm run build   # como o deploy faz hoje: .env.production define VITE_API_MOCK=1
+dist/index.html                    0.83 kB │ gzip:   0.44 kB
+dist/assets/index-DiVVbPPG.css   135.99 kB │ gzip:  19.95 kB
+dist/assets/browser-DAo6ZXW-.js  417.14 kB │ gzip: 160.32 kB
+dist/assets/index-wUyt2RKl.js    467.64 kB │ gzip: 139.11 kB
+✓ built in 209ms
+
+$ grep -lE "msw|mockServiceWorker|__mdcaMock|Rota não implementada|Instituto Horizonte|Contrato Dev|Uniformes — Futsal" dist/assets/*.js   # com a flag, o mock vai num chunk proprio, carregado sob demanda
+dist/assets/browser-DAo6ZXW-.js
+
+$ # o ESLint recusa um import de src/mocks fora dos testes
+$ printf "import { db } from ../../mocks/db.ts ..." > src/lib/zz.ts && npx eslint src/lib/zz.ts
+  1:1  error  '../../mocks/db.ts' import is restricted from being used by a pattern. Páginas, componentes e services não importam de src/mocks: falam com a API pelo api/client  no-restricted-imports
+✖ 1 problem (1 error, 0 warnings)
+
+$ npm run test && npm run lint
+ Test Files  32 passed (32)
+      Tests  222 passed (222)
+lint: sem erros
