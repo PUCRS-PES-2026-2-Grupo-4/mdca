@@ -18,25 +18,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
-RUN pip install --no-cache-dir --prefix=/install .
+RUN pip install --no-cache-dir --only-binary=:all: --prefix=/install .
 
 
 # ---- Runtime Stage ----
-FROM python:3.11-slim AS runtime
+FROM python:3.11-alpine AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/home/appuser/.local/bin:${PATH}"
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 curl \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache libpq curl
 
-RUN groupadd -r appgroup && useradd -r -g appgroup -d /home/appuser -m appuser
+RUN addgroup -S appgroup && adduser -S -G appgroup -h /home/appuser -D appuser
 
 WORKDIR /app
 
-COPY --from=builder /install /usr/local
+COPY --from=builder /install/usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+COPY --from=builder /install/usr/local/bin /usr/local/bin
 
 USER appuser
 
