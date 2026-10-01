@@ -65,7 +65,7 @@ frontend/
     │       ├── route.tsx
     │       ├── visao-geral/
     │       ├── projetos/
-    │       ├── beneficiarios/
+    │       ├── educandos/
     │       └── equipe/
     │
     ├── lib/                  # funções puras compartilhadas (formatação, datas, regras)
@@ -165,7 +165,7 @@ da rota raiz e cria o router. A rota raiz fica em `src/root-route.tsx`, e não n
 | `/gestao` | redireciona para `/gestao/visao-geral` |
 | `/gestao/visao-geral` | `pages/gestao/visao-geral` |
 | `/gestao/projetos` | `pages/gestao/projetos` |
-| `/gestao/beneficiarios` | `pages/gestao/beneficiarios` |
+| `/gestao/educandos` | `pages/gestao/educandos` |
 | `/gestao/equipe` | `pages/gestao/equipe` |
 
 Cada domínio tem uma rota de layout (`/financeiro`, `/gestao`) que renderiza um `<Outlet />`.
@@ -213,7 +213,7 @@ daisyUI.
 Um componente de `components/` não sabe o que está exibindo. Antes de abrir o PR, confira:
 
 - **Teste do nome da prop:** se uma prop, um tipo ou um texto interno cita `lancamento`,
-  `projeto`, `beneficiario`, `parceiro` ou qualquer outro conceito do domínio, o componente
+  `projeto`, `educandos`, `parceiro` ou qualquer outro conceito do domínio, o componente
   não é genérico. Ele recebe `items`, `columns`, `fields`, `options`, `value`.
 - **Não chama o backend:** nada de `api/` nem de TanStack Query dentro do componente. Quem
   busca os dados é a página.

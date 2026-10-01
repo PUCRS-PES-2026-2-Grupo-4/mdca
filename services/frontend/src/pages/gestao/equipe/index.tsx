@@ -285,9 +285,12 @@ function GestaoEquipe() {
 
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
-      <header className="flex items-start justify-between">
+      {/* <header className="flex items-start justify-between"> */}
+      <header>
         <PageHeader title="Equipe" subtitle={obterMesAnoAtual()} />
-        <ActionBar 
+        <ActionBar leftContent={
+          <></>
+        }
         rightContent={
           <>
           <ThemeToggle theme={theme} onChange={setTheme} />

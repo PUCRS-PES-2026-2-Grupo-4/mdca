@@ -41,7 +41,7 @@ type Projeto = {
   dataInicio: string
   dataFim?: string
   financiadorCnpj?: string
-  beneficiarios: number
+  educandos: number
 }
 
 const tipoOptions = [
@@ -64,7 +64,7 @@ const projetosIniciais: Projeto[] = [
     dataInicio: '10/03/2026',
     dataFim: '20/12/2026',
     financiadorCnpj: '11.111.111/0001-11',
-    beneficiarios: 3,
+    educandos: 3,
   },
   {
     id: 2,
@@ -73,7 +73,7 @@ const projetosIniciais: Projeto[] = [
     dataInicio: '15/01/2026',
     dataFim: '15/12/2026',
     financiadorCnpj: '22.222.222/0001-22',
-    beneficiarios: 2,
+    educandos: 2,
   },
   {
     id: 3,
@@ -82,7 +82,7 @@ const projetosIniciais: Projeto[] = [
     dataInicio: '01/09/2026',
     dataFim: '01/03/2027',
     financiadorCnpj: '33.333.333/0001-33',
-    beneficiarios: 0,
+    educandos: 0,
   },
   {
     id: 4,
@@ -91,7 +91,7 @@ const projetosIniciais: Projeto[] = [
     dataInicio: '02/02/2026',
     dataFim: '02/02/2027',
     financiadorCnpj: '11.111.111/0001-11',
-    beneficiarios: 1,
+    educandos: 1,
   },
   {
     id: 5,
@@ -100,7 +100,7 @@ const projetosIniciais: Projeto[] = [
     dataInicio: '05/01/2026',
     dataFim: '05/07/2026',
     financiadorCnpj: '22.222.222/0001-22',
-    beneficiarios: 0,
+    educandos: 0,
   },
 ]
 
@@ -202,7 +202,7 @@ function GestaoProjetos() {
       //trocar pelo POST de api/services/gestao/projetos quando existir.
       const novoProjeto: Projeto = {
         id: Math.max(0, ...projetos.map((projeto) => projeto.id)) + 1,
-        beneficiarios: 0,
+        educandos: 0,
         ...dadosDoFormulario,
       }
       setProjetos((atual) => [novoProjeto, ...atual])
@@ -229,7 +229,7 @@ function GestaoProjetos() {
       header: 'Fim',
       render: (row) => celulaOuPlaceholder(row.dataFim),
     },
-    { key: 'beneficiarios', header: 'Benef.', align: 'center' },
+    { key: 'educandos', header: 'Educ.', align: 'center' },
     {
       key: 'acoes',
       header: '',
@@ -254,9 +254,12 @@ function GestaoProjetos() {
 
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
-      <header className="flex items-start justify-between">
-      <PageHeader title="Projetos" subtitle={obterMesAnoAtual()} />
-        <ActionBar 
+      {/* <header className="flex items-start justify-between"> */}
+      <header>
+        <PageHeader title="Projetos" subtitle={obterMesAnoAtual()} />
+        <ActionBar leftContent={
+          <></>
+        }
         rightContent={
           <>
           <ThemeToggle theme={theme} onChange={setTheme} />

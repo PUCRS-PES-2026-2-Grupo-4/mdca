@@ -5,7 +5,7 @@ import { Sidebar } from '../../components/layout/sidebar'
 const gestaoItems = [
   { label: 'Visão Geral', to: '/gestao/visao-geral' },
   { label: 'Projetos', to: '/gestao/projetos' },
-  { label: 'Beneficiários', to: '/gestao/beneficiarios' },
+  { label: 'Educandos', to: '/gestao/educandos' },
   { label: 'Equipe', to: '/gestao/equipe' },
 ]
 
