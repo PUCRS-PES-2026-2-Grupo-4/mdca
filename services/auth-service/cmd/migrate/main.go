@@ -9,7 +9,9 @@ import (
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/platform/config"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/platform/database"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/migrations"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/user"
 	"github.com/uptrace/bun/migrate"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func main() {
@@ -40,9 +42,34 @@ func main() {
 		}
 		if group == nil || group.IsZero() {
 			fmt.Println("no pending migrations")
-			return
+		} else {
+			fmt.Printf("migration group applied: %s\n", group)
 		}
-		fmt.Printf("migration group applied: %s\n", group)
+
+		// Check if there are any users registered
+		count, err := db.NewSelect().Model((*user.User)(nil)).Count(ctx)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if count == 0 {
+			passwordHash, err := bcrypt.GenerateFromPassword([]byte(cfg.AdminPassword), bcrypt.DefaultCost)
+			if err != nil {
+				log.Fatal(err)
+			}
+			admin := &user.User{
+				Username:     cfg.AdminUsername,
+				Email:        cfg.AdminEmail,
+				PasswordHash: string(passwordHash),
+				Roles:        []string{"admin"},
+				Status:       "active",
+			}
+			if _, err := db.NewInsert().Model(admin).Exec(ctx); err != nil {
+				log.Fatal(err)
+			}
+			fmt.Printf("admin user created: %s (%s)\n", admin.Username, admin.Email)
+		} else {
+			fmt.Printf("users already exist (%d users found), skipping admin creation\n", count)
+		}
 	case "down":
 		group, err := migrator.Rollback(ctx)
 		if err != nil {

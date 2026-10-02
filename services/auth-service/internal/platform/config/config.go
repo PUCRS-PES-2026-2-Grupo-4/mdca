@@ -12,6 +12,9 @@ type Config struct {
 	JWTSecret           string
 	AccessTokenExpires  int
 	RefreshTokenExpires int
+	AdminUsername       string
+	AdminEmail          string
+	AdminPassword       string
 }
 
 func Load() (Config, error) {
@@ -39,12 +42,28 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	adminUsername := os.Getenv("ADMIN_USERNAME")
+	if adminUsername == "" {
+		adminUsername = "admin"
+	}
+	adminEmail := os.Getenv("ADMIN_EMAIL")
+	if adminEmail == "" {
+		adminEmail = "admin@example.com"
+	}
+	adminPassword := os.Getenv("ADMIN_PASSWORD")
+	if adminPassword == "" {
+		adminPassword = "change-me-admin"
+	}
+
 	return Config{
 		HTTPPort:            port,
 		DatabaseURL:         databaseURL,
 		JWTSecret:           jwtSecret,
 		AccessTokenExpires:  accessExpires,
 		RefreshTokenExpires: refreshExpires,
+		AdminUsername:       adminUsername,
+		AdminEmail:          adminEmail,
+		AdminPassword:       adminPassword,
 	}, nil
 }
 
