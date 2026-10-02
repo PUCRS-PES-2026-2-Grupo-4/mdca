@@ -12,12 +12,20 @@ export async function lerProjetos(): Promise<Projeto[]> {
     const headers:Headers = new Headers()
     headers.set('Accept', 'application/json')
     const request: RequestInfo = new Request(
-        '127.0.0.1:8081',
+        'http://localhost:8081/projetos/',
         {
             method: 'GET',
             headers: headers
         }
     )
-    var a = fetch(request).then(res => res.json()).then(res => print())
+    var a = fetch(request).then(res => res.json())
+    console.log(a)
     return fetch(request).then(res => res.json()).then(res => {return res as Projeto[]})
+}
+
+export function projetosQueryOptions() {
+  return queryOptions({
+    queryKey: ['gerencia', 'projetos'] as const,
+    queryFn: lerProjetos,
+  })
 }
