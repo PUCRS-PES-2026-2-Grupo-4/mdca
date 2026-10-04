@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Projeto, NovoProjeto } from './types.ts'
+import type { Projeto} from './types.ts'
 import { isoParaBR } from '../../../../lib/format.ts'
 
 export async function lerProjetos(): Promise<Projeto[]> {
