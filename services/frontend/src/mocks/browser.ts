@@ -1,8 +1,9 @@
 import { setupWorker } from 'msw/browser'
 import { reiniciarDb } from './db.ts'
 import { armarFalha, lerFalha, limparFalhas, type Falha } from './falhas.ts'
-import { handlers } from './handlers/index.ts'
+import { montarHandlers } from './handlers/index.ts'
 import { definirHoje, reiniciarRelogio } from './relogio.ts'
+import { reiniciarSessoes } from './usuarios.ts'
 
 type ControleDoMock = {
   /** Arma um erro forçado: `__mdcaMock.falhar({ metodo: 'GET', caminho: '/transactions/search', status: 500 })`. */
@@ -38,8 +39,12 @@ export async function iniciarMock(): Promise<void> {
     reiniciar: () => {
       reiniciarDb()
       reiniciarRelogio()
+      reiniciarSessoes()
     },
   }
+
+  // No navegador o financeiro exige token, para a tela de login valer de verdade.
+  const handlers = montarHandlers({ authReal: import.meta.env.VITE_AUTH_REAL === '1', exigirToken: true })
 
   await setupWorker(...handlers).start({
     onUnhandledFrame: 'bypass',

@@ -1,6 +1,8 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { consumirFalha } from '../falhas.ts'
 import { anexos } from './anexos.ts'
+import { auth } from './auth.ts'
+import { exigirToken } from './exigir-token.ts'
 import { orcamentos } from './orcamentos.ts'
 import { paginas } from './paginas.ts'
 import { pendencias } from './pendencias.ts'
@@ -23,17 +25,31 @@ const naoImplementada = http.all(rota('/*'), ({ request }) =>
   erro(501, `Rota não implementada no mock: ${request.method} ${caminhoDe(request)}`),
 )
 
+export type OpcoesDosHandlers = {
+  /** Deixa `/api/auth/*` passar para o auth-service de verdade (`npm run dev:auth`). */
+  authReal?: boolean
+  /** O financeiro responde 401 sem um access token válido, como um backend protegido. */
+  exigirToken?: boolean
+}
+
 /**
  * Rotas do mock server, na ordem em que o MSW tenta casar.
  * Cada recurso do contrato entra com o seu arquivo, entre `falhasForcadas` e `naoImplementada`.
  */
-export const handlers: RequestHandler[] = [
-  falhasForcadas,
-  ...referencias,
-  ...paginas,
-  ...pendencias,
-  ...transacoes,
-  ...anexos,
-  ...orcamentos,
-  naoImplementada,
-]
+export function montarHandlers(opcoes: OpcoesDosHandlers = {}): RequestHandler[] {
+  return [
+    ...(opcoes.authReal ? [] : auth),
+    falhasForcadas,
+    ...(opcoes.exigirToken ? [exigirToken] : []),
+    ...referencias,
+    ...paginas,
+    ...pendencias,
+    ...transacoes,
+    ...anexos,
+    ...orcamentos,
+    naoImplementada,
+  ]
+}
+
+/** Conjunto padrão, usado nos testes: auth mockada e financeiro sem exigir token. */
+export const handlers: RequestHandler[] = montarHandlers()
