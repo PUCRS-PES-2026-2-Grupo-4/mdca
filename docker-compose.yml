@@ -32,11 +32,14 @@ services:
     environment:
       <<: *service-environment
       HTTP_PORT: 8080
+      AUTH_SERVICE_URL: http://auth-service:8082
     depends_on:
       db:
         condition: service_healthy
       financial-migrate:
         condition: service_completed_successfully
+      auth-service:
+        condition: service_healthy
     ports:
       - "${FINANCIAL_SERVICE_PORT:-8080}:8080"
     healthcheck:
