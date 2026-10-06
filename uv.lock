@@ -1,0 +1,19 @@
+version = 1
+revision = 3
+requires-python = ">=3.11"
+
+[manifest]
+members = [
+    "management-service",
+    "mdca-root",
+]
+
+[[package]]
+name = "management-service"
+version = "0.1.0"
+source = { editable = "services/management-service" }
+
+[[package]]
+name = "mdca-root"
+version = "0.0.0"
+source = { virtual = "." }

@@ -88,15 +88,42 @@ services:
     restart: "no"
 
   auth-service:
-    build: ./services/auth-service/Dockerfile
+    build:
+      context: ./services/auth-service
+      dockerfile: Dockerfile
     container_name: auth_service
     environment:
       <<: *service-environment
+      HTTP_PORT: 8082
+      JWT_SECRET: ${JWT_SECRET:-change-me}
+      ACCESS_TOKEN_EXPIRES: ${ACCESS_TOKEN_EXPIRES:-900}
+      REFRESH_TOKEN_EXPIRES: ${REFRESH_TOKEN_EXPIRES:-86400}
+    depends_on:
+      db:
+        condition: service_healthy
+      auth-migrate:
+        condition: service_completed_successfully
+    ports:
+      - "${AUTH_SERVICE_PORT:-8082}:8082"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8082/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  auth-migrate:
+    build:
+      context: ./services/auth-service
+      dockerfile: Dockerfile
+    environment:
+      <<: *service-environment
+      JWT_SECRET: ${JWT_SECRET:-change-me}
     depends_on:
       <<: *service-dependencies
-    ports:
-      - "8082:8082"
-    profiles: ["pending"]
+    entrypoint: ["/app/auth-migrate"]
+    command: ["up"]
+    restart: "no"
 
   frontend:
     build: ./services/frontend/Dockerfile

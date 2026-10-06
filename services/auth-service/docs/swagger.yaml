@@ -1,0 +1,537 @@
+basePath: /
+definitions:
+  auth.AccessTokenResponse:
+    properties:
+      access_token:
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
+        type: string
+    type: object
+  auth.ErrorResponse:
+    properties:
+      error:
+        example: Credenciais inválidas.
+        type: string
+    type: object
+  auth.ListResult:
+    properties:
+      limit:
+        example: 10
+        type: integer
+      offset:
+        example: 0
+        type: integer
+      total:
+        example: 42
+        type: integer
+      users:
+        items:
+          $ref: '#/definitions/user.DTO'
+        type: array
+    type: object
+  auth.LoginRequest:
+    properties:
+      email:
+        example: john.doe@example.com
+        type: string
+      password:
+        example: supersecret
+        type: string
+    type: object
+  auth.MessageResponse:
+    properties:
+      message:
+        example: Logout realizado com sucesso.
+        type: string
+    type: object
+  auth.RegisterRequest:
+    properties:
+      email:
+        example: john.doe@example.com
+        type: string
+      password:
+        example: supersecret
+        minLength: 6
+        type: string
+      role:
+        enum:
+        - finance
+        - management
+        - admin
+        example: finance
+        type: string
+      username:
+        example: johndoe
+        type: string
+    type: object
+  auth.RegisterResult:
+    properties:
+      access_token:
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
+        type: string
+      message:
+        example: Usuário registrado com sucesso.
+        type: string
+      refresh_token:
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
+        type: string
+      user:
+        $ref: '#/definitions/user.DTO'
+    type: object
+  auth.RoleRequest:
+    properties:
+      role:
+        enum:
+        - finance
+        - management
+        - admin
+        example: admin
+        type: string
+    type: object
+  auth.StatusRequest:
+    properties:
+      status:
+        enum:
+        - active
+        - inactive
+        - banned
+        example: inactive
+        type: string
+    type: object
+  auth.TokenPair:
+    properties:
+      access_token:
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
+        type: string
+      refresh_token:
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
+        type: string
+    type: object
+  auth.TokenRequest:
+    properties:
+      refresh_token:
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
+        type: string
+    type: object
+  auth.UpdateResult:
+    properties:
+      message:
+        example: Role do usuário atualizado com sucesso.
+        type: string
+      user:
+        $ref: '#/definitions/user.DTO'
+    type: object
+  http.HealthResponse:
+    properties:
+      status:
+        example: ok
+        type: string
+    type: object
+  user.DTO:
+    properties:
+      created_at:
+        example: "2026-01-15T10:30:00Z"
+        type: string
+      email:
+        example: john.doe@example.com
+        type: string
+      id:
+        example: 1
+        type: integer
+      roles:
+        items:
+          type: string
+        type: array
+      status:
+        enum:
+        - active
+        - inactive
+        - banned
+        example: active
+        type: string
+      updated_at:
+        example: "2026-01-15T10:30:00Z"
+        type: string
+      username:
+        example: johndoe
+        type: string
+    type: object
+info:
+  contact:
+    name: MDCA Team
+  description: |-
+    Authentication, authorization and user management API of the MDCA platform.
+
+    Base path for the versioned endpoints is /api/v1. The liveness probe is served from the root at /health.
+  title: MDCA Auth Service API
+  version: "1.0"
+paths:
+  /api/v1/login:
+    post:
+      consumes:
+      - application/json
+      description: Validates the credentials and returns a JWT access token plus a
+        refresh token. A new refresh token is issued on every login.
+      parameters:
+      - description: Credentials
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/auth.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.TokenPair'
+        "400":
+          description: Missing email or password
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "401":
+          description: Invalid credentials
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      summary: Authenticate and obtain a token pair
+      tags:
+      - auth
+  /api/v1/logout:
+    post:
+      consumes:
+      - application/json
+      description: Clears the stored refresh token for the user, so it can no longer
+        be exchanged for an access token.
+      parameters:
+      - description: Refresh token to invalidate
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/auth.TokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.MessageResponse'
+        "400":
+          description: Missing refresh token
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "401":
+          description: Invalid refresh token
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      summary: Invalidate a refresh token
+      tags:
+      - auth
+  /api/v1/me:
+    get:
+      description: Returns the profile of the user identified by the access token
+        in the Authorization header.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/user.DTO'
+        "401":
+          description: Missing, invalid or expired access token
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the authenticated user
+      tags:
+      - users
+  /api/v1/refresh:
+    post:
+      consumes:
+      - application/json
+      description: Issues a new access token when the provided refresh token is valid
+        and still matches the one stored for the user.
+      parameters:
+      - description: Refresh token
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/auth.TokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.AccessTokenResponse'
+        "400":
+          description: Missing refresh token
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "401":
+          description: Invalid or expired refresh token
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      summary: Exchange a refresh token for a new access token
+      tags:
+      - auth
+  /api/v1/register:
+    post:
+      consumes:
+      - application/json
+      description: Creates a user account and returns a token pair. Username, email
+        and password are required; role is optional and defaults to "finance".
+      parameters:
+      - description: New user payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/auth.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/auth.RegisterResult'
+        "400":
+          description: Missing or invalid fields
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "409":
+          description: Username or email already registered
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      summary: Register a new user
+      tags:
+      - auth
+  /api/v1/users:
+    get:
+      description: Returns a paginated list of users. Requires the admin role.
+      parameters:
+      - default: 10
+        description: Maximum number of users to return
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Number of users to skip before returning results
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.ListResult'
+        "400":
+          description: Non-integer limit or offset
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "401":
+          description: Missing, invalid or expired access token
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "403":
+          description: Admin role required
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List users
+      tags:
+      - users
+  /api/v1/users/{id}:
+    get:
+      description: Returns a single user. Callers may only fetch their own profile
+        unless they have the admin role.
+      parameters:
+      - description: User ID
+        format: int64
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/user.DTO'
+        "401":
+          description: Missing, invalid or expired access token
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "403":
+          description: Not allowed to access this user
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "404":
+          description: User not found
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a user by ID
+      tags:
+      - users
+  /api/v1/users/{id}/role:
+    patch:
+      consumes:
+      - application/json
+      description: Appends the given role to the user roles, skipping it when the
+        user already has it. Requires the admin role.
+      parameters:
+      - description: User ID
+        format: int64
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Role to add
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/auth.RoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.UpdateResult'
+        "400":
+          description: Missing or invalid role
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "401":
+          description: Missing, invalid or expired access token
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "403":
+          description: Admin role required
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "404":
+          description: User not found
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a role to a user
+      tags:
+      - users
+  /api/v1/users/{id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: Sets the user status to active, inactive or banned. Requires the
+        admin role.
+      parameters:
+      - description: User ID
+        format: int64
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: New user status
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/auth.StatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.UpdateResult'
+        "400":
+          description: Missing or invalid status
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "401":
+          description: Missing, invalid or expired access token
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "403":
+          description: Admin role required
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "404":
+          description: User not found
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update the status of a user
+      tags:
+      - users
+  /health:
+    get:
+      description: Reports whether the service is up. Does not require authentication.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.HealthResponse'
+      summary: Liveness probe
+      tags:
+      - health
+schemes:
+- http
+- https
+securityDefinitions:
+  BearerAuth:
+    description: 'JWT access token in the form: Bearer {token}'
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

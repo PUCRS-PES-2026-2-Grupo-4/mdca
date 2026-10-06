@@ -1,3 +1,6 @@
 go 1.27.1
 
-use ./services/financial-service
+use (
+	./services/auth-service
+	./services/financial-service
+)
