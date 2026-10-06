@@ -5,7 +5,13 @@
  * A base padrão é `/api`: em desenvolvimento o Vite encaminha `/api/financeiro` e
  * `/api/gestao` para os serviços (veja `vite.config.ts`). Para apontar para outro
  * endereço, defina `VITE_API_URL`.
+ *
+ * Com sessão aberta (`sessao.ts`), toda requisição leva o access token. Se o servidor
+ * responder 401, o cliente troca o refresh token por um access token novo e repete a
+ * requisição uma vez; se a troca for recusada, a sessão é encerrada.
  */
+import { encerrarSessao, gravarSessao, lerSessao } from './sessao.ts'
+
 const URL_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
 
 const MENSAGEM_PADRAO = 'Algo deu errado. Tente de novo.'
@@ -88,7 +94,52 @@ type Requisicao = OpcoesDeRequisicao & {
   corpo?: unknown
 }
 
-async function requisitar(caminho: string, { metodo, query, signal, corpo }: Requisicao): Promise<Response> {
+/** Rotas que não renovam a sessão num 401: nelas o 401 é a própria resposta (senha ou refresh token recusados). */
+const SEM_RENOVACAO = ['/auth/login', '/auth/refresh']
+
+let renovacaoEmCurso: Promise<boolean> | null = null
+
+/**
+ * POST /auth/refresh — troca o refresh token por um access token novo.
+ * Devolve `false` quando o servidor recusa o refresh token (a sessão acabou).
+ */
+async function trocarRefreshToken(): Promise<boolean> {
+  const sessao = lerSessao()
+  if (!sessao) return false
+
+  let resposta: Response
+  try {
+    resposta = await fetch(montarUrl('/auth/refresh'), {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: sessao.refreshToken }),
+    })
+  } catch {
+    throw new ApiError(0, MENSAGEM_SEM_CONEXAO)
+  }
+
+  if (resposta.status === 400 || resposta.status === 401) return false
+  if (!resposta.ok) throw await paraApiError(resposta)
+
+  const corpo = (await resposta.json()) as { access_token: string }
+  // Se alguém saiu ou entrou de novo enquanto a troca corria, a sessão atual é a que vale.
+  if (lerSessao()?.refreshToken === sessao.refreshToken) {
+    gravarSessao({ ...sessao, accessToken: corpo.access_token })
+  }
+
+  return true
+}
+
+/** Várias requisições podem levar 401 juntas: todas esperam a mesma troca. */
+function renovarSessao(): Promise<boolean> {
+  renovacaoEmCurso ??= trocarRefreshToken().finally(() => {
+    renovacaoEmCurso = null
+  })
+
+  return renovacaoEmCurso
+}
+
+async function enviar(caminho: string, { metodo, query, signal, corpo }: Requisicao): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   let body: BodyInit | undefined
 
@@ -99,13 +150,27 @@ async function requisitar(caminho: string, { metodo, query, signal, corpo }: Req
     body = JSON.stringify(corpo)
   }
 
-  let resposta: Response
+  const sessao = lerSessao()
+  if (sessao) headers.Authorization = `Bearer ${sessao.accessToken}`
+
   try {
-    resposta = await fetch(montarUrl(caminho, query), { method: metodo, headers, body, signal })
+    return await fetch(montarUrl(caminho, query), { method: metodo, headers, body, signal })
   } catch (erro) {
     // Cancelamento não é falha: quem cancelou (ex.: o TanStack Query) trata.
     if (erro instanceof DOMException && erro.name === 'AbortError') throw erro
     throw new ApiError(0, MENSAGEM_SEM_CONEXAO)
+  }
+}
+
+async function requisitar(caminho: string, requisicao: Requisicao): Promise<Response> {
+  let resposta = await enviar(caminho, requisicao)
+
+  if (resposta.status === 401 && lerSessao() && !SEM_RENOVACAO.includes(caminho)) {
+    if (await renovarSessao()) {
+      resposta = await enviar(caminho, requisicao)
+    } else {
+      encerrarSessao()
+    }
   }
 
   if (!resposta.ok) throw await paraApiError(resposta)
