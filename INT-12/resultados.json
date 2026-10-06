@@ -1,0 +1,154 @@
+{
+  "resultados": [
+    {
+      "id": "C1",
+      "titulo": "Tela protegida sem sessão cai no login",
+      "ok": true,
+      "detalhes": {
+        "url": "/login?redirect=%2Ffinanceiro%2Flancamentos",
+        "requisicoesAoFinanceiro": 0
+      }
+    },
+    {
+      "id": "C2",
+      "titulo": "Senha errada",
+      "ok": true,
+      "detalhes": {
+        "alerta": "Credenciais inválidas.",
+        "rede": [
+          "POST /api/auth/login 401"
+        ],
+        "novasLinhasNoLogDoAuthService": 1
+      }
+    },
+    {
+      "id": "C3",
+      "titulo": "Login real e volta para a tela pedida",
+      "ok": true,
+      "detalhes": {
+        "url": "/financeiro/lancamentos",
+        "rede": [
+          "POST /api/auth/login 200",
+          "GET /api/auth/me 200",
+          "GET /api/financeiro/today 200",
+          "GET /api/financeiro/categories 200",
+          "GET /api/financeiro/partners 200",
+          "GET /api/financeiro/projects 200",
+          "GET /api/financeiro/accounts 200",
+          "GET /api/financeiro/transactions/search 200"
+        ],
+        "todasComBearer": true,
+        "sidebar": "ana.financeiro ·  · ana.financeiro@mdca.test",
+        "meNoAuthServiceDireto": {
+          "email": "ana.financeiro@mdca.test",
+          "roles": [
+            "finance"
+          ]
+        }
+      }
+    },
+    {
+      "id": "C4",
+      "titulo": "Recarregar mantém a sessão",
+      "ok": true,
+      "detalhes": {
+        "url": "/financeiro/lancamentos",
+        "rede": [
+          "GET /api/auth/me 200"
+        ]
+      }
+    },
+    {
+      "id": "C5",
+      "titulo": "Token vencido é renovado sem derrubar o usuário",
+      "ok": true,
+      "detalhes": {
+        "url": "/financeiro/pendencias",
+        "rede": [
+          "GET /api/financeiro/transactions/pending/search 401",
+          "POST /api/auth/refresh 200",
+          "GET /api/financeiro/transactions/pending/search 200"
+        ],
+        "renovacoes": 1
+      }
+    },
+    {
+      "id": "C8",
+      "titulo": "Sair encerra a sessão no servidor",
+      "ok": true,
+      "detalhes": {
+        "rede": [
+          "POST /api/auth/logout 200"
+        ],
+        "sessaoNoNavegador": null,
+        "urlDepoisDeVoltar": "/login",
+        "refreshTokenAntigo": 401
+      }
+    },
+    {
+      "id": "C6",
+      "titulo": "Papel decide o módulo",
+      "ok": true,
+      "detalhes": {
+        "url": "/financeiro/visao-geral",
+        "botaoDeTroca": 0,
+        "alertaNoLogin": "Seu usuário não tem acesso ao módulo Gestão de Projetos."
+      }
+    },
+    {
+      "id": "C7",
+      "titulo": "Administrador entra nos dois módulos",
+      "ok": true,
+      "detalhes": {
+        "url": "/financeiro/visao-geral",
+        "botaoDeTroca": 1,
+        "sidebar": "admin ·  · admin@example.com"
+      }
+    },
+    {
+      "id": "C9",
+      "titulo": "Refresh token recusado encerra a sessão",
+      "ok": true,
+      "detalhes": {
+        "rede": [
+          "GET /api/financeiro/budgets/search 401",
+          "GET /api/financeiro/projects 401",
+          "POST /api/auth/refresh 401"
+        ],
+        "url": "/login?redirect=%2Ffinanceiro%2Forcamento&sessao=expirada",
+        "alerta": "Sua sessão expirou. Entre de novo.",
+        "sessaoNoNavegador": null
+      }
+    },
+    {
+      "id": "C10",
+      "titulo": "Auth-service fora do ar",
+      "ok": true,
+      "detalhes": {
+        "alerta": "Não foi possível falar com o servidor.",
+        "rede": [
+          "POST /api/auth/login 502"
+        ]
+      }
+    },
+    {
+      "id": "C11",
+      "titulo": "Sem backend nenhum, login pelo mock",
+      "ok": true,
+      "detalhes": {
+        "rede": [
+          "POST /api/auth/login 200",
+          "GET /api/auth/me 200"
+        ],
+        "tokenEmitidoPeloMock": true,
+        "sidebar": "financeiro ·  · financeiro@mdca.org"
+      }
+    }
+  ],
+  "cortes": [
+    [
+      20.903,
+      48.593
+    ]
+  ]
+}
