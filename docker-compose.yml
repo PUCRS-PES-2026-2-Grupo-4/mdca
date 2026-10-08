@@ -126,13 +126,14 @@ services:
     restart: "no"
 
   frontend:
-    build: ./services/frontend/Dockerfile
+    build: 
+      context: .
+      dockerfile: services/frontend/Dockerfile
     container_name: frontend
     ports:
       - "3000:3000"
     depends_on:
       <<: *service-dependencies
-    profiles: ["pending"]
 
 volumes:
   db_data:
