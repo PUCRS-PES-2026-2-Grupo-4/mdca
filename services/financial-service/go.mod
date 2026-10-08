@@ -1,4 +1,4 @@
-module github.com/ogusteam/mdca/financial-service
+module github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service
 
 go 1.26
 

@@ -9,7 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/ogusteam/mdca/financial-service/internal/finance"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 )
 
 // budgetInput is the validated BudgetInput body (contract 2.2; mock:

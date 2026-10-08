@@ -6,9 +6,9 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/ogusteam/mdca/financial-service/internal/finance"
-	"github.com/ogusteam/mdca/financial-service/internal/platform/date"
-	"github.com/ogusteam/mdca/financial-service/internal/platform/management"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/date"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/management"
 )
 
 type ProjectLister interface {

@@ -11,7 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/ogusteam/mdca/financial-service/internal/finance"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 )
 
 // amountPattern matches a non-negative NUMERIC(14, 2) value, e.g. "0", "40000" or "40000.50".

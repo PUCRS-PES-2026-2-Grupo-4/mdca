@@ -8,9 +8,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ogusteam/mdca/financial-service/internal/platform/config"
-	"github.com/ogusteam/mdca/financial-service/internal/platform/database"
-	httpserver "github.com/ogusteam/mdca/financial-service/internal/platform/http"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/config"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/database"
+	httpserver "github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/http"
 )
 
 func main() {
