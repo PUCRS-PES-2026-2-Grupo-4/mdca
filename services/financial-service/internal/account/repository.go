@@ -16,10 +16,11 @@ var (
 )
 
 type UpdateInput struct {
-	Name   *string
-	Number *string
-	Bank   *string
-	Agency *string
+	ProjectID *int64
+	Name      *string
+	Number    *string
+	Bank      *string
+	Agency    *string
 }
 
 type Store interface {
@@ -28,6 +29,11 @@ type Store interface {
 	Create(ctx context.Context, account *Account) error
 	Update(ctx context.Context, projectID, id int64, input UpdateInput) (Account, error)
 	Delete(ctx context.Context, projectID, id int64) error
+
+	ListAll(ctx context.Context) ([]Account, error)
+	GetByID(ctx context.Context, id int64) (Account, error)
+	UpdateByID(ctx context.Context, id int64, input UpdateInput) (Account, error)
+	DeleteByID(ctx context.Context, id int64) error
 }
 
 type Repository struct {
@@ -90,6 +96,64 @@ func (repository *Repository) Update(ctx context.Context, projectID, id int64, i
 func (repository *Repository) Delete(ctx context.Context, projectID, id int64) error {
 	result, err := repository.db.NewDelete().Model((*Account)(nil)).
 		Where("project_id = ?", projectID).
+		Where("id = ?", id).Exec(ctx)
+	if err != nil {
+		return mapError(err)
+	}
+	if affected, err := result.RowsAffected(); err != nil {
+		return err
+	} else if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (repository *Repository) ListAll(ctx context.Context) ([]Account, error) {
+	accounts := []Account{}
+	err := repository.db.NewSelect().Model(&accounts).
+		Order("a.id ASC").Scan(ctx)
+	return accounts, err
+}
+
+func (repository *Repository) GetByID(ctx context.Context, id int64) (Account, error) {
+	account := Account{}
+	err := repository.db.NewSelect().Model(&account).
+		Where("a.id = ?", id).Scan(ctx)
+	return account, mapError(err)
+}
+
+func (repository *Repository) UpdateByID(ctx context.Context, id int64, input UpdateInput) (Account, error) {
+	query := repository.db.NewUpdate().Model((*Account)(nil)).
+		Where("id = ?", id)
+	if input.ProjectID != nil {
+		query = query.Set("project_id = ?", *input.ProjectID)
+	}
+	if input.Name != nil {
+		query = query.Set("name = ?", *input.Name)
+	}
+	if input.Number != nil {
+		query = query.Set("number = ?", *input.Number)
+	}
+	if input.Bank != nil {
+		query = query.Set("bank = ?", *input.Bank)
+	}
+	if input.Agency != nil {
+		query = query.Set("agency = ?", *input.Agency)
+	}
+	result, err := query.Set("updated_at = NOW()").Exec(ctx)
+	if err != nil {
+		return Account{}, mapError(err)
+	}
+	if affected, err := result.RowsAffected(); err != nil {
+		return Account{}, err
+	} else if affected == 0 {
+		return Account{}, ErrNotFound
+	}
+	return repository.GetByID(ctx, id)
+}
+
+func (repository *Repository) DeleteByID(ctx context.Context, id int64) error {
+	result, err := repository.db.NewDelete().Model((*Account)(nil)).
 		Where("id = ?", id).Exec(ctx)
 	if err != nil {
 		return mapError(err)

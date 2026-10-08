@@ -7,4 +7,5 @@ type Category struct {
 
 	ID   int64  `bun:",pk,autoincrement" json:"id"`
 	Name string `bun:"name,notnull" json:"name"`
+	Kind string `bun:"kind,notnull" json:"kind"`
 }

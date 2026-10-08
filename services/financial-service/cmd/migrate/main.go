@@ -6,9 +6,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/config"
-	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/database"
-	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/migrations"
+	"github.com/ogusteam/mdca/financial-service/internal/platform/config"
+	"github.com/ogusteam/mdca/financial-service/internal/platform/database"
+	"github.com/ogusteam/mdca/financial-service/migrations"
 	"github.com/uptrace/bun/migrate"
 )
 

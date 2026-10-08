@@ -1,0 +1,65 @@
+package http
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
+
+// TestStaticAndParamRoutesCoexist guards the route layout required by
+// docs/api/financeiro-rotas.md (§4.3): static segments such as
+// /transactions/search and /transactions/pending/search must be able to live
+// next to the wildcard /transactions/:id without gin panicking at registration
+// time, and requests must reach the static handler.
+func TestStaticAndParamRoutesCoexist(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	api := router.Group("/api/v1")
+
+	// Wildcard first — the direction most likely to conflict.
+	api.GET("/transactions/:id", tag("get-by-id"))
+	api.POST("/transactions/:id/cancellation", tag("cancel"))
+	api.DELETE("/transactions/:id/cancellation", tag("reactivate"))
+	api.POST("/transactions/:id/payment", tag("payment"))
+	api.POST("/transactions/:id/attachments", tag("attach"))
+	api.DELETE("/transactions/:id/attachments/:attachmentId", tag("detach"))
+	api.GET("/transactions/search", tag("search"))
+	api.GET("/transactions/pending/search", tag("pending"))
+	api.GET("/transactions/pending/export.ics", tag("ics"))
+
+	cases := []struct {
+		method string
+		path   string
+		want   string
+	}{
+		{http.MethodGet, "/api/v1/transactions/search", "search"},
+		{http.MethodGet, "/api/v1/transactions/pending/search", "pending"},
+		{http.MethodGet, "/api/v1/transactions/pending/export.ics", "ics"},
+		{http.MethodGet, "/api/v1/transactions/42", "get-by-id"},
+		{http.MethodPost, "/api/v1/transactions/42/cancellation", "cancel"},
+		{http.MethodDelete, "/api/v1/transactions/42/cancellation", "reactivate"},
+		{http.MethodPost, "/api/v1/transactions/42/payment", "payment"},
+		{http.MethodPost, "/api/v1/transactions/42/attachments", "attach"},
+		{http.MethodDelete, "/api/v1/transactions/42/attachments/7", "detach"},
+	}
+	for _, testCase := range cases {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(testCase.method, testCase.path, nil)
+		router.ServeHTTP(recorder, request)
+		if recorder.Code == http.StatusNotFound {
+			t.Errorf("%s %s: route not found", testCase.method, testCase.path)
+			continue
+		}
+		if got := recorder.Body.String(); got != testCase.want {
+			t.Errorf("%s %s: got handler %q, want %q", testCase.method, testCase.path, got, testCase.want)
+		}
+	}
+}
+
+func tag(name string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.String(http.StatusOK, name)
+	}
+}

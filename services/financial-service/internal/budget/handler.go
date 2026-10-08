@@ -1,6 +1,7 @@
 package budget
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/ogusteam/mdca/financial-service/internal/finance"
 )
 
 // amountPattern matches a non-negative NUMERIC(14, 2) value, e.g. "0", "40000" or "40000.50".
@@ -17,12 +20,22 @@ var amountPattern = regexp.MustCompile(`^\d{1,12}(\.\d{1,2})?$`)
 
 var validPeriods = map[string]bool{"Mensal": true, "Semestral": true, "Anual": true}
 
-// Input is the request body accepted when creating or updating a budget.
-type Input struct {
-	ProjectID int64  `json:"projectId" binding:"required,gt=0"`
-	AccountID *int64 `json:"accountId" binding:"omitempty,gt=0"`
-	Amount    string `json:"amount" binding:"required"`
-	Period    string `json:"period" binding:"required,oneof=Mensal Semestral Anual"`
+// notFoundMessage is the 404 wording the frontend surfaces (mock:
+// handlers/orcamentos.ts NAO_ENCONTRADO).
+const notFoundMessage = "Orçamento não encontrado."
+
+// TxReader supplies the transactions the derived budget cards are computed
+// from. It is satisfied structurally by *transaction.Repository.
+type TxReader interface {
+	ListByProjects(ctx context.Context, projectIDs []int64) ([]finance.TxRow, error)
+}
+
+// Projects supplies project existence (input validation) and display names
+// (cards and the 409 message). It is satisfied structurally by
+// *management.Resolver.
+type Projects interface {
+	Exists(ctx context.Context, id int64) (bool, error)
+	ResolveName(ctx context.Context, id int64) string
 }
 
 // ItemInput is the request body accepted when creating a budget item.
@@ -40,15 +53,21 @@ type ItemUpdateInput struct {
 }
 
 type Handler struct {
-	store Store
+	store    Store
+	txs      TxReader
+	projects Projects
 }
 
-func NewHandler(store Store) *Handler {
-	return &Handler{store: store}
+// NewHandler wires the budget routes. txs feeds the derived cards
+// (GET /budgets/search and the POST/PUT responses); projects validates the
+// input and decorates the cards with the project name.
+func NewHandler(store Store, txs TxReader, projects Projects) *Handler {
+	return &Handler{store: store, txs: txs, projects: projects}
 }
 
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	g := rg.Group("/budgets")
+	g.GET("/search", h.search)
 	g.GET("", h.list)
 	g.POST("", h.create)
 	g.GET("/:id", h.get)
@@ -90,33 +109,50 @@ func (h *Handler) get(c *gin.Context) {
 }
 
 func (h *Handler) create(c *gin.Context) {
-	in, ok := bindInput(c)
+	in, ok := h.readInput(c, 0)
 	if !ok {
 		return
 	}
-	b := &Budget{ProjectID: in.ProjectID, AccountID: in.AccountID, Amount: in.Amount, Period: in.Period}
+	// BudgetInput has no accountId, so a new budget stores NULL.
+	b := &Budget{ProjectID: in.projectID, Amount: in.amount, Period: in.period}
 	if err := h.store.Create(c.Request.Context(), b); err != nil {
+		if errors.Is(err, ErrConflict) {
+			h.writeConflict(c, in.projectID, in.period)
+			return
+		}
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, b)
+	h.writeCard(c, http.StatusCreated, b)
 }
 
 func (h *Handler) update(c *gin.Context) {
+	ctx := c.Request.Context()
 	id, ok := parseID(c, "id")
 	if !ok {
 		return
 	}
-	in, ok := bindInput(c)
-	if !ok {
-		return
-	}
-	b := &Budget{ID: id, ProjectID: in.ProjectID, AccountID: in.AccountID, Amount: in.Amount, Period: in.Period}
-	if err := h.store.Update(c.Request.Context(), b); err != nil {
+	// The mock checks existence before touching the body: an unknown id is a
+	// 404 even when the payload is malformed.
+	existing, err := h.store.Get(ctx, id)
+	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, b)
+	in, ok := h.readInput(c, id)
+	if !ok {
+		return
+	}
+	b := &Budget{ID: id, ProjectID: in.projectID, AccountID: existing.AccountID, Amount: in.amount, Period: in.period}
+	if err := h.store.Update(ctx, b); err != nil {
+		if errors.Is(err, ErrConflict) {
+			h.writeConflict(c, in.projectID, in.period)
+			return
+		}
+		writeError(c, err)
+		return
+	}
+	h.writeCard(c, http.StatusOK, b)
 }
 
 func (h *Handler) delete(c *gin.Context) {
@@ -211,18 +247,6 @@ func (h *Handler) deleteItem(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func bindInput(c *gin.Context) (Input, bool) {
-	var in Input
-	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return in, false
-	}
-	if !validAmount(c, in.Amount) {
-		return in, false
-	}
-	return in, true
-}
-
 func parseFilter(c *gin.Context) (Filter, bool) {
 	var f Filter
 	ids := map[string]*int64{"projectId": &f.ProjectID, "accountId": &f.AccountID}
@@ -277,9 +301,17 @@ func validAmount(c *gin.Context, amount string) bool {
 	return true
 }
 
+// writeBadRequest answers with the {"error": "..."} envelope at 400. The
+// messages are the mock's catalogue because the frontend surfaces them.
+func writeBadRequest(c *gin.Context, message string) {
+	c.JSON(http.StatusBadRequest, gin.H{"error": message})
+}
+
 func writeError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrItemNotFound):
+	case errors.Is(err, ErrNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": notFoundMessage})
+	case errors.Is(err, ErrItemNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrConflict), errors.Is(err, ErrItemConflict):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})

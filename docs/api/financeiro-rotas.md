@@ -1,8 +1,10 @@
 # Financeiro — routes the frontend needs
 
-> **Status: draft.** Derived from what the pages in `services/frontend/src/pages/financeiro`
-> currently show and let the user do (backed by mocks today). Meant as the basis for aligning
-> with the `financial-service`.
+> **Status: implemented** in `services/financial-service` (branch
+> `feature/20-backend-financeiro-api`). Derived from what the pages in
+> `services/frontend/src/pages/financeiro` currently show and let the user do
+> (backed by mocks at the time of writing). All decisions are resolved — see §4.
+> Plan: `docs/plans/financeiro-api.md`.
 
 ## Conventions
 
@@ -377,21 +379,36 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | Attachments                               | table exists (`url`), but the UI only keeps the file name; upload is missing |
 | Aggregates (Visão geral, Pendências, Orçamentos, metrics in Lançamentos) | no endpoint                                                     |
 
-## 4. Open decisions
+## 4. Decisions (all resolved during implementation)
 
-1. **Account on budgets.** `budgets.account_id` is `NOT NULL`, but the form doesn't ask for an account.
-   Left open on purpose: no fixed behavior is assumed yet (see the note in 2.2).
-2. **`DELETE` body vs. query** for the reason (2.1).
-3. **Prefix:** keep `/pages/*` for the page route(s) or use `/financeiro/*` (as in the frontend's "Futuro:" comments).
-   Also confirm `/transactions/search` and `/transactions/pending/search` sit next to `/transactions/{id}` (gin
-   resolves static segments before params, so no conflict).
-4. **Today** ("2026-08-25" in the mock): the backend uses the server date; `today` is included in the
-   Pendências response so the frontend doesn't depend on the browser clock.
-5. **Recurrence:** generate future occurrences in the backend (materialized) or only project them in the
-   aggregates? The mock only projects today.
-6. **Pendências filter rule** (1.3): which metrics depend on `period` and which only on the project filter.
-7. **Enum language:** keep Portuguese values (`entrada`, `pago`, `Mensal`, …) end to end, or switch the API
-   to English and translate in the frontend adapter?
+1. **Account on budgets.** `budgets.account_id` is nullable (migration
+   `202610010001`); the input has no `accountId`, so budgets are created with
+   `NULL` and `PUT` preserves the existing value.
+2. **`DELETE` body vs. query** for the reason: **query** — `DELETE /transactions/{id}?reason=…`.
+   Missing/blank → 400 `Informe o motivo (reason).` The reason is validated but
+   not persisted (no audit table; cancellation reason lives in
+   `transactions.cancel_reason`).
+3. **Prefix:** keep `/pages/*`. Static segments (`/transactions/search`,
+   `/transactions/pending/search`) sit next to `/transactions/{id}` — confirmed
+   by `internal/platform/http/router_test.go` and a full-router registration
+   smoke test.
+4. **Today:** server date via `GET /today`; the Pendências response also carries
+   `today` so the frontend doesn't depend on the browser clock.
+5. **Recurrence:** future occurrences are **projected only**, never
+   materialized (matches the mock).
+6. **Pendências filter rule:** pinned to the mock — `period` scopes the groups
+   and receivable/payable; project/type/category filters scope every number
+   (`currentBalance`, `projectedBalance30d`, projection).
+7. **Enum language:** Portuguese values (`entrada`, `pago`, `Mensal`, …) end to
+   end; no frontend translation layer.
+
+Also decided while implementing (see plan): attachments are **metadata only**
+(`url: ""`, no bytes stored); a management-service outage degrades project
+names to `""` in embedded responses and makes `GET /projects` return **502**;
+`POST/PUT /transactions` take the `TransactionInput` defined here (breaking vs
+the old body — `budgetId`/`pairedTransactionId` still accepted as optional
+extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
+`TransactionDetail` shape.
 
 ## 5. Map: frontend file → route
 

@@ -1,6 +1,7 @@
 package account
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -9,10 +10,16 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ogusteam/mdca/financial-service/internal/finance"
 )
 
 type Handler struct {
-	store Store
+	store    Store
+	projects ProjectChecker
+}
+
+type ProjectChecker interface {
+	Exists(ctx context.Context, id int64) (bool, error)
 }
 
 type createRequest struct {
@@ -29,8 +36,24 @@ type updateRequest struct {
 	Agency *string `json:"agency"`
 }
 
-func NewHandler(store Store) *Handler {
-	return &Handler{store: store}
+type flatCreateRequest struct {
+	ProjectID *int64 `json:"projectId"`
+	Name      string `json:"name"`
+	Number    string `json:"number"`
+	Bank      string `json:"bank"`
+	Agency    string `json:"agency"`
+}
+
+type flatUpdateRequest struct {
+	ProjectID *int64  `json:"projectId"`
+	Name      *string `json:"name"`
+	Number    *string `json:"number"`
+	Bank      *string `json:"bank"`
+	Agency    *string `json:"agency"`
+}
+
+func NewHandler(store Store, projects ProjectChecker) *Handler {
+	return &Handler{store: store, projects: projects}
 }
 
 func (handler *Handler) RegisterRoutes(router *gin.RouterGroup) {
@@ -40,6 +63,12 @@ func (handler *Handler) RegisterRoutes(router *gin.RouterGroup) {
 	accounts.GET("/:id", handler.get)
 	accounts.PATCH("/:id", handler.update)
 	accounts.DELETE("/:id", handler.delete)
+
+	flat := router.Group("/accounts")
+	flat.GET("", handler.listLookups)
+	flat.POST("", handler.createFlat)
+	flat.PUT("/:id", handler.updateFlat)
+	flat.DELETE("/:id", handler.deleteFlat)
 }
 
 func (handler *Handler) list(context *gin.Context) {
@@ -157,6 +186,162 @@ func (handler *Handler) delete(context *gin.Context) {
 	context.Status(http.StatusNoContent)
 }
 
+func (handler *Handler) listLookups(context *gin.Context) {
+	accounts, err := handler.store.ListAll(context.Request.Context())
+	if err != nil {
+		writeFlatRepositoryError(context, err)
+		return
+	}
+	lookups := make([]finance.LookupDTO, 0, len(accounts))
+	for _, account := range accounts {
+		lookups = append(lookups, finance.LookupDTO{ID: account.ID, Name: account.Name})
+	}
+	context.JSON(http.StatusOK, lookups)
+}
+
+func (handler *Handler) createFlat(context *gin.Context) {
+	request := flatCreateRequest{}
+	if !bindJSON(context, &request) {
+		return
+	}
+	if request.ProjectID == nil || *request.ProjectID <= 0 {
+		writeError(context, http.StatusBadRequest, "projectId é obrigatório.")
+		return
+	}
+	if !handler.ensureProject(context, *request.ProjectID) {
+		return
+	}
+	if err := validateFlatName(request.Name); err != nil {
+		writeError(context, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := validateFlatLengths(request.Number, request.Bank, request.Agency); err != nil {
+		writeError(context, http.StatusBadRequest, err.Error())
+		return
+	}
+	created := &Account{
+		ProjectID: *request.ProjectID,
+		Name:      strings.TrimSpace(request.Name),
+		Number:    strings.TrimSpace(request.Number),
+		Bank:      strings.TrimSpace(request.Bank),
+		Agency:    strings.TrimSpace(request.Agency),
+	}
+	if err := handler.store.Create(context.Request.Context(), created); err != nil {
+		writeFlatRepositoryError(context, err)
+		return
+	}
+	context.JSON(http.StatusCreated, created)
+}
+
+func (handler *Handler) updateFlat(context *gin.Context) {
+	id, ok := pathID(context, "id")
+	if !ok {
+		return
+	}
+	request := flatUpdateRequest{}
+	if !bindJSON(context, &request) {
+		return
+	}
+	if request.ProjectID == nil && request.Name == nil && request.Number == nil && request.Bank == nil && request.Agency == nil {
+		current, err := handler.store.GetByID(context.Request.Context(), id)
+		if err != nil {
+			writeFlatRepositoryError(context, err)
+			return
+		}
+		context.JSON(http.StatusOK, current)
+		return
+	}
+	if request.ProjectID != nil {
+		if *request.ProjectID <= 0 {
+			writeError(context, http.StatusBadRequest, "projectId é obrigatório.")
+			return
+		}
+		if !handler.ensureProject(context, *request.ProjectID) {
+			return
+		}
+	}
+	if request.Name != nil {
+		if err := validateFlatName(*request.Name); err != nil {
+			writeError(context, http.StatusBadRequest, err.Error())
+			return
+		}
+		trimmed := strings.TrimSpace(*request.Name)
+		request.Name = &trimmed
+	}
+	if err := validateFlatLengths(valueOf(request.Number), valueOf(request.Bank), valueOf(request.Agency)); err != nil {
+		writeError(context, http.StatusBadRequest, err.Error())
+		return
+	}
+	trimOptional(request.Number)
+	trimOptional(request.Bank)
+	trimOptional(request.Agency)
+	updated, err := handler.store.UpdateByID(context.Request.Context(), id, UpdateInput{
+		ProjectID: request.ProjectID,
+		Name:      request.Name,
+		Number:    request.Number,
+		Bank:      request.Bank,
+		Agency:    request.Agency,
+	})
+	if err != nil {
+		writeFlatRepositoryError(context, err)
+		return
+	}
+	context.JSON(http.StatusOK, updated)
+}
+
+func (handler *Handler) deleteFlat(context *gin.Context) {
+	id, ok := pathID(context, "id")
+	if !ok {
+		return
+	}
+	if err := handler.store.DeleteByID(context.Request.Context(), id); err != nil {
+		writeFlatRepositoryError(context, err)
+		return
+	}
+	context.Status(http.StatusNoContent)
+}
+
+func (handler *Handler) ensureProject(context *gin.Context, projectID int64) bool {
+	exists, err := handler.projects.Exists(context.Request.Context(), projectID)
+	if err != nil {
+		log.Printf("account: project check for %d: %v", projectID, err)
+		return true
+	}
+	if !exists {
+		writeError(context, http.StatusUnprocessableEntity, fmt.Sprintf("Projeto %d não existe.", projectID))
+		return false
+	}
+	return true
+}
+
+func validateFlatName(name string) error {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return errors.New("name é obrigatório.")
+	}
+	if len(trimmed) > 120 {
+		return errors.New("name muito longo: máximo 120 caracteres.")
+	}
+	return nil
+}
+
+func validateFlatLengths(number, bank, agency string) error {
+	for _, field := range []struct {
+		name  string
+		value string
+		limit int
+	}{
+		{name: "number", value: number, limit: 40},
+		{name: "bank", value: bank, limit: 120},
+		{name: "agency", value: agency, limit: 40},
+	} {
+		if len(field.value) > field.limit {
+			return fmt.Errorf("%s muito longo: máximo %d caracteres.", field.name, field.limit)
+		}
+	}
+	return nil
+}
+
 func pathID(context *gin.Context, name string) (int64, bool) {
 	id, err := strconv.ParseInt(context.Param(name), 10, 64)
 	if err != nil || id <= 0 {
@@ -165,7 +350,6 @@ func pathID(context *gin.Context, name string) (int64, bool) {
 	}
 	return id, true
 }
-
 func bindJSON(context *gin.Context, target any) bool {
 	if err := context.ShouldBindJSON(target); err != nil {
 		writeError(context, http.StatusBadRequest, "invalid JSON body")
@@ -214,6 +398,20 @@ func writeRepositoryError(context *gin.Context, err error) {
 		writeError(context, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrConflict), errors.Is(err, ErrInUse):
 		writeError(context, http.StatusConflict, err.Error())
+	default:
+		log.Printf("account: %v", err)
+		writeInternalError(context)
+	}
+}
+
+func writeFlatRepositoryError(context *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		writeError(context, http.StatusNotFound, "Conta não encontrada.")
+	case errors.Is(err, ErrInUse):
+		writeError(context, http.StatusConflict, "Conta em uso por lançamentos.")
+	case errors.Is(err, ErrConflict):
+		writeError(context, http.StatusConflict, "Conta já existe.")
 	default:
 		log.Printf("account: %v", err)
 		writeInternalError(context)

@@ -12,7 +12,8 @@ import (
 
 // Input is the request body accepted when creating or updating a category.
 type Input struct {
-	Name string `json:"name" binding:"required,max=120"`
+	Name string  `json:"name" binding:"required,max=120"`
+	Kind *string `json:"kind"`
 }
 
 type Handler struct {
@@ -59,7 +60,11 @@ func (h *Handler) create(c *gin.Context) {
 	if !ok {
 		return
 	}
-	cat := &Category{Name: in.Name}
+	kind := "despesa"
+	if in.Kind != nil {
+		kind = *in.Kind
+	}
+	cat := &Category{Name: in.Name, Kind: kind}
 	if err := h.store.Create(c.Request.Context(), cat); err != nil {
 		writeError(c, err)
 		return
@@ -77,6 +82,16 @@ func (h *Handler) update(c *gin.Context) {
 		return
 	}
 	cat := &Category{ID: id, Name: in.Name}
+	if in.Kind != nil {
+		cat.Kind = *in.Kind
+	} else {
+		existing, err := h.store.Get(c.Request.Context(), id)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		cat.Kind = existing.Kind
+	}
 	if err := h.store.Update(c.Request.Context(), cat); err != nil {
 		writeError(c, err)
 		return
@@ -106,6 +121,14 @@ func bindInput(c *gin.Context) (Input, bool) {
 	if in.Name == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "o nome da categoria é obrigatório"})
 		return in, false
+	}
+	if in.Kind != nil {
+		kind := strings.TrimSpace(*in.Kind)
+		if kind != "receita" && kind != "despesa" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "kind inválido. Use receita, despesa."})
+			return in, false
+		}
+		in.Kind = &kind
 	}
 	return in, true
 }
