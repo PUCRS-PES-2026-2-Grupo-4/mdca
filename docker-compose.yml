@@ -127,8 +127,8 @@ services:
 
   frontend:
     build: 
-      context: ./services/frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: services/frontend/Dockerfile
     container_name: frontend
     ports:
       - "3000:3000"
