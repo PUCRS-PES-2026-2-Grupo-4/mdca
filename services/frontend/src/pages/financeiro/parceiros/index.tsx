@@ -4,6 +4,8 @@ import Button from '../../../components/buttons/button/index.tsx'
 import Card from '../../../components/cards/card/index.tsx'
 import DataTable from '../../../components/tables/data-table/index.tsx'
 
+const iniciais = (nome: string) => nome.trim().slice(0, 2).toUpperCase()
+
 type Parceiro = {
   id: number
   nome: string
@@ -46,8 +48,8 @@ function FinanceiroParceiros() {
 
         <Card
           title="Parceiros e doadores"
-          actions={<Button size="sm">+ Novo parceiro</Button>}
-        >
+          actions={<Button size="sm">+ Novo Parceiro</Button>}
+	>
           <DataTable
             columns={[
               {
@@ -55,20 +57,28 @@ function FinanceiroParceiros() {
                 header: 'Parceiro',
                 sortable: true,
                 render: (p: Parceiro) => (
-                  <div>
-                    <div className="font-medium">{p.nome}</div>
-                    {p.recorrente && (
-                      <div className="text-xs text-base-content/60">↻ recorrente</div>
-                    )}
-                  </div>
+			<div className="flex items-center gap-3">
+			<span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
+			{iniciais(p.nome)}
+			</span>
+			<div>
+			<div className="font-medium">{p.nome}</div>
+			{p.recorrente && (
+				<div className="text-success text-base-content/60">↻ recorrente</div>
+			)}
+			</div>
+			</div>
                 ),
               },
               { key: 'tipo', header: 'Tipo' },
-              { key: 'total', header: 'Total contribuído', align: 'right' },
-              { key: 'contribuicoes', header: 'Contribuições', align: 'right' },
-              { key: 'ultima', header: 'Última', align: 'right' },
+              { key: 'total', header: 'Total contribuído', align: 'left' },
+              { key: 'contribuicoes', header: 'Contribuições', align: 'left', render: (p: Parceiro) =>
+		      ( <span className="text-success font-medium">{p.total}</span> ),
+	      },
+              { key: 'ultima', header: 'Última', align: 'left' },
               { key: 'projetos', header: 'Projetos' },
-              { key: 'acao', header: '', render: () => <span>▷</span> },
+              { key: 'acao', header: '', render: () => 
+		      <span className="text-success">▷</span> },
             ]}
             rows={PARCEIROS}
             getRowId={(p) => p.id}
