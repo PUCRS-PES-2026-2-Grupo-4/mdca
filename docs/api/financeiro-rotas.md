@@ -23,8 +23,9 @@
 - **Money values** travel as **decimal strings** (`"1500.50"`), like the `financial-service`
   (`NUMERIC(14,2)`). The frontend converts to `number` in an adapter under `api/services/financeiro`.
 - **Dates** are ISO: `yyyy-mm-dd`; months are `yyyy-mm`.
-- **Errors:** `{ "error": "message" }` with 400 (validation), 404, 422 (invalid reference) and 500,
-  as `category` and `transaction` already do on branch `feature/17-backend-financeiro-crud-lancamento`.
+- **Errors:** `{ "error": "message" }` with 400 (validation), 404, 409 (conflict), 422 (invalid reference)
+  and 500, as `category` (400/404/409/500) and `transaction` (400/404/422/500) already do on branch
+  `feature/17-backend-financeiro-crud-lancamento`.
 - **Ids** are numeric. The mock currently uses `"TXN-0091"` for transactions; this becomes a `number`,
   and any display format is the frontend's responsibility.
 - **Enum values** keep the ones the UI uses today (`entrada | saida | planejado`,
@@ -151,8 +152,9 @@ Reuse-oriented extras (not used by the screen today, cheap to support; they alre
 ```
 
 The filter menus and form selects (categories, projects, accounts, partners) are **not** in this response;
-they come from the lookup routes in 1.5. The category filter offers only income categories when the type
-filter is just `entrada`, and only expense categories otherwise — that is why lookups expose `kind`.
+they come from the lookup routes in 1.5. When the type filter has exactly one value, the category
+filter offers only income categories for `entrada` and only expense categories for `saida`/`planejado`;
+with no type or more than one, it offers all — that is why lookups expose `kind`.
 
 The existing plain list `GET /transactions` (array response, on `feature/17-…`) can stay as-is for
 simple consumers; `/transactions/search` is the envelope with metrics.
@@ -273,7 +275,8 @@ Audit is already mentioned in the UI: cancelling and deleting a transaction ask 
 ### 2.1 Transactions (`/transactions`)
 
 Screen: `lancamentos`, form `lancamento-form`, `ConfirmDialog` with a reason.
-The first four already exist on branch `feature/17-…`; the rest are new.
+`POST /transactions`, `PUT /transactions/{id}` and `DELETE /transactions/{id}` already exist on branch
+`feature/17-…` (there, `DELETE` takes no reason); the rest are new.
 
 | UI action                           | Route                                         | Body / response                           |
 | ----------------------------------- | --------------------------------------------- | ----------------------------------------- |
@@ -369,7 +372,7 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | UI item                                   | Backend status                                                  |
 | ----------------------------------------- | --------------------------------------------------------------- |
 | Transaction `description`                 | not in `transactions` (only `notes`)                            |
-| Project by **name**                       | only `project_id`; the `financial-service` resolves names by calling the `management-service` |
+| Project by **name**                       | `transactions` has no `project_id` (only via `accounts.project_id`); the `financial-service` resolves names by calling the `management-service` |
 | Partner/donor                             | no table or FK                                                  |
 | Recurrence (frequency, end)               | no columns/table                                                |
 | Cancel/delete reason, audit log           | no columns/table (`audit_log`)                                  |
