@@ -19,10 +19,11 @@ export async function criarProjeto(projeto : NovoProjeto): Promise<Projeto> {
     if (projeto.dataFim !== undefined) {
         projeto.data_fim = brParaIso(projeto.dataFim)
     }
-    if (projeto.financiadorCnpj !== undefined) {
-        // GS: provavelmente fazer uma função de conversão de CNPJ, mas por enquanto vai na mão
-        projeto.financiador_cnpj = converteCNPJ(projeto.financiadorCnpj)
-    }
+    //Por enquanto sem converter o cnpj pois esta dando conflito de formatacao
+    // if (projeto.financiadorCnpj !== undefined) {
+    //     // GS: provavelmente fazer uma função de conversão de CNPJ, mas por enquanto vai na mão
+    //     projeto.financiador_cnpj = converteCNPJ(projeto.financiadorCnpj)
+    // }
 
     const headers:Headers = new Headers()
     headers.set('Accept', 'application/json')
