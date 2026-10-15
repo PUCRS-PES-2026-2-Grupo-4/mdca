@@ -1,5 +1,3 @@
-import { queryOptions } from '@tanstack/react-query'
-import type { Projeto, NovoProjeto } from './types.ts'
 
 export async function removerProjeto(projetoId : number): Promise<boolean> {
 
