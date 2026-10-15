@@ -500,6 +500,10 @@ func writeUnprocessable(c *gin.Context, label string, id int64) {
 	c.JSON(http.StatusUnprocessableEntity, gin.H{"error": fmt.Sprintf("%s %d não existe.", label, id)})
 }
 
+func writeAccountOutsideProject(c *gin.Context, accountID, projectID int64) {
+	c.JSON(http.StatusUnprocessableEntity, gin.H{"error": fmt.Sprintf("Conta %d não pertence ao projeto %d.", accountID, projectID)})
+}
+
 func writeError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):

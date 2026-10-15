@@ -4,7 +4,7 @@
 ALTER TABLE transactions ADD COLUMN description VARCHAR(200) NOT NULL DEFAULT '';
 
 UPDATE transactions
-SET description = COALESCE(NULLIF(btrim(notes), ''), 'Sem descrição')
+SET description = left(COALESCE(NULLIF(btrim(notes), ''), 'Sem descrição'), 200)
 WHERE btrim(description) = '';
 
 ALTER TABLE transactions ALTER COLUMN description DROP DEFAULT;

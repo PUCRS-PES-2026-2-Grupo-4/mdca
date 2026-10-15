@@ -180,7 +180,7 @@ func (h *Handler) readInput(c *gin.Context) (input, bool) {
 	if !ok {
 		return in, false
 	}
-	accountID, ok := h.readReference(c, fields, "accountId", "Conta")
+	accountID, ok := h.readAccount(c, fields, projectID)
 	if !ok {
 		return in, false
 	}
@@ -219,20 +219,38 @@ func (h *Handler) readReference(c *gin.Context, fields map[string]json.RawMessag
 		writeBadRequest(c, name+" é obrigatório.")
 		return 0, false
 	}
-	var exists bool
-	var err error
-	switch name {
-	case "categoryId":
-		exists, err = h.store.ExistsCategory(c.Request.Context(), id)
-	default:
-		exists, err = h.store.ExistsAccount(c.Request.Context(), id)
-	}
+	exists, err := h.store.ExistsCategory(c.Request.Context(), id)
 	if err != nil {
 		writeError(c, err)
 		return 0, false
 	}
 	if !exists {
 		writeUnprocessable(c, label, id)
+		return 0, false
+	}
+	return id, true
+}
+
+// readAccount checks accountId like readReference and also requires the
+// account to belong to projectID, since transactions.project_id is
+// denormalized from accounts.project_id.
+func (h *Handler) readAccount(c *gin.Context, fields map[string]json.RawMessage, projectID int64) (int64, bool) {
+	id, found := idNumber(fields["accountId"])
+	if !found {
+		writeBadRequest(c, "accountId é obrigatório.")
+		return 0, false
+	}
+	accountProject, exists, err := h.store.AccountProject(c.Request.Context(), id)
+	if err != nil {
+		writeError(c, err)
+		return 0, false
+	}
+	if !exists {
+		writeUnprocessable(c, "Conta", id)
+		return 0, false
+	}
+	if accountProject != projectID {
+		writeAccountOutsideProject(c, id, projectID)
 		return 0, false
 	}
 	return id, true

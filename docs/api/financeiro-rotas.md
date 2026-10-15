@@ -259,7 +259,8 @@ arrays and may be cached aggressively by the frontend.
 
 ### 1.6 Parceiros, Relatórios, Auditoria
 
-Today these are just the "under construction" screen. **Reserve** the names, with no contract yet:
+Today these are just the "under construction" screen. The names are reserved, with no contract yet, and
+are **not registered** in the service (see the plan's decisions):
 
 - `GET /pages/parceiros`
 - `GET /pages/relatorios`
@@ -441,7 +442,8 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | --- | --- |
 | Clock (4.4) | **New route** `GET /today` → `{ "today": "yyyy-mm-dd" }`, used by Lançamentos and Visão geral to learn the current month before their first request. `GET /transactions/search` without `month` means "all months", so an envelope field cannot bootstrap it. Pendências keeps `today` in its envelope. |
 | Delete reason (4.2) | `DELETE /transactions/{id}?reason=…`; `400` without it. |
-| State conflicts | `409`: cancelling a cancelled transaction, reactivating one that is not cancelled, paying one that is not pending, creating a second budget for the same project and period. |
+| State conflicts | `409`: cancelling a cancelled transaction, reactivating one that is not cancelled, paying one that is not pending, creating a second budget for the same project and period, changing the `projectId` of an account that has transactions or budgets (`PUT /accounts/{id}`). |
+| Account ↔ project | `TransactionInput.accountId` must belong to `projectId`; otherwise `422` `Conta {id} não pertence ao projeto {projectId}.` |
 | `TransactionInput.status` | `cancelado` is rejected with `400`: cancelling goes through `/cancellation`, which requires the reason. |
 | Pendências `7d` / `30d` (4.6) | The window is **inclusive of overdue** items (due date ≤ today + N), which is what the sample in 1.3 shows (`total: 7` with an `atrasadas` group). `atrasadas`, `hoje` and `todas` are literal. |
 | `projection` (1.3) | `hoje` = paid balance; `+Nd` = paid balance + pending items due in `[today, today+N]` + projected recurrences in the same window (overdue items excluded, as the dashboard does today); `atrasadas` = paid balance + net overdue. |

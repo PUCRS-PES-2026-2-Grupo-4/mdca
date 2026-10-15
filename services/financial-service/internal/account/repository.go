@@ -13,6 +13,9 @@ var (
 	ErrNotFound = errors.New("account not found")
 	ErrConflict = errors.New("account already exists")
 	ErrInUse    = errors.New("account is in use")
+	// ErrProjectLocked: the account has transactions or budgets, whose
+	// project_id is copied from it, so it can't move to another project.
+	ErrProjectLocked = errors.New("account project is locked")
 )
 
 type UpdateInput struct {
@@ -126,7 +129,9 @@ func (repository *Repository) UpdateByID(ctx context.Context, id int64, input Up
 	query := repository.db.NewUpdate().Model((*Account)(nil)).
 		Where("id = ?", id)
 	if input.ProjectID != nil {
-		query = query.Set("project_id = ?", *input.ProjectID)
+		query = query.Set("project_id = ?", *input.ProjectID).
+			Where("(project_id = ? OR (NOT EXISTS (SELECT 1 FROM transactions WHERE account_id = ?) AND NOT EXISTS (SELECT 1 FROM budgets WHERE account_id = ?)))",
+				*input.ProjectID, id, id)
 	}
 	if input.Name != nil {
 		query = query.Set("name = ?", *input.Name)
@@ -147,7 +152,10 @@ func (repository *Repository) UpdateByID(ctx context.Context, id int64, input Up
 	if affected, err := result.RowsAffected(); err != nil {
 		return Account{}, err
 	} else if affected == 0 {
-		return Account{}, ErrNotFound
+		if _, err := repository.GetByID(ctx, id); err != nil {
+			return Account{}, err
+		}
+		return Account{}, ErrProjectLocked
 	}
 	return repository.GetByID(ctx, id)
 }

@@ -410,6 +410,8 @@ func writeFlatRepositoryError(context *gin.Context, err error) {
 		writeError(context, http.StatusNotFound, "Conta não encontrada.")
 	case errors.Is(err, ErrInUse):
 		writeError(context, http.StatusConflict, "Conta em uso por lançamentos.")
+	case errors.Is(err, ErrProjectLocked):
+		writeError(context, http.StatusConflict, "Conta com lançamentos ou orçamentos não pode mudar de projeto.")
 	case errors.Is(err, ErrConflict):
 		writeError(context, http.StatusConflict, "Conta já existe.")
 	default:

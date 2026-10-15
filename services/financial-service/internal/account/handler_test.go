@@ -17,6 +17,7 @@ type fakeStore struct {
 	createErr     error
 	deleteErr     error
 	deleteByIDErr error
+	inUse         map[int64]bool
 }
 
 func newFakeStore() *fakeStore {
@@ -108,6 +109,9 @@ func (store *fakeStore) UpdateByID(_ context.Context, id int64, input UpdateInpu
 		return Account{}, ErrNotFound
 	}
 	if input.ProjectID != nil {
+		if *input.ProjectID != account.ProjectID && store.inUse[id] {
+			return Account{}, ErrProjectLocked
+		}
 		account.ProjectID = *input.ProjectID
 	}
 	if input.Name != nil {
@@ -384,6 +388,26 @@ func TestAccountFlatUpdateAndDelete(t *testing.T) {
 	}
 	if response := request(router, http.MethodDelete, "/api/v1/accounts/1", ""); response.Code != http.StatusNotFound {
 		t.Fatalf("delete again: got %d", response.Code)
+	}
+}
+
+func TestAccountFlatUpdateProjectLocked(t *testing.T) {
+	store := newFakeStore()
+	router := newTestRouter(store, &fakeProjects{known: map[int64]bool{7: true, 8: true}})
+	request(router, http.MethodPost, "/api/v1/accounts", `{"projectId":7,"name":"Principal","number":"123","bank":"Banco","agency":"001"}`)
+	store.inUse = map[int64]bool{1: true}
+
+	response := request(router, http.MethodPut, "/api/v1/accounts/1", `{"projectId":8}`)
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "não pode mudar de projeto") {
+		t.Fatalf("move in-use account: got %d, body %s", response.Code, response.Body)
+	}
+	if store.accounts[1].ProjectID != 7 {
+		t.Fatalf("project changed: %+v", store.accounts[1])
+	}
+
+	response = request(router, http.MethodPut, "/api/v1/accounts/1", `{"projectId":7,"name":"Reserva"}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("same project: got %d, body %s", response.Code, response.Body)
 	}
 }
 

@@ -25,7 +25,7 @@ type fakeStore struct {
 	nextID       int64
 	lastFilter   Filter
 	categories   map[int64]bool
-	accounts     map[int64]bool
+	accounts     map[int64]int64 // account id -> project id
 	partners     map[int64]bool
 	partnerNames map[int64]string
 	attachments  map[int64][]finance.AttachmentDTO
@@ -36,7 +36,7 @@ func newFakeStore() *fakeStore {
 	store := &fakeStore{
 		transactions: map[int64]Transaction{},
 		categories:   map[int64]bool{},
-		accounts:     map[int64]bool{},
+		accounts:     map[int64]int64{},
 		partners:     map[int64]bool{},
 		partnerNames: map[int64]string{},
 		attachments:  map[int64][]finance.AttachmentDTO{},
@@ -44,7 +44,7 @@ func newFakeStore() *fakeStore {
 	}
 	for id := int64(1); id <= 9; id++ {
 		store.categories[id] = true
-		store.accounts[id] = true
+		store.accounts[id] = 1
 		store.partners[id] = true
 	}
 	return store
@@ -119,8 +119,9 @@ func (s *fakeStore) ExistsCategory(_ context.Context, id int64) (bool, error) {
 	return s.categories[id], nil
 }
 
-func (s *fakeStore) ExistsAccount(_ context.Context, id int64) (bool, error) {
-	return s.accounts[id], nil
+func (s *fakeStore) AccountProject(_ context.Context, id int64) (int64, bool, error) {
+	projectID, ok := s.accounts[id]
+	return projectID, ok, nil
 }
 
 func (s *fakeStore) ExistsPartner(_ context.Context, id int64) (bool, error) {
@@ -437,6 +438,7 @@ func TestTransactionValidation(t *testing.T) {
 		{"unknown category", with(`"categoryId":2`, `"categoryId":99`), http.StatusUnprocessableEntity, "Categoria 99 não existe."},
 		{"unknown project", with(`"projectId":1`, `"projectId":99`), http.StatusUnprocessableEntity, "Projeto 99 não existe."},
 		{"unknown account", with(`"accountId":1`, `"accountId":99`), http.StatusUnprocessableEntity, "Conta 99 não existe."},
+		{"account from another project", with(`"projectId":1`, `"projectId":2`), http.StatusUnprocessableEntity, "Conta 1 não pertence ao projeto 2."},
 		{"unknown partner", with(`"accountId":1`, `"accountId":1,"partnerId":99`), http.StatusUnprocessableEntity, "Parceiro 99 não existe."},
 		{"string partner", with(`"accountId":1`, `"accountId":1,"partnerId":"1"`), http.StatusBadRequest, "partnerId é obrigatório."},
 		{"bad frequency", with(`"accountId":1`, `"accountId":1,"recurrence":{"frequency":"diaria","end":{"mode":"nunca"}}`), http.StatusBadRequest, "recurrence.frequency inválida"},

@@ -116,8 +116,9 @@ func (c *httpClient) get(ctx context.Context, path string) ([]byte, int, error) 
 //
 // Failure behaviour (decision in docs/plans/financeiro-api.md): Names never
 // fails — it falls back to the last successful snapshot and finally to an
-// empty map (projectName renders as ""). List bypasses the cache and reports
-// ErrUnavailable so GET /projects can answer 502.
+// empty map (projectName renders as ""). List serves only a fresh (within TTL)
+// snapshot, never a stale one, and otherwise reports the client error so
+// GET /projects can answer 502.
 type Resolver struct {
 	client Client
 	ttl    time.Duration

@@ -48,7 +48,7 @@ type Store interface {
 	Update(ctx context.Context, t *Transaction) error
 	Delete(ctx context.Context, id int64) error
 	ExistsCategory(ctx context.Context, id int64) (bool, error)
-	ExistsAccount(ctx context.Context, id int64) (bool, error)
+	AccountProject(ctx context.Context, id int64) (projectID int64, exists bool, err error)
 	ExistsPartner(ctx context.Context, id int64) (bool, error)
 	Attachments(ctx context.Context, txIDs []int64) (map[int64][]finance.AttachmentDTO, error)
 	ReassignAttachments(ctx context.Context, fromTxID, toTxID int64) error
@@ -210,8 +210,17 @@ func (r *Repository) ExistsCategory(ctx context.Context, id int64) (bool, error)
 	return r.exists(ctx, "categories", id)
 }
 
-func (r *Repository) ExistsAccount(ctx context.Context, id int64) (bool, error) {
-	return r.exists(ctx, "accounts", id)
+// AccountProject returns the project an account belongs to.
+func (r *Repository) AccountProject(ctx context.Context, id int64) (int64, bool, error) {
+	var projectID int64
+	err := r.db.NewRaw("SELECT project_id FROM accounts WHERE id = ?", id).Scan(ctx, &projectID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return projectID, true, nil
 }
 
 func (r *Repository) ExistsPartner(ctx context.Context, id int64) (bool, error) {
