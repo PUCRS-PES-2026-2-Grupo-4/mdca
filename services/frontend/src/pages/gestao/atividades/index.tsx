@@ -12,6 +12,7 @@ import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
 import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
+import SearchField from '../../../components/inputs/search-field/index.tsx'
 
 // Modelagem pelo create_tables.sql:
 // - `atividade` tem `id`, `titulo`, `data_hora` e `projeto_id` — o vínculo
@@ -73,6 +74,16 @@ const formVazio: AtividadeFormState = {
   projetoId: '',
 }
 
+// Normaliza para comparar sem diferenciar maiúsculas/minúsculas nem acentos
+// (ex.: "reuniao" encontra "Reunião").
+function normalizarTexto(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
 function obterMesAnoAtual(): string {
   const formatado = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date())
   return formatado.charAt(0).toUpperCase() + formatado.slice(1)
@@ -86,6 +97,12 @@ function GestaoAtividades() {
   const [form, setForm] = useState<AtividadeFormState>(formVazio)
   const [erros, setErros] = useState<Partial<Record<keyof AtividadeFormState, string>>>({})
   const [atividadeParaExcluir, setAtividadeParaExcluir] = useState<Atividade | null>(null)
+  const [busca, setBusca] = useState('')
+
+  const termoBusca = normalizarTexto(busca)
+  const atividadesFiltradas = termoBusca
+    ? atividades.filter((atividade) => normalizarTexto(atividade.titulo).includes(termoBusca))
+    : atividades
 
   const abrirModalCriacao = () => {
     setAtividadeEmEdicaoId(null)
@@ -202,7 +219,12 @@ function GestaoAtividades() {
       <header>
         <PageHeader title="Atividades" subtitle={obterMesAnoAtual()} />     
         <ActionBar leftContent={ // Inserir os filtros no leftContent dessa ActionBar
-            <></>
+            <SearchField
+              value={busca}
+              onChange={setBusca}
+              ariaLabel="Buscar atividade pelo nome"
+              placeholder="Buscar atividade"
+            />
           }
           rightContent={
             <>
@@ -216,17 +238,25 @@ function GestaoAtividades() {
 
       <Card
         title={<span className="text-sm font-semibold uppercase tracking-wide">Todas as atividades</span>}
-        actions={<span className="text-sm text-base-content/60">{atividades.length} atividades</span>}
+        actions={<span className="text-sm text-base-content/60">{atividadesFiltradas.length} atividades</span>}
       >
         <DataTable
           columns={columns}
-          rows={atividades}
+          rows={atividadesFiltradas}
           getRowId={(row) => row.id}
-          emptyMessage="Nenhuma atividade cadastrada ainda."
+          emptyMessage={
+            termoBusca ? 'Nenhuma atividade encontrada para essa busca.' : 'Nenhuma atividade cadastrada ainda.'
+          }
           emptyAction={
-            <Button color="primary" size="sm" onClick={abrirModalCriacao}>
-              + Nova Atividade
-            </Button>
+            termoBusca ? (
+              <Button variant="outline" size="sm" onClick={() => setBusca('')}>
+                Limpar busca
+              </Button>
+            ) : (
+              <Button color="primary" size="sm" onClick={abrirModalCriacao}>
+                + Nova Atividade
+              </Button>
+            )
           }
         />
       </Card>
