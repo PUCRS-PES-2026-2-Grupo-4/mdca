@@ -67,6 +67,20 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 
 // list is GET /transactions: the plain array route, enriched with the same
 // detail shape the search returns.
+// @Summary Lista lançamentos
+// @Tags transactions
+// @Produce json
+// @Param accountId query int false "Filtrar por conta" minimum(1)
+// @Param categoryId query int false "Filtrar por categoria" minimum(1)
+// @Param budgetId query int false "Filtrar por orçamento" minimum(1)
+// @Param type query string false "Tipo" Enums(entrada,saida,planejado)
+// @Param status query string false "Status" Enums(pago,pendente,cancelado)
+// @Param from query string false "Data inicial (AAAA-MM-DD)"
+// @Param to query string false "Data final (AAAA-MM-DD)"
+// @Success 200 {array} Transaction
+// @Failure 400 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/transactions [get]
 func (h *Handler) list(c *gin.Context) {
 	filter, _, ok := parseFilter(c)
 	if !ok {
@@ -86,6 +100,15 @@ func (h *Handler) list(c *gin.Context) {
 }
 
 // get is GET /transactions/{id}.
+// @Summary Busca um lançamento
+// @Tags transactions
+// @Produce json
+// @Param id path int true "ID do lançamento" minimum(1)
+// @Success 200 {object} Transaction
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/transactions/{id} [get]
 func (h *Handler) get(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
@@ -105,6 +128,16 @@ func (h *Handler) get(c *gin.Context) {
 }
 
 // create is POST /transactions → 201 + TransactionDetail (contract 2.1).
+// @Summary Cria um lançamento
+// @Tags transactions
+// @Accept json
+// @Produce json
+// @Param body body Input true "Dados da requisição"
+// @Success 201 {object} Transaction
+// @Failure 400 {object} ErrorResponse
+// @Failure 422 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/transactions [post]
 func (h *Handler) create(c *gin.Context) {
 	in, ok := h.readInput(c)
 	if !ok {
@@ -122,6 +155,18 @@ func (h *Handler) create(c *gin.Context) {
 // update is PUT /transactions/{id}. The mock checks the row before the
 // body: unknown id is a 404 even when the payload is malformed, and a
 // cancelled row is a 409 no matter what.
+// @Summary Substitui um lançamento
+// @Tags transactions
+// @Accept json
+// @Produce json
+// @Param id path int true "ID do lançamento" minimum(1)
+// @Param body body Input true "Dados da requisição"
+// @Success 200 {object} Transaction
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 422 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/transactions/{id} [put]
 func (h *Handler) update(c *gin.Context) {
 	ctx := c.Request.Context()
 	id, ok := parseID(c)
@@ -157,6 +202,15 @@ func (h *Handler) update(c *gin.Context) {
 
 // delete is DELETE /transactions/{id}?reason= — the reason is required but
 // only validated, never persisted (plan decision: no audit_log table).
+// @Summary Exclui um lançamento
+// @Tags transactions
+// @Produce json
+// @Param id path int true "ID do lançamento" minimum(1)
+// @Success 204 "Sem conteúdo"
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/transactions/{id} [delete]
 func (h *Handler) delete(c *gin.Context) {
 	ctx := c.Request.Context()
 	id, ok := parseID(c)
