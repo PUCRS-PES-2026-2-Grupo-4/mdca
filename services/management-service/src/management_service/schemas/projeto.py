@@ -10,9 +10,9 @@ class FinanciadorBase(BaseModel):
     representante: str | None = Field(None, max_length=100)
     telefone: str | None = Field(None, max_length=20)
     nome: str = Field(..., max_length=100)
-    endereco_cep: str | None = Field(None, max_length=10)
-    endereco_bairro: str | None = Field(None, max_length=100)
-    endereco_numero: str | None = Field(None, max_length=10)
+    enderecoCep: str | None = Field(None, max_length=10)
+    enderecoBairro: str | None = Field(None, max_length=100)
+    enderecoNumero: str | None = Field(None, max_length=10)
 
 
 class FinanciadorCreate(FinanciadorBase):
@@ -25,9 +25,9 @@ class FinanciadorUpdate(BaseModel):
     representante: str | None = Field(None, max_length=100)
     telefone: str | None = Field(None, max_length=20)
     nome: str | None = Field(None, max_length=100)
-    endereco_cep: str | None = Field(None, max_length=10)
-    endereco_bairro: str | None = Field(None, max_length=100)
-    endereco_numero: str | None = Field(None, max_length=10)
+    enderecoCep: str | None = Field(None, max_length=10)
+    enderecoBairro: str | None = Field(None, max_length=100)
+    enderecoNumero: str | None = Field(None, max_length=10)
 
 
 class FinanciadorResponse(FinanciadorBase):
@@ -48,30 +48,30 @@ class ProjetoBase(BaseModel):
 
     id: int
     nome: str = Field(..., max_length=100)
-    data_inicio: date
-    data_fim: date | None = None
+    dataInicio: date
+    dataFim: date | None = None
     tipo: str | None = Field(None, max_length=50)
-    financiador_cnpj: str | None = Field(None, pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
+    financiadorCnpj: str | None = Field(None, pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
 
 
 class ProjetoCreate(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     nome: str = Field(..., max_length=100)
-    data_inicio: date
-    data_fim: date | None = None
+    dataInicio: date
+    dataFim: date | None = None
     tipo: str | None = Field(None, max_length=50)
-    financiador_cnpj: str | None = Field(None, pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
+    financiadorCnpj: str | None = Field(None, pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
 
 
 class ProjetoUpdate(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     nome: str | None = Field(None, max_length=100)
-    data_inicio: date | None = None
-    data_fim: date | None = None
+    dataInicio: date | None = None
+    dataFim: date | None = None
     tipo: str | None = Field(None, max_length=50)
-    financiador_cnpj: str | None = Field(None, pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
+    financiadorCnpj: str | None = Field(None, pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
 
 
 class ProjetoResponse(BaseModel):
@@ -79,12 +79,12 @@ class ProjetoResponse(BaseModel):
 
     id: int
     nome: str
-    data_inicio: date
-    data_fim: date | None = None
+    dataInicio: date
+    dataFim: date | None = None
     tipo: str | None = None
-    financiador_cnpj: str | None = None
-    financiador_nome: str | None = None
-    financiador_representante: str | None = None
+    financiadorCnpj: str | None = None
+    financiadorNome: str | None = None
+    financiadorRepresentante: str | None = None
 
 
 class ProjetoListResponse(BaseModel):
@@ -93,22 +93,22 @@ class ProjetoListResponse(BaseModel):
     id: int
     nome: str
     tipo: str | None = None
-    data_inicio: date
-    data_fim: date | None = None
-    financiador_nome: str | None = None
+    dataInicio: date
+    dataFim: date | None = None
+    financiadorNome: str | None = None
 
 
 class ParticipacaoPessoaProjetoCreate(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    pessoa_cpf: str = Field(..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
-    projeto_id: int
+    pessoaCpf: str = Field(..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
+    projetoId: int
 
 
 class ParticipacaoPessoaProjetoResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    projeto_id: int
+    projetoId: int
     cpf: str
     nome: str
     email: str | None = None
