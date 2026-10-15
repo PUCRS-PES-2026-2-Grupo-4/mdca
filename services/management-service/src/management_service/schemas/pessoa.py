@@ -9,24 +9,24 @@ class PessoaBase(BaseModel):
     cpf: str = Field(..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
     nascimento: date | None = None
     raca: str | None = Field(None, max_length=50)
-    estado_civil: str | None = Field(None, max_length=50)
+    estadoCivil: str | None = Field(None, max_length=50)
     nome: str = Field(..., max_length=100)
     sexo: str | None = Field(None, max_length=20)
-    telefone_fixo: str | None = Field(None, max_length=20)
+    telefoneFixo: str | None = Field(None, max_length=20)
     celular: str | None = Field(None, max_length=20)
     email: EmailStr | None = None
-    identidade_rg: str | None = Field(None, max_length=20)
-    identidade_emissao: date | None = None
-    identidade_orgao: str | None = Field(None, max_length=20)
+    identidadeRg: str | None = Field(None, max_length=20)
+    identidadeEmissao: date | None = None
+    identidadeOrgao: str | None = Field(None, max_length=20)
     pis: str | None = Field(None, max_length=20)
-    endereco_cep: str | None = Field(None, max_length=10)
-    endereco_bairro: str | None = Field(None, max_length=100)
-    endereco_numero: str | None = Field(None, max_length=10)
-    nome_pai: str | None = Field(None, max_length=100)
-    nome_mae: str | None = Field(None, max_length=100)
+    enderecoCep: str | None = Field(None, max_length=10)
+    enderecoBairro: str | None = Field(None, max_length=100)
+    enderecoNumero: str | None = Field(None, max_length=10)
+    nomePai: str | None = Field(None, max_length=100)
+    nomeMae: str | None = Field(None, max_length=100)
     escolaridade_nivel: str | None = Field(None, max_length=50)
-    escolaridade_instituicao: str | None = Field(None, max_length=100)
-    escolaridade_curso: str | None = Field(None, max_length=100)
+    escolaridadeInstituicao: str | None = Field(None, max_length=100)
+    escolaridadeCurso: str | None = Field(None, max_length=100)
 
 
 class PessoaCreate(PessoaBase):
@@ -38,24 +38,24 @@ class PessoaUpdate(BaseModel):
 
     nascimento: date | None = None
     raca: str | None = Field(None, max_length=50)
-    estado_civil: str | None = Field(None, max_length=50)
+    estadoCivil: str | None = Field(None, max_length=50)
     nome: str | None = Field(None, max_length=100)
     sexo: str | None = Field(None, max_length=20)
-    telefone_fixo: str | None = Field(None, max_length=20)
+    telefoneFixo: str | None = Field(None, max_length=20)
     celular: str | None = Field(None, max_length=20)
     email: EmailStr | None = None
-    identidade_rg: str | None = Field(None, max_length=20)
-    identidade_emissao: date | None = None
-    identidade_orgao: str | None = Field(None, max_length=20)
+    identidadeRg: str | None = Field(None, max_length=20)
+    identidadeEmissao: date | None = None
+    identidadeOrgao: str | None = Field(None, max_length=20)
     pis: str | None = Field(None, max_length=20)
-    endereco_cep: str | None = Field(None, max_length=10)
-    endereco_bairro: str | None = Field(None, max_length=100)
-    endereco_numero: str | None = Field(None, max_length=10)
-    nome_pai: str | None = Field(None, max_length=100)
-    nome_mae: str | None = Field(None, max_length=100)
-    escolaridade_nivel: str | None = Field(None, max_length=50)
-    escolaridade_instituicao: str | None = Field(None, max_length=100)
-    escolaridade_curso: str | None = Field(None, max_length=100)
+    enderecoCep: str | None = Field(None, max_length=10)
+    enderecoBairro: str | None = Field(None, max_length=100)
+    enderecoNumero: str | None = Field(None, max_length=10)
+    nomePai: str | None = Field(None, max_length=100)
+    nomeMae: str | None = Field(None, max_length=100)
+    escolaridadeNivel: str | None = Field(None, max_length=50)
+    escolaridadeInstituicao: str | None = Field(None, max_length=100)
+    escolaridadeCurso: str | None = Field(None, max_length=100)
 
 
 class PessoaResponse(PessoaBase):
@@ -99,23 +99,23 @@ class FuncionarioResponse(BaseModel):
     nome: str
     nascimento: date | None = None
     raca: str | None = None
-    estado_civil: str | None = None
+    estadoCivil: str | None = None
     sexo: str | None = None
-    telefone_fixo: str | None = None
+    telefoneFixo: str | None = None
     celular: str | None = None
     email: EmailStr | None = None
-    identidade_rg: str | None = None
-    identidade_emissao: date | None = None
-    identidade_orgao: str | None = None
+    identidadeRg: str | None = None
+    identidadeEmissao: date | None = None
+    identidadeOrgao: str | None = None
     pis: str | None = None
-    endereco_cep: str | None = None
-    endereco_bairro: str | None = None
-    endereco_numero: str | None = None
-    nome_pai: str | None = None
-    nome_mae: str | None = None
+    enderecoCep: str | None = None
+    enderecoBairro: str | None = None
+    enderecoNumero: str | None = None
+    nomePai: str | None = None
+    nomeMae: str | None = None
     escolaridade_nivel: str | None = None
-    escolaridade_instituicao: str | None = None
-    escolaridade_curso: str | None = None
+    escolaridadeInstituicao: str | None = None
+    escolaridadeCurso: str | None = None
     cnpj: str | None = None
     ctps: str | None = None
 
@@ -127,7 +127,7 @@ class FuncionarioListResponse(BaseModel):
     nome: str
     email: EmailStr | None = None
     celular: str | None = None
-    escolaridade_nivel: str | None = None
-    escolaridade_curso: str | None = None
+    escolaridadeNivel: str | None = None
+    escolaridadeCurso: str | None = None
     ctps: str | None = None
     cnpj: str | None = None
