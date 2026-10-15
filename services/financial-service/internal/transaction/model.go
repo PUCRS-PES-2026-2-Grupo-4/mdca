@@ -7,7 +7,7 @@ import (
 )
 
 type Transaction struct {
-	bun.BaseModel `bun:"table:transactions,alias:t"`
+	bun.BaseModel `bun:"table:transactions,alias:t" swaggerignore:"true"`
 
 	ID                  int64     `bun:",pk,autoincrement" json:"id"`
 	AccountID           int64     `bun:"account_id,notnull" json:"accountId"`
