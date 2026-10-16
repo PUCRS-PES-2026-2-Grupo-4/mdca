@@ -17,13 +17,15 @@
 #   make migrate-auth     Apply pending auth-service migrations
 #   make migrate-auth-down Roll back the last auth-service migration group
 #   make db-shell         Open psql in the Compose PostgreSQL container
+#   make dbconsole        Alias for db-shell
+#   make reset-database   Drop all tables, then run every service's migrations
 #   make swagger-auth     Regenerate the auth-service OpenAPI/Swagger spec
 #
 #   make clean            Remove build artifacts & caches
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down db-shell swagger-auth clean
+        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down db-shell dbconsole reset-database swagger-auth clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -90,6 +92,19 @@ migrate-auth-down:
 ## Open a PostgreSQL shell using the configured Compose credentials
 db-shell:
 	docker compose exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+## Alias for db-shell
+dbconsole: db-shell
+
+## Drop every table (all services share the public schema) and re-run all migrations
+reset-database:
+	@echo "──▶ Resetting database…"
+	docker compose up -d --wait db
+	docker compose exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"'
+	docker compose run --rm financial-migrate up
+	docker compose run --rm auth-migrate up
+	docker compose run --rm management-migrate
+	@echo "✔ Database reset"
 
 # ──── API documentation ───────────────────
 
