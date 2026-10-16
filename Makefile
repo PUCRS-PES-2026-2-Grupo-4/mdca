@@ -17,7 +17,6 @@
 #   make migrate-auth     Apply pending auth-service migrations
 #   make migrate-auth-down Roll back the last auth-service migration group
 #   make db-shell         Open psql in the Compose PostgreSQL container
-#   make dbconsole        Alias for db-shell
 #   make reset-database   Drop all tables, then run every service's migrations
 #   make swagger-auth     Regenerate the auth-service OpenAPI/Swagger spec
 #
@@ -92,9 +91,6 @@ migrate-auth-down:
 ## Open a PostgreSQL shell using the configured Compose credentials
 db-shell:
 	docker compose exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
-
-## Alias for db-shell
-dbconsole: db-shell
 
 ## Drop every table (all services share the public schema) and re-run all migrations
 reset-database:
