@@ -15,21 +15,11 @@ import (
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/date"
 )
 
-// ProjectResolver supplies project existence for input validation. It is
-// satisfied structurally by *management.Resolver.
+// ProjectResolver validates projectId inputs and supplies the display names
+// of every project in one call. It is satisfied by *management.Resolver.
 type ProjectResolver interface {
 	Exists(ctx context.Context, id int64) (bool, error)
-}
-
-// projectNameBatch is the optional extension resolvers may implement to
-// resolve every display name in one call; *management.Resolver does.
-type projectNameBatch interface {
 	Names(ctx context.Context) map[int64]string
-}
-
-// projectNameFallback is the per-id alternative when no batch is available.
-type projectNameFallback interface {
-	ResolveName(ctx context.Context, id int64) string
 }
 
 // errNotPending is the payment race: another request paid or cancelled the
@@ -42,7 +32,7 @@ type Handler struct {
 }
 
 // NewHandler wires the transaction routes. projects validates projectId
-// inputs (and, when it can, decorates responses with project names).
+// inputs and decorates responses with project names.
 func NewHandler(store Store, projects ProjectResolver) *Handler {
 	return &Handler{store: store, projects: projects}
 }
@@ -435,26 +425,16 @@ func (h *Handler) summaries(ctx context.Context, rows []DetailRow) []finance.Tra
 	return summaries
 }
 
-// projectNames resolves every distinct project id of a response. Resolvers
-// that expose a batch lookup use it; otherwise each name falls back to the
-// per-id resolver or to "" on outage (plan decision).
+// projectNames resolves every distinct project id of a response ("" on
+// management outage — plan decision).
 func (h *Handler) projectNames(ctx context.Context, projectIDs []int64) map[int64]string {
 	names := make(map[int64]string, len(projectIDs))
 	if len(projectIDs) == 0 {
 		return names
 	}
-	if batch, ok := h.projects.(projectNameBatch); ok {
-		resolved := batch.Names(ctx)
-		for _, id := range projectIDs {
-			names[id] = resolved[id]
-		}
-		return names
-	}
-	single, hasSingle := h.projects.(projectNameFallback)
+	resolved := h.projects.Names(ctx)
 	for _, id := range projectIDs {
-		if hasSingle {
-			names[id] = single.ResolveName(ctx, id)
-		}
+		names[id] = resolved[id]
 	}
 	return names
 }

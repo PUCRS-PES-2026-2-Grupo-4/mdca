@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"sync"
 	"time"
 )
@@ -17,10 +16,6 @@ import (
 // ErrUnavailable is returned when the management-service cannot be reached
 // or answers with an unexpected status.
 var ErrUnavailable = errors.New("management-service indisponível")
-
-// ErrProjectNotFound is returned when the management-service does not know
-// the requested project.
-var ErrProjectNotFound = errors.New("projeto não encontrado no management-service")
 
 // Project is the lookup shape used across the financial-service: {id, name}.
 type Project struct {
@@ -32,8 +27,6 @@ type Project struct {
 type Client interface {
 	// ListProjects returns every project, in the management-service order.
 	ListProjects(ctx context.Context) ([]Project, error)
-	// GetProject returns one project or ErrProjectNotFound.
-	GetProject(ctx context.Context, id int64) (Project, error)
 }
 
 type httpClient struct {
@@ -59,9 +52,6 @@ func (c *httpClient) ListProjects(ctx context.Context) ([]Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	if status == http.StatusNotFound {
-		return nil, ErrProjectNotFound
-	}
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("%w: status %d", ErrUnavailable, status)
 	}
@@ -74,24 +64,6 @@ func (c *httpClient) ListProjects(ctx context.Context) ([]Project, error) {
 		projects = append(projects, Project{ID: dto.ID, Name: dto.Nome})
 	}
 	return projects, nil
-}
-
-func (c *httpClient) GetProject(ctx context.Context, id int64) (Project, error) {
-	body, status, err := c.get(ctx, "/projetos/"+strconv.FormatInt(id, 10))
-	if err != nil {
-		return Project{}, err
-	}
-	if status == http.StatusNotFound {
-		return Project{}, ErrProjectNotFound
-	}
-	if status != http.StatusOK {
-		return Project{}, fmt.Errorf("%w: status %d", ErrUnavailable, status)
-	}
-	var dto projectDTO
-	if err := json.Unmarshal(body, &dto); err != nil {
-		return Project{}, fmt.Errorf("%w: resposta inválida", ErrUnavailable)
-	}
-	return Project{ID: dto.ID, Name: dto.Nome}, nil
 }
 
 func (c *httpClient) get(ctx context.Context, path string) ([]byte, int, error) {

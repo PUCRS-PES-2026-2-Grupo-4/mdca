@@ -22,8 +22,4 @@ ALTER TABLE transactions DROP COLUMN IF EXISTS recurrence_frequency;
 
 ALTER TABLE transactions DROP COLUMN IF EXISTS cancel_reason;
 
-DROP INDEX IF EXISTS transactions_project_id_idx;
-
-ALTER TABLE transactions DROP COLUMN IF EXISTS project_id;
-
 ALTER TABLE transactions DROP COLUMN IF EXISTS description;

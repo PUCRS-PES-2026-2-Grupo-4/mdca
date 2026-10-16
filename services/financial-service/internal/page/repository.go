@@ -57,7 +57,7 @@ func (r *Repository) ListActiveTransactions(ctx context.Context) ([]Row, error) 
 		Column("transactions.date").
 		Column("transactions.category_id").
 		Column("transactions.account_id").
-		Column("transactions.project_id").
+		ColumnExpr("a.project_id AS project_id").
 		Column("transactions.description").
 		Column("transactions.recurrence_frequency").
 		Column("transactions.recurrence_end_mode").

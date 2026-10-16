@@ -353,8 +353,8 @@ for when there is a screen (or for initial seeding):
 | Resource       | Routes                                                                | Status |
 | -------------- | --------------------------------------------------------------------- | ------ |
 | `/categories`  | `GET`, `POST`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`               | exists on `feature/19-…` |
-| `/accounts`    | `GET`, `POST`, `PUT /{id}`, `DELETE /{id}`                            | new (table exists) |
-| `/partners`    | `GET`, `POST`, `PUT /{id}`, `DELETE /{id}`                            | new (no table) |
+| `/accounts`    | `GET` (flat lookup); writes stay on `/projects/{projectId}/accounts`  | lookup new; CRUD exists |
+| `/partners`    | `GET`, `POST` (seeding; `409` on duplicate name)                      | new (no table) |
 
 ### 2.4 Export `.ics` (Pendências)
 
@@ -442,8 +442,8 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | --- | --- |
 | Clock (4.4) | **New route** `GET /today` → `{ "today": "yyyy-mm-dd" }`, used by Lançamentos and Visão geral to learn the current month before their first request. `GET /transactions/search` without `month` means "all months", so an envelope field cannot bootstrap it. Pendências keeps `today` in its envelope. |
 | Delete reason (4.2) | `DELETE /transactions/{id}?reason=…`; `400` without it. |
-| State conflicts | `409`: cancelling a cancelled transaction, reactivating one that is not cancelled, paying one that is not pending, creating a second budget for the same project and period, changing the `projectId` of an account that has transactions or budgets (`PUT /accounts/{id}`). |
-| Account ↔ project | `TransactionInput.accountId` must belong to `projectId`; otherwise `422` `Conta {id} não pertence ao projeto {projectId}.` |
+| State conflicts | `409`: cancelling a cancelled transaction, reactivating one that is not cancelled, paying one that is not pending, creating a second budget for the same project and period. |
+| Account ↔ project | `TransactionInput.accountId` must belong to `projectId`; otherwise `422` `Conta {id} não pertence ao projeto {projectId}.` The transaction's project is its account's project (no separate column). |
 | `TransactionInput.status` | `cancelado` is rejected with `400`: cancelling goes through `/cancellation`, which requires the reason. |
 | Pendências `7d` / `30d` (4.6) | The window is **inclusive of overdue** items (due date ≤ today + N), which is what the sample in 1.3 shows (`total: 7` with an `atrasadas` group). `atrasadas`, `hoje` and `todas` are literal. |
 | `projection` (1.3) | `hoje` = paid balance; `+Nd` = paid balance + pending items due in `[today, today+N]` + projected recurrences in the same window (overdue items excluded, as the dashboard does today); `atrasadas` = paid balance + net overdue. |
@@ -457,6 +457,6 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 
 Known mismatches with the `financial-service` as it is today, **not** resolved here:
 
-- Accounts: this contract has a flat `GET /accounts`; the service exposes `/projects/{projectId}/accounts`.
+- Accounts: the flat `GET /accounts` is the lookup; account writes stay on `/projects/{projectId}/accounts`.
 - Dates: this contract says `yyyy-mm-dd`; Go serialises `time.Time` as RFC 3339. The frontend adapter accepts both.
 - The numbers in the JSON samples above are illustrative; they are not what the seed data produces.

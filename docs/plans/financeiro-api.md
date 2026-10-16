@@ -31,6 +31,11 @@ Non-financial data (projects) is fetched from `management-service` over HTTP.
 - **Reserved pages skipped** — `/pages/parceiros|relatorios|auditoria` are not registered.
 - **Management outage** — embedded project-name resolution degrades to `""` (log);
   `GET /projects` returns 502.
+- **Transaction project = its account's project** — no `transactions.project_id`; input
+  `projectId` is validated against the account (422) and read back via `accounts`.
+- **Lookups only where the UI needs them** — flat `GET /accounts` (writes stay nested);
+  partners `GET`/`POST` only.
+- **Server clock in `America/Sao_Paulo`** (`TZ` + `tzdata` in the image) so `today` matches the NGO.
 - **Branch:** `feature/20-backend-financeiro-api`.
 
 ## Assumptions (flag if wrong)
@@ -66,8 +71,7 @@ Non-financial data (projects) is fetched from `management-service` over HTTP.
 **1a. Migration** `migrations/202610080001_financeiro_api_gaps.tx.{up,down}.sql`:
 
 - `transactions`: `description VARCHAR(200) NOT NULL` (backfill from `notes`, fallback
-  `'Sem descrição'`), `project_id BIGINT NOT NULL` (backfilled from `accounts.project_id`,
-  + index), `cancel_reason TEXT`, `recurrence_frequency/end_mode/end_value`
+  `'Sem descrição'`), `cancel_reason TEXT`, `recurrence_frequency/end_mode/end_value`
   (+ CHECKs for enum values).
 - `categories`: `kind VARCHAR(20) NOT NULL DEFAULT 'despesa'` (+ CHECK
   `receita|despesa`; drop default after backfill).
@@ -106,9 +110,9 @@ DTO contracts (`finance.Row`, response shapes) fixed in Phase 1 so streams can't
 
 | Stream | Owns | Implements |
 | --- | --- | --- |
-| **A: transactions** (biggest) | `internal/transaction/*` | Model rework (+description/project_id/partner_id/cancel_reason/recurrence, `Date`); `TransactionInput` validation (status `cancelado` → 400 special message; recurrence rules; 422 messages `Categoria/Projeto/Conta/Parceiro <id> não existe.` via pre-checks + management client); `GET /transactions/search` (all filters, accent-insensitive search, sort date↓ id↓, metrics over the filtered set); `GET /transactions/pending/search` (scope-vs-period rule, groups `atrasadas` first, 5-milestone projection); `GET /transactions/pending/export.ics`; `POST/DELETE /{id}/cancellation` (409 rules, `cancelReason`); `DELETE /{id}?reason=` (400 without); `POST /{id}/payment` (404/409/400, `planejado→saida`, next-occurrence vs consume + attachment re-pointing, wrapped in store-level `Transaction(ctx, fn)`); enrichment of create/update/get/list → `TransactionDetail` (names via JOINs + project map, attachments, recurrence, `recurring`); repo queries |
+| **A: transactions** (biggest) | `internal/transaction/*` | Model rework (+description/partner_id/cancel_reason/recurrence, `Date`); `TransactionInput` validation (status `cancelado` → 400 special message; recurrence rules; 422 messages `Categoria/Projeto/Conta/Parceiro <id> não existe.` via pre-checks + management client); `GET /transactions/search` (all filters, accent-insensitive search, sort date↓ id↓, metrics over the filtered set); `GET /transactions/pending/search` (scope-vs-period rule, groups `atrasadas` first, 5-milestone projection); `GET /transactions/pending/export.ics`; `POST/DELETE /{id}/cancellation` (409 rules, `cancelReason`); `DELETE /{id}?reason=` (400 without); `POST /{id}/payment` (404/409/400, `planejado→saida`, next-occurrence vs consume + attachment re-pointing, wrapped in store-level `Transaction(ctx, fn)`); enrichment of create/update/get/list → `TransactionDetail` (names via JOINs + project map, attachments, recurrence, `recurring`); repo queries |
 | **B: budgets** | `internal/budget/*` | `GET /budgets/search` (window math, `realized/planned/available/income/expenses/balance/overLimit`, filters `month/projectId/period/overLimit`); `POST/PUT` answer with the card for the current month; 409 `<Projeto> já tem um orçamento <period>.`; local transaction-reader interface (satisfied structurally by `*transaction.Repository`) + project resolver |
-| **C: lookups** | `internal/partner/*`, `internal/account/*`, `internal/category/*`, `internal/reference/*` | `partners` full CRUD (409 unique name); flat `GET/POST /accounts`, `PUT/DELETE /accounts/{id}` (nested project routes untouched); `kind` on category model/handlers; `internal/reference`: `GET /today`, `GET /projects` (502 on outage) |
+| **C: lookups** | `internal/partner/*`, `internal/account/*`, `internal/category/*`, `internal/reference/*` | `partners` `GET`/`POST` (409 unique name); flat `GET /accounts` lookup (nested project routes untouched); `kind` on category model/handlers; `internal/reference`: `GET /today`, `GET /projects` (502 on outage) |
 | **D: visão geral** | `internal/page/*` | `GET /pages/visao-geral?month=` — own repo (all non-cancelled txs, budgets, lookups) + full computation (month-scoped vs today-scoped fields, `budgetUsage`, `*ByCategory`, `byProject` in project-table order, `totalByProject` = Σ of rows) |
 | **E: attachments** | `internal/attachment/*` | `POST /{id}/attachments` multipart `file` (404 tx; 400 field/type/size: pdf+png+jpegs ≤ 5 MB → 201 `{id,name,url:""}`); `DELETE …/attachments/{aid}` (404/204); DB cascade already deletes rows with the tx |
 
@@ -139,8 +143,7 @@ GET    /api/v1/today
 GET    /api/v1/projects                       (proxy → management, 502 on outage)
 GET    /api/v1/categories (+ CRUD, +kind)     (exists; extend)
 GET    /api/v1/accounts                       (flat lookup — new)
-POST   /api/v1/accounts                        PUT/DELETE /api/v1/accounts/{id}       (new; nested routes kept)
-GET/POST/PUT/DELETE /api/v1/partners…         (new)
+GET/POST /api/v1/partners                     (new)
 GET    /api/v1/pages/visao-geral?month=
 GET    /api/v1/transactions/search
 GET    /api/v1/transactions/pending/search

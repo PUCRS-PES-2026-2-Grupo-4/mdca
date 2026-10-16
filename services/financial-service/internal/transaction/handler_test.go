@@ -198,8 +198,7 @@ func (s *fakeStore) seed(t Transaction) int64 {
 	return t.ID
 }
 
-// fakeProjects mirrors *management.Resolver: it can answer existence,
-// batch names and single names.
+// fakeProjects mirrors *management.Resolver: existence and batch names.
 type fakeProjects struct {
 	known  map[int64]bool
 	names  map[int64]string
@@ -229,16 +228,6 @@ func (p *fakeProjects) Names(context.Context) map[int64]string {
 	}
 	return p.names
 }
-
-func (p *fakeProjects) ResolveName(_ context.Context, id int64) string {
-	return p.names[id]
-}
-
-// existsOnlyProjects exposes just the ProjectResolver contract, to prove a
-// resolver without name support still works (names degrade to "").
-type existsOnlyProjects struct{}
-
-func (existsOnlyProjects) Exists(context.Context, int64) (bool, error) { return true, nil }
 
 func matchesFilter(f Filter, t Transaction) bool {
 	if len(f.AccountIDs) > 0 && !containsID(f.AccountIDs, t.AccountID) {
@@ -731,7 +720,7 @@ func TestPaymentErrors(t *testing.T) {
 	}
 }
 
-func TestProjectNamesFallback(t *testing.T) {
+func TestProjectNamesDegradeOnOutage(t *testing.T) {
 	store := newFakeStore()
 	store.seed(Transaction{
 		AccountID: 1, Status: finance.StatusPago, Amount: "10.00",
@@ -739,13 +728,15 @@ func TestProjectNamesFallback(t *testing.T) {
 		CategoryID: 1, ProjectID: 1, Description: "Doação",
 	})
 
-	router := newTestRouter(store, existsOnlyProjects{})
+	projects := newFakeProjects()
+	projects.outage = errors.New("management-service fora")
+	router := newTestRouter(store, projects)
 	rec := do(router, http.MethodGet, "/api/v1/transactions/1", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get: got %d, body %s", rec.Code, rec.Body)
 	}
 	if !strings.Contains(rec.Body.String(), `"projectName":""`) {
-		t.Fatalf("a resolver without names degrades to empty: %s", rec.Body)
+		t.Fatalf("names degrade to empty on outage: %s", rec.Body)
 	}
 }
 

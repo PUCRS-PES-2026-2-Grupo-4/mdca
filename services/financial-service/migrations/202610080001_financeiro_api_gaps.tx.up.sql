@@ -1,5 +1,5 @@
 -- Gaps required by docs/api/financeiro-rotas.md:
--- transaction description/project/cancel-reason/recurrence, category kind, partners.
+-- transaction description/cancel-reason/recurrence, category kind, partners.
 
 ALTER TABLE transactions ADD COLUMN description VARCHAR(200) NOT NULL DEFAULT '';
 
@@ -8,18 +8,6 @@ SET description = left(COALESCE(NULLIF(btrim(notes), ''), 'Sem descrição'), 20
 WHERE btrim(description) = '';
 
 ALTER TABLE transactions ALTER COLUMN description DROP DEFAULT;
-
-ALTER TABLE transactions ADD COLUMN project_id BIGINT;
-
-UPDATE transactions t
-SET project_id = a.project_id
-FROM accounts a
-WHERE t.account_id = a.id
-  AND t.project_id IS NULL;
-
-ALTER TABLE transactions ALTER COLUMN project_id SET NOT NULL;
-
-CREATE INDEX transactions_project_id_idx ON transactions (project_id);
 
 ALTER TABLE transactions ADD COLUMN cancel_reason TEXT;
 

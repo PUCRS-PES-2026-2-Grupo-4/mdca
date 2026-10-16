@@ -10,16 +10,11 @@ import (
 	"time"
 )
 
-func TestClientListAndGet(t *testing.T) {
+func TestClientList(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
 		case "/projetos/":
 			writer.Write([]byte(`[{"id":1,"nome":"Reforço Escolar","tipo":"Educação"},{"id":3,"nome":"Inclusão Digital"}]`))
-		case "/projetos/1":
-			writer.Write([]byte(`{"id":1,"nome":"Reforço Escolar"}`))
-		case "/projetos/99":
-			writer.WriteHeader(http.StatusNotFound)
-			writer.Write([]byte(`{"error":{"code":"not_found"}}`))
 		default:
 			writer.WriteHeader(http.StatusNotFound)
 		}
@@ -34,18 +29,6 @@ func TestClientListAndGet(t *testing.T) {
 	}
 	if len(projects) != 2 || projects[0].ID != 1 || projects[0].Name != "Reforço Escolar" || projects[1].Name != "Inclusão Digital" {
 		t.Errorf("ListProjects = %+v", projects)
-	}
-
-	project, err := client.GetProject(context.Background(), 1)
-	if err != nil {
-		t.Fatalf("GetProject: %v", err)
-	}
-	if project.Name != "Reforço Escolar" {
-		t.Errorf("GetProject = %+v", project)
-	}
-
-	if _, err := client.GetProject(context.Background(), 99); !errors.Is(err, ErrProjectNotFound) {
-		t.Errorf("GetProject(99) err = %v, want ErrProjectNotFound", err)
 	}
 }
 

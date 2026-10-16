@@ -3,12 +3,13 @@ package page
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/management"
+	"github.com/gin-gonic/gin"
 )
 
 type fakeStore struct {
@@ -60,8 +61,9 @@ func TestMonthInvalid(t *testing.T) {
 
 func strptr(s string) *string { return &s }
 
-func TestVisaoGeralAgosto2026(t *testing.T) {
-	store := &fakeStore{
+// augustStore is the mock's August 2026 seed (golden numbers of the frontend mock).
+func augustStore() *fakeStore {
+	return &fakeStore{
 		active: []Row{
 			{ID: 91, Type: "saida", Status: "pago", Amount: "28500.00", Date: "2026-08-22", CategoryID: 6, CategoryName: "Pessoal", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 3, Description: "Contrato Dev — Sprint 14"},
 			{ID: 90, Type: "entrada", Status: "pago", Amount: "15000.00", Date: "2026-08-20", CategoryID: 1, CategoryName: "Doações", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 1, Description: "Doação mensal — Parceiro A", RecurrenceFreq: strptr("mensal"), RecurrenceEndMode: strptr("nunca")},
@@ -92,14 +94,20 @@ func TestVisaoGeralAgosto2026(t *testing.T) {
 			{ID: 4, ProjectID: 4, Period: "Mensal", Amount: "25000.00"},
 		},
 	}
-	projects := &fakeProjects{projects: []management.Project{
+}
+
+func augustProjects() *fakeProjects {
+	return &fakeProjects{projects: []management.Project{
 		{ID: 5, Name: "Geral"},
 		{ID: 1, Name: "Reforço Escolar"},
 		{ID: 2, Name: "Futsal Comunitário"},
 		{ID: 3, Name: "Inclusão Digital"},
 		{ID: 4, Name: "Saúde em Movimento"},
 	}}
-	router := newTestRouter(store, projects)
+}
+
+func TestVisaoGeralAgosto2026(t *testing.T) {
+	router := newTestRouter(augustStore(), augustProjects())
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/pages/visao-geral?month=2026-08", nil)
 	resp := httptest.NewRecorder()
 	router.ServeHTTP(resp, req)
@@ -114,5 +122,102 @@ func TestVisaoGeralAgosto2026(t *testing.T) {
 	result := body["result"].(map[string]interface{})
 	if result["income"] != "91200.00" || result["expenses"] != "45890.00" || result["balance"] != "45310.00" || result["planned"] != "50600.00" {
 		t.Fatalf("result mismatch: %+v", result)
+	}
+}
+
+type overviewBody struct {
+	BudgetUsage []struct {
+		ProjectID   int64   `json:"projectId"`
+		ProjectName string  `json:"projectName"`
+		Spent       string  `json:"spent"`
+		Pct         float64 `json:"pct"`
+	} `json:"budgetUsage"`
+	ExpensesByCategory []struct {
+		CategoryID   int64  `json:"categoryId"`
+		CategoryName string `json:"categoryName"`
+		Amount       string `json:"amount"`
+	} `json:"expensesByCategory"`
+	ByProject []struct {
+		ProjectID   int64  `json:"projectId"`
+		ProjectName string `json:"projectName"`
+		Balance     string `json:"balance"`
+		Planned     string `json:"planned"`
+	} `json:"byProject"`
+	TotalByProject struct {
+		Balance string `json:"balance"`
+		Planned string `json:"planned"`
+	} `json:"totalByProject"`
+}
+
+func getOverview(t *testing.T, projects Projects) overviewBody {
+	t.Helper()
+	resp := httptest.NewRecorder()
+	newTestRouter(augustStore(), projects).ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/api/v1/pages/visao-geral?month=2026-08", nil))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d: %s", resp.Code, resp.Body.String())
+	}
+	var body overviewBody
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+func TestVisaoGeralBreakdowns(t *testing.T) {
+	body := getOverview(t, augustProjects())
+
+	wantProjects := []int64{5, 1, 2, 3, 4} // management order
+	if len(body.ByProject) != len(wantProjects) {
+		t.Fatalf("byProject: %+v", body.ByProject)
+	}
+	for i, id := range wantProjects {
+		if body.ByProject[i].ProjectID != id {
+			t.Fatalf("byProject order: %+v", body.ByProject)
+		}
+	}
+	if body.ByProject[0].ProjectName != "Geral" || body.ByProject[0].Balance != "-16190.00" || body.ByProject[0].Planned != "32000.00" {
+		t.Fatalf("byProject[0]: %+v", body.ByProject[0])
+	}
+	if body.TotalByProject.Balance != "45310.00" || body.TotalByProject.Planned != "50600.00" {
+		t.Fatalf("totalByProject: %+v", body.TotalByProject)
+	}
+	if len(body.BudgetUsage) != 4 || body.BudgetUsage[2].ProjectName != "Inclusão Digital" || body.BudgetUsage[2].Spent != "28500.00" || body.BudgetUsage[2].Pct != 71.3 {
+		t.Fatalf("budgetUsage: %+v", body.BudgetUsage)
+	}
+	wantCategories := []struct {
+		id     int64
+		name   string
+		amount string
+	}{{6, "Pessoal", "28500.00"}, {7, "Infra", "14190.00"}, {9, "Operações", "3200.00"}}
+	if len(body.ExpensesByCategory) != len(wantCategories) {
+		t.Fatalf("expensesByCategory: %+v", body.ExpensesByCategory)
+	}
+	for i, want := range wantCategories {
+		got := body.ExpensesByCategory[i]
+		if got.CategoryID != want.id || got.CategoryName != want.name || got.Amount != want.amount {
+			t.Fatalf("expensesByCategory[%d]: %+v", i, got)
+		}
+	}
+}
+
+func TestVisaoGeralManagementOutage(t *testing.T) {
+	body := getOverview(t, &fakeProjects{err: errors.New("down")})
+
+	wantProjects := []int64{3, 1, 5, 2, 4} // first appearance among rows, then budgets
+	if len(body.ByProject) != len(wantProjects) {
+		t.Fatalf("byProject: %+v", body.ByProject)
+	}
+	for i, id := range wantProjects {
+		if body.ByProject[i].ProjectID != id || body.ByProject[i].ProjectName != "" {
+			t.Fatalf("byProject: %+v", body.ByProject)
+		}
+	}
+	for _, usage := range body.BudgetUsage {
+		if usage.ProjectName != "" {
+			t.Fatalf("budgetUsage name should degrade to empty: %+v", usage)
+		}
+	}
+	if body.TotalByProject.Balance != "45310.00" {
+		t.Fatalf("totalByProject: %+v", body.TotalByProject)
 	}
 }

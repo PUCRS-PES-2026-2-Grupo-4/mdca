@@ -5,11 +5,10 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
+	"github.com/gin-gonic/gin"
 )
 
 const maxNameLength = 120
@@ -26,9 +25,6 @@ func (handler *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	partners := rg.Group("/partners")
 	partners.GET("", handler.list)
 	partners.POST("", handler.create)
-	partners.GET("/:id", handler.get)
-	partners.PUT("/:id", handler.update)
-	partners.DELETE("/:id", handler.delete)
 }
 
 func (handler *Handler) list(context *gin.Context) {
@@ -57,48 +53,6 @@ func (handler *Handler) create(context *gin.Context) {
 	context.JSON(http.StatusCreated, partner)
 }
 
-func (handler *Handler) get(context *gin.Context) {
-	id, ok := pathID(context)
-	if !ok {
-		return
-	}
-	partner, err := handler.store.Get(context.Request.Context(), id)
-	if err != nil {
-		writeRepositoryError(context, err)
-		return
-	}
-	context.JSON(http.StatusOK, partner)
-}
-
-func (handler *Handler) update(context *gin.Context) {
-	id, ok := pathID(context)
-	if !ok {
-		return
-	}
-	name, ok := bindName(context)
-	if !ok {
-		return
-	}
-	partner := &Partner{ID: id, Name: name}
-	if err := handler.store.Update(context.Request.Context(), partner); err != nil {
-		writeRepositoryError(context, err)
-		return
-	}
-	context.JSON(http.StatusOK, partner)
-}
-
-func (handler *Handler) delete(context *gin.Context) {
-	id, ok := pathID(context)
-	if !ok {
-		return
-	}
-	if err := handler.store.Delete(context.Request.Context(), id); err != nil {
-		writeRepositoryError(context, err)
-		return
-	}
-	context.Status(http.StatusNoContent)
-}
-
 func bindName(context *gin.Context) (string, bool) {
 	body := struct {
 		Name string `json:"name"`
@@ -119,19 +73,8 @@ func bindName(context *gin.Context) (string, bool) {
 	return name, true
 }
 
-func pathID(context *gin.Context) (int64, bool) {
-	id, err := strconv.ParseInt(context.Param("id"), 10, 64)
-	if err != nil || id <= 0 {
-		writeError(context, http.StatusBadRequest, "id inválido.")
-		return 0, false
-	}
-	return id, true
-}
-
 func writeRepositoryError(context *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrNotFound):
-		writeError(context, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrConflict):
 		writeError(context, http.StatusConflict, err.Error())
 	default:

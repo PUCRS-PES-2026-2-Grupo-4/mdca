@@ -79,7 +79,6 @@ var detailColumns = []string{
 	"transactions.category_id",
 	"transactions.budget_id",
 	"transactions.description",
-	"transactions.project_id",
 	"transactions.partner_id",
 	"transactions.cancel_reason",
 	"transactions.recurrence_frequency",
@@ -91,6 +90,7 @@ func (r *Repository) selectDetail() *bun.SelectQuery {
 	return r.db.NewSelect().
 		Table("transactions").
 		Column(detailColumns...).
+		ColumnExpr("a.project_id AS project_id").
 		ColumnExpr("c.name AS category_name").
 		ColumnExpr("a.name AS account_name").
 		ColumnExpr("p.name AS partner_name").
@@ -107,7 +107,7 @@ func applyFilter(q *bun.SelectQuery, f Filter) *bun.SelectQuery {
 		q = q.Where("transactions.category_id IN (?)", bun.In(f.CategoryIDs))
 	}
 	if len(f.ProjectIDs) > 0 {
-		q = q.Where("transactions.project_id IN (?)", bun.In(f.ProjectIDs))
+		q = q.Where("a.project_id IN (?)", bun.In(f.ProjectIDs))
 	}
 	if len(f.BudgetIDs) > 0 {
 		q = q.Where("transactions.budget_id IN (?)", bun.In(f.BudgetIDs))
@@ -177,7 +177,6 @@ func (r *Repository) Update(ctx context.Context, t *Transaction) error {
 		Set("category_id = ?", t.CategoryID).
 		Set("budget_id = ?", t.BudgetID).
 		Set("description = ?", t.Description).
-		Set("project_id = ?", t.ProjectID).
 		Set("partner_id = ?", t.PartnerID).
 		Set("cancel_reason = ?", t.CancelReason).
 		Set("recurrence_frequency = ?", t.RecurrenceFrequency).
@@ -286,13 +285,13 @@ func (r *Repository) ListByProjects(ctx context.Context, projectIDs []int64) ([]
 	if len(projectIDs) == 0 {
 		return []finance.TxRow{}, nil
 	}
-	rows := []Transaction{}
-	if err := r.db.NewSelect().Model(&rows).Where("project_id IN (?)", bun.In(projectIDs)).Scan(ctx); err != nil {
+	rows, err := r.List(ctx, Filter{ProjectIDs: projectIDs})
+	if err != nil {
 		return nil, fmt.Errorf("list transactions by projects: %w", err)
 	}
 	out := make([]finance.TxRow, len(rows))
-	for i, t := range rows {
-		out[i] = toTxRow(t)
+	for i, row := range rows {
+		out[i] = toTxRow(row.Transaction)
 	}
 	return out, nil
 }

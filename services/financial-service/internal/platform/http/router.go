@@ -39,7 +39,7 @@ func NewRouter(db *bun.DB, managementServiceURL string) http.Handler {
 
 	category.NewHandler(category.NewRepository(db)).RegisterRoutes(api)
 	transaction.NewHandler(txRepo, resolver).RegisterRoutes(api)
-	account.NewHandler(account.NewRepository(db), resolver).RegisterRoutes(api)
+	account.NewHandler(account.NewRepository(db)).RegisterRoutes(api)
 	budget.NewHandler(budget.NewRepository(db), txRepo, resolver).RegisterRoutes(api)
 	partner.NewHandler(partner.NewRepository(db)).RegisterRoutes(api)
 	reference.NewHandler(resolver).RegisterRoutes(api)

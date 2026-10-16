@@ -21,12 +21,13 @@ type Transaction struct {
 	CategoryID          int64     `bun:"category_id,notnull" json:"categoryId"`
 	BudgetID            *int64    `bun:"budget_id" json:"budgetId,omitempty"`
 	Description         string    `bun:"description,notnull" json:"description"`
-	ProjectID           int64     `bun:"project_id,notnull" json:"projectId"`
-	PartnerID           *int64    `bun:"partner_id" json:"partnerId,omitempty"`
-	CancelReason        *string   `bun:"cancel_reason" json:"cancelReason,omitempty"`
-	RecurrenceFrequency *string   `bun:"recurrence_frequency" json:"recurrenceFrequency,omitempty"`
-	RecurrenceEndMode   *string   `bun:"recurrence_end_mode" json:"recurrenceEndMode,omitempty"`
-	RecurrenceEndValue  *string   `bun:"recurrence_end_value" json:"recurrenceEndValue,omitempty"`
+	// ProjectID comes from the account (accounts.project_id); never written.
+	ProjectID           int64   `bun:"project_id,scanonly" json:"projectId"`
+	PartnerID           *int64  `bun:"partner_id" json:"partnerId,omitempty"`
+	CancelReason        *string `bun:"cancel_reason" json:"cancelReason,omitempty"`
+	RecurrenceFrequency *string `bun:"recurrence_frequency" json:"recurrenceFrequency,omitempty"`
+	RecurrenceEndMode   *string `bun:"recurrence_end_mode" json:"recurrenceEndMode,omitempty"`
+	RecurrenceEndValue  *string `bun:"recurrence_end_value" json:"recurrenceEndValue,omitempty"`
 }
 
 // ToRecurrence maps the recurrence fields to finance.Recurrence

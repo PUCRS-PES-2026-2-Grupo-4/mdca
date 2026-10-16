@@ -232,8 +232,7 @@ func (h *Handler) readReference(c *gin.Context, fields map[string]json.RawMessag
 }
 
 // readAccount checks accountId like readReference and also requires the
-// account to belong to projectID, since transactions.project_id is
-// denormalized from accounts.project_id.
+// account to belong to projectID: a transaction's project is its account's.
 func (h *Handler) readAccount(c *gin.Context, fields map[string]json.RawMessage, projectID int64) (int64, bool) {
 	id, found := idNumber(fields["accountId"])
 	if !found {
