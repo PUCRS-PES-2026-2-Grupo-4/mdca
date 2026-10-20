@@ -50,9 +50,9 @@ class EducandoResponse(BaseModel):
     nomePai: str | None = None
     escolaridadeInstituicao: str | None = None
     situacaoSocioeconomica: str | None = None
-    num_pessoasFamilia: int | None = None
+    numPessoasFamilia: int | None = None
     rendaFamiliar: Decimal | None = None
-    programa_Transferencia: str | None = None
+    programaTransferencia: str | None = None
     tipoMoradia: str | None = None
     motivoIngresso: str | None = None
 
@@ -63,7 +63,7 @@ class EducandoListResponse(BaseModel):
     cpf: str
     nome: str
     nascimento: date | None = None
-    situacaoCocioeconomica: str | None = None
+    situacaoSocioeconomica: str | None = None
     rendaFamiliar: Decimal | None = None
     programaTransferencia: str | None = None
 
