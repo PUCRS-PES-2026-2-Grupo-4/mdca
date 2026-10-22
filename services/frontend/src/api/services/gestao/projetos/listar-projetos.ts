@@ -12,8 +12,14 @@ export async function lerProjetos(): Promise<Projeto[]> {
             headers: headers
         }
     )
-    return fetch(request).then(res => res.json())
-    .then(res => {return res as Projeto[]})
+    return fetch(request).then(async res => {
+        if (!res.ok) {
+            // tenta ler a mensagem que o back mandou; se não vier JSON, usa o status
+            const detalhe = await res.json().catch(() => null)
+            throw new Error(detalhe?.message ?? `Erro ao listar projetos (${res.status})`)
+        }
+        return res.json()
+    }).then(res => {return res as Projeto[]})
     /* GS: Não faço ideia se é a maneira padrão de fazer conversão, mas é funcional e necessita de ponto e vírgula então gostei*/
     .then(res => res.map((pro => {pro.dataFim = isoParaBR(pro.data_fim); pro.dataInicio = isoParaBR(pro.data_inicio); pro.financiadorCnpj = pro.financiador_cnpj; return pro})))
 }
