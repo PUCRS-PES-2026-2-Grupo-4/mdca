@@ -27,5 +27,12 @@ export async function atualizarProjeto(idParaAtualizar : number, projetoAtualiza
         }
     )
     console.log(body)
-    return fetch(request).then(res => res.json()).then(res => {return res as Projeto})
+    return fetch(request).then(async res => {
+            if (!res.ok) {
+                // tenta ler a mensagem que o back mandou; se não vier JSON, usa o status
+                const detalhe = await res.json().catch(() => null)
+                throw new Error(detalhe?.message ?? `Erro ao atualizar projeto (${res.status})`)
+            }
+            return res.json()
+        }).then(res => res.json()).then(res => {return res as Projeto})
 }
