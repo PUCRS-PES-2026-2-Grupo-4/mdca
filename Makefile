@@ -16,6 +16,9 @@
 #   make migrate-down     Roll back the last financial-service migration group
 #   make migrate-auth     Apply pending auth-service migrations
 #   make migrate-auth-down Roll back the last auth-service migration group
+#   make migrate-management        Apply pending management-service migrations
+#   make migrate-management-down   Roll back the last management-service migration
+#   make migrate-management-status Show management-service migration status
 #   make db-shell         Open psql in the Compose PostgreSQL container
 #   make swagger-auth     Regenerate the auth-service OpenAPI/Swagger spec
 #
@@ -23,7 +26,7 @@
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down db-shell swagger-auth clean
+        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status db-shell swagger-auth clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -86,6 +89,18 @@ migrate-auth:
 ## Roll back the last auth-service migration group
 migrate-auth-down:
 	docker compose run --rm auth-migrate down
+
+## Apply pending management-service migrations
+migrate-management:
+	docker compose run --rm management-migrate up
+
+## Roll back the last management-service migration
+migrate-management-down:
+	docker compose run --rm management-migrate down
+
+## Show management-service migration status
+migrate-management-status:
+	docker compose run --rm management-migrate status
 
 ## Open a PostgreSQL shell using the configured Compose credentials
 db-shell:

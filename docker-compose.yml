@@ -66,7 +66,10 @@ services:
     environment:
       <<: *service-environment
     depends_on:
-      <<: *service-dependencies
+      db:
+        condition: service_healthy
+      management-migrate:
+        condition: service_completed_successfully
     ports:
       - "8081:8081"
     healthcheck:
@@ -85,6 +88,7 @@ services:
     depends_on:
       <<: *service-dependencies
     entrypoint: ["python", "-m", "management_service.db.migrate"]
+    command: ["up"]
     restart: "no"
 
   auth-service:

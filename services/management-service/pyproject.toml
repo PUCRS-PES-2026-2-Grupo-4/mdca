@@ -35,7 +35,7 @@ where = ["src"]
 include = ["management_service*"]
 
 [tool.setuptools.package-data]
-management_service = ["db/*.sql"]
+management_service = ["db/*.sql", "db/migrations/*.sql"]
 
 [tool.ruff]
 line-length = 100
