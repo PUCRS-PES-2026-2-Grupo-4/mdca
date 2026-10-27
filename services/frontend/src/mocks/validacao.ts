@@ -1,6 +1,12 @@
-import type { BudgetInputDto, TransactionInputDto } from '../api/services/financeiro/contrato.ts'
+import type { BudgetInputDto, CategoryInputDto, TransactionInputDto } from '../api/services/financeiro/contrato.ts'
 import { db } from './db.ts'
-import type { LinhaOrcamento, LinhaRecorrencia, LinhaTransacao, PeriodoDeOrcamento } from './semente.ts'
+import type {
+  LinhaCategoria,
+  LinhaOrcamento,
+  LinhaRecorrencia,
+  LinhaTransacao,
+  PeriodoDeOrcamento,
+} from './semente.ts'
 
 /** Corpo recusado: `400` para formato inválido, `422` para referência que não existe. */
 export class EntradaInvalida extends Error {
@@ -130,4 +136,20 @@ export function validarBudgetInput(entrada: unknown): Omit<LinhaOrcamento, 'id'>
     amountCents: Math.round(Number(corpo.amount) * 100),
     period: corpo.period as PeriodoDeOrcamento,
   }
+}
+
+const TIPOS_DE_CATEGORIA: LinhaCategoria['kind'][] = ['receita', 'despesa']
+
+/** Confere o corpo de `POST /categories`. Sem `kind`, vale despesa, como no financial-service. */
+export function validarCategoryInput(entrada: unknown): Omit<LinhaCategoria, 'id'> {
+  if (typeof entrada !== 'object' || entrada === null) throw new EntradaInvalida(400, 'Corpo inválido.')
+  const corpo = entrada as Record<string, unknown> & Partial<CategoryInputDto>
+
+  const name = typeof corpo.name === 'string' ? corpo.name.trim() : ''
+  if (!name) throw new EntradaInvalida(400, 'o nome da categoria é obrigatório')
+  if (corpo.kind !== undefined && !TIPOS_DE_CATEGORIA.includes(corpo.kind)) {
+    throw new EntradaInvalida(400, `kind inválido. Use ${TIPOS_DE_CATEGORIA.join(', ')}.`)
+  }
+
+  return { name, kind: corpo.kind ?? 'despesa' }
 }

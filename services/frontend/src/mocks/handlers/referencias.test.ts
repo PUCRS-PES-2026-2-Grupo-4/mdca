@@ -49,6 +49,38 @@ describe('mock server: rotas de referência (contrato 1.5)', () => {
     expect((await pedir('/transactions/pending/search')).corpo.today).toBe('2026-12-31')
   })
 
+  describe('POST /categories', () => {
+    async function criar(corpo: unknown) {
+      const resposta = await fetch(`${BASE}/categories`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(corpo),
+      })
+
+      return { status: resposta.status, corpo: await resposta.json() }
+    }
+
+    it('cria com 201, tira os espaços do nome e entra na lista', async () => {
+      expect(await criar({ name: '  Transporte  ', kind: 'despesa' })).toEqual({
+        status: 201,
+        corpo: { id: 11, name: 'Transporte', kind: 'despesa' },
+      })
+      expect((await pedir('/categories')).corpo.at(-1)).toEqual({ id: 11, name: 'Transporte', kind: 'despesa' })
+    })
+
+    it('sem kind, vale despesa', async () => {
+      expect((await criar({ name: 'Transporte' })).corpo.kind).toBe('despesa')
+    })
+
+    it.each([
+      ['nome em branco', { name: '   ' }, 400, 'o nome da categoria é obrigatório'],
+      ['kind inválido', { name: 'Transporte', kind: 'outro' }, 400, 'kind inválido. Use receita, despesa.'],
+      ['nome repetido', { name: 'Doações', kind: 'despesa' }, 409, 'já existe uma categoria com esse nome'],
+    ])('recusa %s', async (_caso, corpo, status, mensagem) => {
+      expect(await criar(corpo)).toEqual({ status, corpo: { error: mensagem } })
+    })
+  })
+
   it('respeita a falha forçada', async () => {
     armarFalha({ metodo: 'GET', caminho: '/categories', status: 500 })
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../client/index.ts'
 import { armarFalha } from '../../../../mocks/falhas.ts'
+import { criarCategoria } from './criar-categoria.ts'
 import { categoriasQueryOptions, listarCategorias } from './listar-categorias.ts'
 import { listarContas } from './listar-contas.ts'
 import { listarParceiros } from './listar-parceiros.ts'
@@ -19,6 +20,16 @@ describe('services de referência do financeiro', () => {
     expect((await listarContas())[3]).toEqual({ id: 4, nome: 'Caixa físico' })
     expect((await listarParceiros())[0]).toEqual({ id: 1, nome: 'Parceiro A' })
     expect((await listarProjetos())[0]).toEqual({ id: 5, nome: 'Geral' })
+  })
+
+  it('cria categoria com o tipo pedido e repassa o 409 de nome repetido', async () => {
+    expect(await criarCategoria({ nome: ' Bolsas ', tipo: 'receita' })).toEqual({ id: 11, nome: 'Bolsas', tipo: 'receita' })
+    expect((await listarCategorias()).at(-1)).toEqual({ id: 11, nome: 'Bolsas', tipo: 'receita' })
+
+    await expect(criarCategoria({ nome: 'Bolsas', tipo: 'receita' })).rejects.toMatchObject({
+      status: 409,
+      message: 'já existe uma categoria com esse nome',
+    })
   })
 
   it('ficam em chaves próprias, fora da invalidação das mutations, e com validade longa', () => {

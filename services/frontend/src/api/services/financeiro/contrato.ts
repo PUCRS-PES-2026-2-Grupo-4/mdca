@@ -44,6 +44,9 @@ export type TransactionDetailDto = TransactionSummaryDto & {
 /** Categoria das rotas de referência; `kind` diz se ela serve para receita ou despesa. */
 export type CategoryDto = { id: number; name: string; kind: 'receita' | 'despesa' }
 
+/** Corpo de `POST /categories`. Sem `kind`, o backend cria como despesa. */
+export type CategoryInputDto = { name: string; kind?: CategoryDto['kind'] }
+
 /** Item das demais rotas de referência (contas, parceiros, projetos). */
 export type LookupDto = { id: number; name: string }
 
