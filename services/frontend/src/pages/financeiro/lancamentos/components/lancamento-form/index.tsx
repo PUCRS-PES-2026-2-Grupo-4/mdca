@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
 import type {
   Frequencia,
   Lancamento,
@@ -21,6 +21,7 @@ import Select from '../../../../../components/inputs/select/index.tsx'
 import Switch from '../../../../../components/inputs/switch/index.tsx'
 import TextField from '../../../../../components/inputs/text-field/index.tsx'
 import { useAnexos } from './use-anexos.ts'
+import { useNovaCategoria } from './use-nova-categoria.ts'
 
 export type LancamentoFormProps = {
   initial?: Lancamento
@@ -58,6 +59,9 @@ const FINS_RECORRENCIA = [
   { value: 'ocorrencias', label: 'Após N ocorrências' },
   { value: 'data', label: 'Em uma data' },
 ]
+
+/** Valor da opção extra do select de categoria, que abre o cadastro na hora. */
+const NOVA_CATEGORIA = 'nova'
 
 const paraOpcoes = (itens: Referencia[]) => itens.map((item) => ({ value: String(item.id), label: item.nome }))
 
@@ -105,10 +109,15 @@ function LancamentoForm({
   error,
 }: LancamentoFormProps) {
   const [form, setForm] = useState<NovoLancamento>(() => estadoInicial(initial, dataPadrao, referencias))
-  const [erros, setErros] = useState<{ descricao?: string; valor?: string; data?: string }>({})
+  const [erros, setErros] = useState<{ descricao?: string; valor?: string; data?: string; categoria?: string }>({})
   const anexos = useAnexos(initial)
+  const novaCategoria = useNovaCategoria((categoria) => {
+    setForm((atual) => ({ ...atual, categoriaId: categoria.id }))
+    setErros((atuais) => ({ ...atuais, categoria: undefined }))
+  })
 
   const categorias = categoriasDoTipo(referencias.categorias, form.tipo)
+  const tipoDaCategoria = form.tipo === 'entrada' ? 'receita' : 'despesa'
 
   const alterar = <Campo extends keyof NovoLancamento>(campo: Campo, valor: NovoLancamento[Campo]) => {
     setForm((atual) => ({ ...atual, [campo]: valor }))
@@ -126,6 +135,22 @@ function LancamentoForm({
     }))
   }
 
+  const alterarCategoria = (valor: string) => {
+    if (valor === NOVA_CATEGORIA) novaCategoria.abrir()
+    else alterar('categoriaId', Number(valor))
+  }
+
+  // Dentro do <form>, Enter enviaria o lançamento e Esc fecharia o modal: aqui valem só para a categoria.
+  const teclaNaNovaCategoria = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      novaCategoria.salvar(tipoDaCategoria)
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      novaCategoria.fechar()
+    }
+  }
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
@@ -133,6 +158,7 @@ function LancamentoForm({
     if (!form.descricao.trim()) novosErros.descricao = 'Adicione uma descrição.'
     if (!form.valor) novosErros.valor = 'Informe um valor maior que zero.'
     if (!form.data) novosErros.data = 'Informe a data.'
+    if (!categorias.some((categoria) => categoria.id === form.categoriaId)) novosErros.categoria = 'Escolha uma categoria.'
 
     setErros(novosErros)
     if (Object.keys(novosErros).length > 0) return
@@ -178,13 +204,45 @@ function LancamentoForm({
       </div>
 
       <div className="grid gap-2 sm:grid-cols-2">
-        <Select
-          label="Categoria"
-          name="categoria"
-          options={paraOpcoes(categorias)}
-          value={String(form.categoriaId)}
-          onChange={(event) => alterar('categoriaId', Number(event.target.value))}
-        />
+        {novaCategoria.aberto ? (
+          <div>
+            <TextField
+              label="Nova categoria"
+              name="nova-categoria"
+              placeholder="Ex: Transporte"
+              autoFocus
+              value={novaCategoria.nome}
+              error={novaCategoria.erro}
+              hint={`Entra como categoria de ${tipoDaCategoria}.`}
+              onChange={(event) => novaCategoria.alterarNome(event.target.value)}
+              onKeyDown={teclaNaNovaCategoria}
+            />
+            <div className="flex justify-end gap-2">
+              <Button type="button" size="sm" variant="ghost" onClick={novaCategoria.fechar}>
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                color="secondary"
+                loading={novaCategoria.salvando}
+                onClick={() => novaCategoria.salvar(tipoDaCategoria)}
+              >
+                Cadastrar
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Select
+            label="Categoria"
+            name="categoria"
+            placeholder={categorias.length === 0 ? 'Nenhuma categoria' : undefined}
+            options={[...paraOpcoes(categorias), { value: NOVA_CATEGORIA, label: '+ Cadastrar nova categoria' }]}
+            value={categorias.length === 0 ? '' : String(form.categoriaId)}
+            error={erros.categoria}
+            onChange={(event) => alterarCategoria(event.target.value)}
+          />
+        )}
         <Select
           label="Projeto"
           name="projeto"
@@ -306,7 +364,8 @@ function LancamentoForm({
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancelar
         </Button>
-        <Button type="submit" color="secondary" loading={loading} disabled={anexos.ocupado}>
+        {/* Com o cadastro de categoria aberto, salvar levaria a categoria anterior. */}
+        <Button type="submit" color="secondary" loading={loading} disabled={anexos.ocupado || novaCategoria.aberto}>
           Salvar
         </Button>
       </div>
