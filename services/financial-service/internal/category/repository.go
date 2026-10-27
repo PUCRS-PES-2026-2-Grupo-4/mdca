@@ -56,6 +56,7 @@ func (r *Repository) Create(ctx context.Context, c *Category) error {
 func (r *Repository) Update(ctx context.Context, c *Category) error {
 	res, err := r.db.NewUpdate().Model(c).
 		Set("name = ?", c.Name).
+		Set("kind = ?", c.Kind).
 		Set("updated_at = NOW()").
 		WherePK().
 		Exec(ctx)

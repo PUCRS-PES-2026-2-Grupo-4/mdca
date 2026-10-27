@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 )
 
 type Handler struct {
@@ -44,6 +46,8 @@ func (handler *Handler) RegisterRoutes(router *gin.RouterGroup) {
 	accounts.GET("/:id", handler.get)
 	accounts.PATCH("/:id", handler.update)
 	accounts.DELETE("/:id", handler.delete)
+
+	router.GET("/accounts", handler.listLookups)
 }
 
 // list godoc
@@ -217,6 +221,20 @@ func (handler *Handler) delete(context *gin.Context) {
 		return
 	}
 	context.Status(http.StatusNoContent)
+}
+
+// listLookups is the flat {id, name} lookup of every account (form selects).
+func (handler *Handler) listLookups(context *gin.Context) {
+	accounts, err := handler.store.ListAll(context.Request.Context())
+	if err != nil {
+		writeRepositoryError(context, err)
+		return
+	}
+	lookups := make([]finance.LookupDTO, 0, len(accounts))
+	for _, account := range accounts {
+		lookups = append(lookups, finance.LookupDTO{ID: account.ID, Name: account.Name})
+	}
+	context.JSON(http.StatusOK, lookups)
 }
 
 func pathID(context *gin.Context, name string) (int64, bool) {
