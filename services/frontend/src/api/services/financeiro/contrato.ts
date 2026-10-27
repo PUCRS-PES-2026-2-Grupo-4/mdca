@@ -158,3 +158,27 @@ export type BudgetInputDto = { projectId: number; amount: string; period: Budget
 
 /** Resposta de `GET /today`: a data corrente do backend. */
 export type TodayDto = { today: string }
+
+export type AuditActionDto = 'criado' | 'editado' | 'cancelado' | 'reativado' | 'excluido' | 'restaurado' | 'pago'
+
+/** Campo alterado numa edição: dinheiro em decimal, datas ISO e referências pelo nome. */
+export type AuditChangeDto = { field: string; from: string | null; to: string | null }
+
+/** Registro do log de auditoria (1.7). */
+export type AuditEntryDto = {
+  id: number
+  /** RFC 3339, com fuso. */
+  at: string
+  user: { id: number | null; name: string; email: string }
+  action: AuditActionDto
+  transaction: { id: number; description: string; deleted: boolean }
+  reason: string | null
+  changes: AuditChangeDto[]
+}
+
+/** Resposta de `GET /audit-log/search`; `totals` ignora o filtro de ação. */
+export type AuditSearchResponseDto = {
+  entries: AuditEntryDto[]
+  count: number
+  totals: Record<AuditActionDto, number>
+}
