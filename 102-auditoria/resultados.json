@@ -1,0 +1,93 @@
+[
+  {
+    "id": "C1",
+    "titulo": "Lista a semente, mais recente primeiro, com contagem por ação",
+    "ok": true,
+    "detalhes": {
+      "linhas": 6,
+      "primeira": "22/08/2026 10:12\t\n\nfinanceiro\n\nfinanceiro@mdca.org\n\n\tCriado\t\n\n#91\n\nContrato Dev — Sprint 14\n\n\t\n—\n\t",
+      "segunda": "18/08/2026 16:40\t\n\nfinanceiro\n\nfinanceiro@mdca.org\n\n\tEditado\t\n\n#89\n\nLicenças SaaS Ferramentas\n\n\t\nValor: R$ 4.100,00 → R$ 4.320,00\n\t"
+    }
+  },
+  {
+    "id": "C2",
+    "titulo": "Filtra por ação; excluído mostra motivo e Restaurar",
+    "ok": true,
+    "detalhes": {
+      "linhas": [
+        "11/08/2026 11:20\t\n\nfinanceiro\n\nfinanceiro@mdca.org\n\n\tExcluído\t\n\n#70\n\nCoffee break — Reunião de parceiros\n\n\t\nMotivo: Lançado em duplicidade\n\tRestaurar"
+      ]
+    }
+  },
+  {
+    "id": "C3",
+    "titulo": "Busca por usuário (2 do admin) e período 11–18/08 (3 registros)",
+    "ok": true,
+    "detalhes": {
+      "linhas": [
+        "18/08/2026 16:40\t\n\nfinanceiro\n\nfinanceiro@mdca.org\n\n\tEditado\t\n\n#89\n\nLicenças SaaS Ferramentas\n\n\t\nValor: R$ 4.100,00 → R$ 4.320,00\n\t",
+        "14/08/2026 09:05\t\n\nadmin\n\nadmin@mdca.org\n\n\tCancelado\t\n\n#81\n\nCampanha de captação\n\n\t\nMotivo: Campanha adiada para setembro\n\t",
+        "11/08/2026 11:20\t\n\nfinanceiro\n\nfinanceiro@mdca.org\n\n\tExcluído\t\n\n#70\n\nCoffee break — Reunião de parceiros\n\n\t\nMotivo: Lançado em duplicidade\n\tRestaurar"
+      ]
+    }
+  },
+  {
+    "id": "C4",
+    "titulo": "Edição registrada com usuário e campo alterado",
+    "ok": true,
+    "detalhes": {
+      "primeira": "25/08/2026 18:41\t\n\nfinanceiro\n\nfinanceiro@mdca.org\n\n\tEditado\t\n\n#89\n\nLicenças SaaS — Ferramentas de gestão\n\n\t\nDescrição: Licenças SaaS Ferramentas → Licenças SaaS — Ferramentas de gestão\n\t"
+    }
+  },
+  {
+    "id": "C5",
+    "titulo": "Cancelamento registrado com o motivo",
+    "ok": true,
+    "detalhes": {
+      "primeira": "25/08/2026 18:41\t\n\nfinanceiro\n\nfinanceiro@mdca.org\n\n\tCancelado\t\n\n#84\n\nUniformes — Futsal\n\n\t\nMotivo: Fornecedor desistiu\n\t"
+    }
+  },
+  {
+    "id": "C6",
+    "titulo": "Exclusão some da lista e vai para a auditoria com Restaurar",
+    "ok": true,
+    "detalhes": {
+      "saiu": true,
+      "primeira": "25/08/2026 18:41\t\n\nfinanceiro\n\nfinanceiro@mdca.org\n\n\tExcluído\t\n\n#86\n\nConsultoria pedagógica\n\n\t\nMotivo: Lançado no mês errado\n\tRestaurar"
+    }
+  },
+  {
+    "id": "C7",
+    "titulo": "Restaurar: toast, registro Restaurado, botão some, lançamento volta",
+    "ok": true,
+    "detalhes": {
+      "primeira": "25/08/2026 18:41\t\n\nfinanceiro\n\nfinanceiro@mdca.org\n\n\tRestaurado\t\n\n#86\n\nConsultoria pedagógica\n\n\t\n—\n\t",
+      "semBotao": true,
+      "voltou": true
+    }
+  },
+  {
+    "id": "C8",
+    "titulo": "Erro 500 mostra ErrorState; tentar de novo carrega",
+    "ok": true,
+    "detalhes": {
+      "linhas": 10
+    }
+  },
+  {
+    "id": "C9",
+    "titulo": "Ação do admin registrada com o admin como autor",
+    "ok": true,
+    "detalhes": {
+      "primeira": "25/08/2026 18:41\t\n\nadmin\n\nadmin@mdca.org\n\n\tRestaurado\t\n\n#70\n\nCoffee break — Reunião de parceiros\n\n\t\n—\n\t"
+    }
+  },
+  {
+    "id": "JS",
+    "titulo": "Sem erros de JavaScript na página",
+    "ok": true,
+    "detalhes": {
+      "erros": []
+    }
+  }
+]
