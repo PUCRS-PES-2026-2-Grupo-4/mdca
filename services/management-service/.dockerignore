@@ -64,9 +64,9 @@ htmlcov/
 .env.*.local
 
 # Docker
-Dockerfile*
-docker-compose*.yml
-.dockerignore
+# Keep Dockerfile for builds
+# docker-compose*.yml  # Keep for local development if needed
+# .dockerignore        # Keep for build context
 
 # Git
 .git/

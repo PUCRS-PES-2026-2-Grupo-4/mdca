@@ -5,7 +5,7 @@
 | Serviço | Diretório | Descrição |
 |---|---|---|
 | `financial-service` | `services/financial-service/` | Serviço financeiro (Go) |
-| `management-service` | `services/management-service/` | Serviço de gestão (Go) |
+| `management-service` | `services/management-service/` | Serviço de gestão (Python) |
 | `auth-service` | `services/auth-service/` | Serviço de autenticação (Go) |
 | `frontend` | `services/frontend/` | Frontend da aplicação (Node/Vite) |
 
@@ -111,5 +111,5 @@ Os arquivos de controle do release-please são:
 npm install
 
 # Subir todos os serviços
-docker compose up --build
+make up
 ```

@@ -6,8 +6,9 @@ import (
 )
 
 type Config struct {
-	HTTPPort    string
-	DatabaseURL string
+	HTTPPort             string
+	DatabaseURL          string
+	ManagementServiceURL string
 }
 
 func Load() (Config, error) {
@@ -19,5 +20,9 @@ func Load() (Config, error) {
 	if port == "" {
 		port = "8080"
 	}
-	return Config{HTTPPort: port, DatabaseURL: databaseURL}, nil
+	managementURL := os.Getenv("MANAGEMENT_SERVICE_URL")
+	if managementURL == "" {
+		managementURL = "http://localhost:8081"
+	}
+	return Config{HTTPPort: port, DatabaseURL: databaseURL, ManagementServiceURL: managementURL}, nil
 }

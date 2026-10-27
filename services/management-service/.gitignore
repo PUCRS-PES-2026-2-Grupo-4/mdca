@@ -53,6 +53,9 @@ htmlcov/
 # Ruff
 .ruff_cache/
 
+# UV
+uv.lock
+
 # Ferramentas e IDEs
 .idea/
 .vscode/

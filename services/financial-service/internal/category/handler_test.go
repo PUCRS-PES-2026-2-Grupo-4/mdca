@@ -92,16 +92,23 @@ func TestCategoryCRUD(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if created.ID != 1 || created.Name != "Pessoal" {
+	if created.ID != 1 || created.Name != "Pessoal" || created.Kind != "despesa" {
 		t.Fatalf("unexpected created category: %+v", created)
+	}
+	if got, want := rec.Body.String(), `{"id":1,"name":"Pessoal","kind":"despesa"}`; got != want {
+		t.Fatalf("create body: got %s, want %s", got, want)
 	}
 
 	if rec := do(r, http.MethodPost, "/api/v1/categories", `{"name":"Pessoal"}`); rec.Code != http.StatusConflict {
 		t.Fatalf("duplicate create: got %d", rec.Code)
 	}
 
-	if rec := do(r, http.MethodGet, "/api/v1/categories/1", ""); rec.Code != http.StatusOK {
+	rec = do(r, http.MethodGet, "/api/v1/categories/1", "")
+	if rec.Code != http.StatusOK {
 		t.Fatalf("get: got %d", rec.Code)
+	}
+	if got, want := rec.Body.String(), `{"id":1,"name":"Pessoal","kind":"despesa"}`; got != want {
+		t.Fatalf("get body: got %s, want %s", got, want)
 	}
 
 	rec = do(r, http.MethodGet, "/api/v1/categories", "")
@@ -110,10 +117,16 @@ func TestCategoryCRUD(t *testing.T) {
 	if rec.Code != http.StatusOK || len(list) != 1 {
 		t.Fatalf("list: got %d, %d items", rec.Code, len(list))
 	}
+	if list[0].Kind != "despesa" {
+		t.Fatalf("list kind: got %q", list[0].Kind)
+	}
 
 	rec = do(r, http.MethodPut, "/api/v1/categories/1", `{"name":"Infra"}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Infra") {
 		t.Fatalf("update: got %d, body %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(rec.Body.String(), `"kind":"despesa"`) {
+		t.Fatalf("update must preserve kind: got %s", rec.Body)
 	}
 
 	if rec := do(r, http.MethodDelete, "/api/v1/categories/1", ""); rec.Code != http.StatusNoContent {
@@ -121,6 +134,65 @@ func TestCategoryCRUD(t *testing.T) {
 	}
 	if rec := do(r, http.MethodGet, "/api/v1/categories/1", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("get after delete: got %d", rec.Code)
+	}
+}
+
+func TestCategoryKind(t *testing.T) {
+	r := newTestRouter(newFakeStore())
+
+	rec := do(r, http.MethodPost, "/api/v1/categories", `{"name":"Doações","kind":"receita"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create receita: got %d, body %s", rec.Code, rec.Body)
+	}
+	if got, want := rec.Body.String(), `{"id":1,"name":"Doações","kind":"receita"}`; got != want {
+		t.Fatalf("create body: got %s, want %s", got, want)
+	}
+
+	rec = do(r, http.MethodPost, "/api/v1/categories", `{"name":"Aluguel","kind":"despesa"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create despesa: got %d, body %s", rec.Code, rec.Body)
+	}
+
+	rec = do(r, http.MethodPut, "/api/v1/categories/1", `{"name":"Doações","kind":"despesa"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update kind: got %d, body %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(rec.Body.String(), `"kind":"despesa"`) || !strings.Contains(rec.Body.String(), `"name":"Doações"`) {
+		t.Fatalf("update kind body: got %s", rec.Body)
+	}
+
+	rec = do(r, http.MethodPut, "/api/v1/categories/1", `{"name":"Doações Recebidas"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update name: got %d, body %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(rec.Body.String(), `"kind":"despesa"`) {
+		t.Fatalf("kind must be preserved: got %s", rec.Body)
+	}
+
+	cases := []struct {
+		name, body string
+	}{
+		{"unknown kind", `{"name":"X","kind":"transferencia"}`},
+		{"blank kind", `{"name":"X","kind":"  "}`},
+		{"empty kind", `{"name":"X","kind":""}`},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			rec := do(r, http.MethodPost, "/api/v1/categories", test.body)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("post got %d, want 400 (body %s)", rec.Code, rec.Body)
+			}
+			if !strings.Contains(rec.Body.String(), "kind inválido. Use receita, despesa.") {
+				t.Fatalf("post body %s", rec.Body)
+			}
+			rec = do(r, http.MethodPut, "/api/v1/categories/1", test.body)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("put got %d, want 400 (body %s)", rec.Code, rec.Body)
+			}
+			if !strings.Contains(rec.Body.String(), "kind inválido. Use receita, despesa.") {
+				t.Fatalf("put body %s", rec.Body)
+			}
+		})
 	}
 }
 
@@ -135,6 +207,7 @@ func TestCategoryValidation(t *testing.T) {
 		{"blank name", http.MethodPost, "/api/v1/categories", `{"name":"   "}`, http.StatusBadRequest},
 		{"name too long", http.MethodPost, "/api/v1/categories", `{"name":"` + strings.Repeat("a", 121) + `"}`, http.StatusBadRequest},
 		{"malformed json", http.MethodPost, "/api/v1/categories", `{`, http.StatusBadRequest},
+		{"update without name", http.MethodPut, "/api/v1/categories/1", `{"kind":"receita"}`, http.StatusBadRequest},
 		{"invalid id", http.MethodGet, "/api/v1/categories/abc", "", http.StatusBadRequest},
 		{"update missing", http.MethodPut, "/api/v1/categories/99", `{"name":"X"}`, http.StatusNotFound},
 		{"delete missing", http.MethodDelete, "/api/v1/categories/99", "", http.StatusNotFound},

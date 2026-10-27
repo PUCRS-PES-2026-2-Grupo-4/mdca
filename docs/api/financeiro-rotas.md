@@ -1,8 +1,10 @@
 # Financeiro — routes the frontend needs
 
-> **Status: draft.** Derived from what the pages in `services/frontend/src/pages/financeiro`
-> currently show and let the user do (backed by mocks today). Meant as the basis for aligning
-> with the `financial-service`.
+> **Status: implemented** in `services/financial-service` (branch
+> `feature/20-backend-financeiro-api`). Derived from what the pages in
+> `services/frontend/src/pages/financeiro` currently show and let the user do
+> (backed by mocks at the time of writing). All decisions are resolved — see §4.
+> Plan: `docs/plans/financeiro-api.md`.
 
 ## Conventions
 
@@ -257,7 +259,8 @@ arrays and may be cached aggressively by the frontend.
 
 ### 1.6 Parceiros, Relatórios, Auditoria
 
-Today these are just the "under construction" screen. **Reserve** the names, with no contract yet:
+Today these are just the "under construction" screen. The names are reserved, with no contract yet, and
+are **not registered** in the service (see the plan's decisions):
 
 - `GET /pages/parceiros`
 - `GET /pages/relatorios`
@@ -350,8 +353,8 @@ for when there is a screen (or for initial seeding):
 | Resource       | Routes                                                                | Status |
 | -------------- | --------------------------------------------------------------------- | ------ |
 | `/categories`  | `GET`, `POST`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`               | exists on `feature/19-…` |
-| `/accounts`    | `GET`, `POST`, `PUT /{id}`, `DELETE /{id}`                            | new (table exists) |
-| `/partners`    | `GET`, `POST`, `PUT /{id}`, `DELETE /{id}`                            | new (no table) |
+| `/accounts`    | `GET` (flat lookup); writes stay on `/projects/{projectId}/accounts`  | lookup new; CRUD exists |
+| `/partners`    | `GET`, `POST` (seeding; `409` on duplicate name)                      | new (no table) |
 
 ### 2.4 Export `.ics` (Pendências)
 
@@ -377,21 +380,36 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | Attachments                               | table exists (`url`), but the UI only keeps the file name; upload is missing |
 | Aggregates (Visão geral, Pendências, Orçamentos, metrics in Lançamentos) | no endpoint                                                     |
 
-## 4. Open decisions
+## 4. Decisions (all resolved during implementation)
 
-1. **Account on budgets.** `budgets.account_id` is `NOT NULL`, but the form doesn't ask for an account.
-   Left open on purpose: no fixed behavior is assumed yet (see the note in 2.2).
-2. **`DELETE` body vs. query** for the reason (2.1).
-3. **Prefix:** keep `/pages/*` for the page route(s) or use `/financeiro/*` (as in the frontend's "Futuro:" comments).
-   Also confirm `/transactions/search` and `/transactions/pending/search` sit next to `/transactions/{id}` (gin
-   resolves static segments before params, so no conflict).
-4. **Today** ("2026-08-25" in the mock): the backend uses the server date; `today` is included in the
-   Pendências response so the frontend doesn't depend on the browser clock.
-5. **Recurrence:** generate future occurrences in the backend (materialized) or only project them in the
-   aggregates? The mock only projects today.
-6. **Pendências filter rule** (1.3): which metrics depend on `period` and which only on the project filter.
-7. **Enum language:** keep Portuguese values (`entrada`, `pago`, `Mensal`, …) end to end, or switch the API
-   to English and translate in the frontend adapter?
+1. **Account on budgets.** `budgets.account_id` is nullable (migration
+   `202610010001`); the input has no `accountId`, so budgets are created with
+   `NULL` and `PUT` preserves the existing value.
+2. **`DELETE` body vs. query** for the reason: **query** — `DELETE /transactions/{id}?reason=…`.
+   Missing/blank → 400 `Informe o motivo (reason).` The reason is validated but
+   not persisted (no audit table; cancellation reason lives in
+   `transactions.cancel_reason`).
+3. **Prefix:** keep `/pages/*`. Static segments (`/transactions/search`,
+   `/transactions/pending/search`) sit next to `/transactions/{id}` — confirmed
+   by `internal/platform/http/router_test.go` and a full-router registration
+   smoke test.
+4. **Today:** server date via `GET /today`; the Pendências response also carries
+   `today` so the frontend doesn't depend on the browser clock.
+5. **Recurrence:** future occurrences are **projected only**, never
+   materialized (matches the mock).
+6. **Pendências filter rule:** pinned to the mock — `period` scopes the groups
+   and receivable/payable; project/type/category filters scope every number
+   (`currentBalance`, `projectedBalance30d`, projection).
+7. **Enum language:** Portuguese values (`entrada`, `pago`, `Mensal`, …) end to
+   end; no frontend translation layer.
+
+Also decided while implementing (see plan): attachments are **metadata only**
+(`url: ""`, no bytes stored); a management-service outage degrades project
+names to `""` in embedded responses and makes `GET /projects` return **502**;
+`POST/PUT /transactions` take the `TransactionInput` defined here (breaking vs
+the old body — `budgetId`/`pairedTransactionId` still accepted as optional
+extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
+`TransactionDetail` shape.
 
 ## 5. Map: frontend file → route
 
@@ -425,6 +443,7 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 | Clock (4.4) | **New route** `GET /today` → `{ "today": "yyyy-mm-dd" }`, used by Lançamentos and Visão geral to learn the current month before their first request. `GET /transactions/search` without `month` means "all months", so an envelope field cannot bootstrap it. Pendências keeps `today` in its envelope. |
 | Delete reason (4.2) | `DELETE /transactions/{id}?reason=…`; `400` without it. |
 | State conflicts | `409`: cancelling a cancelled transaction, reactivating one that is not cancelled, paying one that is not pending, creating a second budget for the same project and period. |
+| Account ↔ project | `TransactionInput.accountId` must belong to `projectId`; otherwise `422` `Conta {id} não pertence ao projeto {projectId}.` The transaction's project is its account's project (no separate column). |
 | `TransactionInput.status` | `cancelado` is rejected with `400`: cancelling goes through `/cancellation`, which requires the reason. |
 | Pendências `7d` / `30d` (4.6) | The window is **inclusive of overdue** items (due date ≤ today + N), which is what the sample in 1.3 shows (`total: 7` with an `atrasadas` group). `atrasadas`, `hoje` and `todas` are literal. |
 | `projection` (1.3) | `hoje` = paid balance; `+Nd` = paid balance + pending items due in `[today, today+N]` + projected recurrences in the same window (overdue items excluded, as the dashboard does today); `atrasadas` = paid balance + net overdue. |
@@ -438,6 +457,6 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
 
 Known mismatches with the `financial-service` as it is today, **not** resolved here:
 
-- Accounts: this contract has a flat `GET /accounts`; the service exposes `/projects/{projectId}/accounts`.
+- Accounts: the flat `GET /accounts` is the lookup; account writes stay on `/projects/{projectId}/accounts`.
 - Dates: this contract says `yyyy-mm-dd`; Go serialises `time.Time` as RFC 3339. The frontend adapter accepts both.
 - The numbers in the JSON samples above are illustrative; they are not what the seed data produces.

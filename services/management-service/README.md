@@ -1,329 +1,133 @@
 # Management Service
 
-Microserviço para gerenciamento de educandos, funcionários, projetos, atividades e responsáveis.
+Microserviço REST para gestão de pessoas (funcionários, educandos, responsáveis), projetos, financiadores, atividades e participações. Parte da plataforma MDCA.
 
 ## Tecnologias
 
 - **Python 3.11+**
-- **FastAPI** - Framework web moderno e rápido
-- **PostgreSQL** - Banco de dados relacional
-- **psycopg3** - Driver PostgreSQL assíncrono com pool de conexões
-- **Pydantic v2** - Validação de dados e serialização
+- **FastAPI** - API REST com validação automática (OpenAPI/Swagger)
+- **PostgreSQL** - Banco relacional
+- **psycopg3 + psycopg_pool** - Driver e pool de conexões
+- **Pydantic v2** - Schemas de request/response
 - **structlog** - Logging estruturado em JSON
-- **pytest** - Testes unitários e de integração
+- **pytest** - Testes
 
-## Estrutura do Projeto
+## Arquitetura
 
-```
-src/management_service/
-├── api/                 # Rotas da API (FastAPI routers)
-│   ├── funcionarios.py
-│   ├── educandos.py
-│   ├── projetos.py
-│   └── atividades.py
-├── core/                # Configurações e utilitários centrais
-│   ├── config.py        # Configurações via Pydantic Settings
-│   ├── exceptions.py    # Exceções customizadas
-│   └── logging.py       # Configuração de logging estruturado
-├── db/                  # Camada de acesso a dados
-│   ├── connection.py    # Pool de conexões e utilitários
-│   ├── create_tables.sql # Schema (idempotente)
-│   └── migrate.py       # Aplica o schema: python -m management_service.db.migrate
-├── schemas/             # Modelos Pydantic (request/response)
-│   ├── pessoa.py
-│   ├── educando.py
-│   ├── projeto.py
-│   └── atividade.py
-├── services/            # Lógica de negócio
-│   ├── funcionario.py
-│   ├── educando.py
-│   ├── projeto.py
-│   └── atividade.py
-└── main.py              # Entry point da aplicação
+Camadas (orientadas a domínio):
+
+| Camada | Responsabilidade | Local |
+| --- | --- | --- |
+| **API/Routers** | Definem rotas FastAPI, validam com schemas Pydantic e delegam aos services. | `src/management_service/api/` |
+| **Schemas** | Modelos de entrada/saída (pessoa, funcionário, educando, responsável, projeto, financiador, atividade, participações). | `src/management_service/schemas/` |
+| **Services** | Regras de negócio e acesso a dados via SQL cru com `get_cursor()`. Tratam exceções e logs. | `src/management_service/services/` |
+| **DB** | Pool (`psycopg_pool`), helpers (`get_connection`/`get_cursor`), serialização JSON, migrations. | `src/management_service/db/` |
+| **Core** | Configuração (`pydantic-settings`), exceções customizadas, logging. | `src/management_service/core/` |
+| **Main** | App FastAPI, CORS, handlers de exceção, lifespan, health check, registro de routers. | `src/management_service/main.py` |
+
+- **Herança de pessoa**: `pessoa` é a entidade base; `funcionario` e `educando` referenciam `pessoa(cpf)` com FK. `responsavel` é tabela própria.
+- **Relacionamentos**: `responsabilidade` (educando↔responsável), `participacao_pessoa_projeto`, `participacao_pessoa_atividade`, `educando_doenca_cronica`.
+- **Transações**: `get_cursor()` gerencia commit/rollback automaticamente.
+- **Exceções**: `ManagementServiceError` (404/409/422/500) mapeadas para JSON padronizado no `main.py`.
+- **Migrations**: versionadas em `db/migrations/` com tabela `schema_migrations`, checksum, advisory lock e CLI (`up/down/status/--baseline`).
+
+## Estrutura
+
+```text
+management-service/
+├── Dockerfile
+├── pyproject.toml
+├── README.md
+└── src/management_service/
+    ├── api/           # Routers (funcionarios, educandos, projetos, atividades)
+    ├── core/          # config, exceptions, logging
+    ├── db/            # connection, migrate, migrations/
+    ├── main.py
+    ├── schemas/       # Pydantic models
+    └── services/      # Lógica + SQL
 ```
 
 ## Configuração
 
-### Variáveis de Ambiente
-
-Copie `.env.example` para `.env` e ajuste conforme necessário:
+Copie `.env.example` para `.env`:
 
 ```bash
 cp .env.example .env
 ```
 
 | Variável | Padrão | Descrição |
-|----------|--------|-----------|
+| --- | --- | --- |
 | `POSTGRES_HOST` | localhost | Host do PostgreSQL |
-| `POSTGRES_PORT` | 5432 | Porta do PostgreSQL (o `.env.example` usa 5433, a porta do Postgres do compose local) |
-| `POSTGRES_USER` | user | Usuário do banco |
-| `POSTGRES_PASSWORD` | password | Senha do banco |
-| `POSTGRES_DB` | mydb | Nome do banco de dados |
-| `DATABASE_URL` | — | String de conexão completa; se definida, tem precedência sobre `POSTGRES_*` |
-| `APP_HOST` | 0.0.0.0 | Host da aplicação |
-| `APP_PORT` | 8081 | Porta da aplicação |
-| `LOG_LEVEL` | INFO | Nível de log (DEBUG, INFO, WARNING, ERROR) |
+| `POSTGRES_PORT` | 5432 | Porta do PostgreSQL |
+| `POSTGRES_USER` | user | Usuário |
+| `POSTGRES_PASSWORD` | password | Senha |
+| `POSTGRES_DB` | mydb | Banco |
+| `DATABASE_URL` | — | String completa (precedência sobre `POSTGRES_*`) |
+| `APP_HOST` | 0.0.0.0 | Host da API |
+| `APP_PORT` | 8081 | Porta da API |
+| `LOG_LEVEL` | INFO | Nível de log |
+
+## Migrações
+
+Guia completo: [../../docs/migrations-management.md](../../docs/migrations-management.md). Migrações são imutáveis após aplicadas (verificação por checksum), rodam em transação com lock advisory e são rastreadas em `schema_migrations`.
+
+```bash
+# Aplicar pendentes
+python -m management_service.db.migrate up
+
+# Status
+python -m management_service.db.migrate status
+
+# Reverter último (apenas desenvolvimento)
+python -m management_service.db.migrate down --steps 1
+
+# Baseline para banco existente
+python -m management_service.db.migrate --baseline
+```
 
 ## Execução
 
-### Com Docker Compose (Recomendado)
-
-Ambiente local isolado (Postgres próprio + migração + serviço), a partir **deste diretório**:
-
+### Docker Compose (raiz do projeto)
 ```bash
-docker compose up --build -d          # sobe db, aplica o schema e inicia o serviço
-docker compose run --rm migrate       # reaplica o schema manualmente (idempotente)
-docker compose logs -f management-service
-docker compose down                   # para tudo (use -v para apagar os dados)
-```
-
-- API: `http://localhost:8081` · Swagger: `http://localhost:8081/docs`
-- Postgres local exposto em `localhost:5433` (usuário/senha/banco: `management`)
-- Para usar o Neon em vez do Postgres local, defina `DATABASE_URL` no `.env`
-  (com `sslmode=require`; prefira o endpoint direto, não o `-pooler`).
-
-### Com Docker (standalone)
-
-```bash
-# Build da imagem
-docker build -t management-service .
-
-# Executar container
-docker run -d \
-  --name management-service \
-  -p 8081:8081 \
-  --env-file .env \
-  management-service
-```
-
-### Desenvolvimento Local
-
-```bash
-# Criar ambiente virtual
-python -m venv venv
-source venv/bin/activate  # Linux/Mac
+docker compose up --build -d db management-migrate management-service
 # ou
+make migrate-management && docker compose up -d management-service
+```
+`management-migrate` executa `up` e `management-service` aguarda com `service_completed_successfully`.
+
+### Local
+```bash
+python -m venv venv
 venv\Scripts\activate  # Windows
-
-# Instalar o pacote e as dependências de desenvolvimento
 pip install -e ".[dev]"
-
-# Criar as tabelas (idempotente)
-python -m management_service.db.migrate
-
-# Iniciar servidor
+python -m management_service.db.migrate up
 uvicorn management_service.main:app --host 0.0.0.0 --port 8081 --reload
 ```
 
 ### Testes
-
 ```bash
-# Executar todos os testes
 pytest
-
-# Com cobertura
 pytest --cov=management_service --cov-report=html
-
-# Apenas testes unitários
-pytest tests/ -k "not integration"
 ```
 
-## Endpoints da API
+## Endpoints
 
-Base URL: `http://localhost:8081`
+Base: `http://localhost:8081` | Swagger: `http://localhost:8081/docs`
 
-### Health Check
-```
-GET /health
-```
+| Grupo | Rotas |
+| --- | --- |
+| Health | `GET /health` |
+| Funcionários | `POST/GET/PATCH/DELETE /funcionarios` |
+| Educandos | `POST/GET/PATCH/DELETE /educandos` (+ doenças crônicas, responsáveis, responsabilidades) |
+| Responsáveis | CRUD em `/responsaveis` |
+| Responsabilidades | CRUD em `/responsabilidades` |
+| Doenças Crônicas | CRUD em `/doencas` |
+| Financiadores | CRUD em `/financiadores` |
+| Projetos | CRUD em `/projetos` + participações em `/participacoes-projeto` |
+| Atividades | CRUD em `/atividades` + participações em `/participacoes-atividade` |
 
-### Funcionários
-```
-POST   /funcionarios/              # Criar funcionário
-GET    /funcionarios/{cpf}         # Buscar por CPF
-GET    /funcionarios/              # Listar todos
-PATCH  /funcionarios/{cpf}         # Atualizar
-DELETE /funcionarios/{cpf}         # Deletar
-```
+## Notas
 
-### Educandos
-```
-POST   /educandos/                 # Criar educando
-GET    /educandos/{cpf}            # Buscar por CPF
-GET    /educandos/                 # Listar todos
-PATCH  /educandos/{cpf}            # Atualizar
-DELETE /educandos/{cpf}            # Deletar
-```
-
-### Responsáveis
-```
-POST   /responsaveis/              # Criar responsável
-GET    /responsaveis/{cpf}         # Buscar por CPF
-GET    /responsaveis/              # Listar todos
-PATCH  /responsaveis/{cpf}         # Atualizar
-DELETE /responsaveis/{cpf}         # Deletar
-```
-
-### Responsabilidades (Vínculo Educando-Responsável)
-```
-POST   /responsabilidades/                          # Vincular responsável
-GET    /responsabilidades/educando/{educando_cpf}  # Listar responsáveis do educando
-DELETE /responsabilidades/{educando_cpf}/{responsavel_cpf}  # Desvincular
-```
-
-### Doenças Crônicas
-```
-POST   /doencas-cronicas/                          # Adicionar doença
-GET    /doencas-cronicas/educando/{educando_cpf}  # Listar doenças do educando
-PATCH  /doencas-cronicas/{doenca_id}               # Atualizar
-DELETE /doencas-cronicas/{doenca_id}               # Deletar
-```
-
-### Financiadores
-```
-POST   /financiadores/           # Criar financiador
-GET    /financiadores/{cnpj}     # Buscar por CNPJ
-GET    /financiadores/           # Listar todos
-PATCH  /financiadores/{cnpj}     # Atualizar
-DELETE /financiadores/{cnpj}     # Deletar
-```
-
-### Projetos
-```
-POST   /projetos/                # Criar projeto
-GET    /projetos/{projeto_id}    # Buscar por ID
-GET    /projetos/                # Listar todos
-PATCH  /projetos/{projeto_id}    # Atualizar
-DELETE /projetos/{projeto_id}    # Deletar (cascata: remove atividades e participações)
-```
-
-### Participações em Projetos
-```
-POST   /participacoes-projeto/                    # Vincular pessoa a projeto
-GET    /participacoes-projeto/projeto/{projeto_id}  # Listar pessoas do projeto
-DELETE /participacoes-projeto/{pessoa_cpf}/{projeto_id}  # Desvincular
-```
-
-### Atividades
-```
-POST   /atividades/                    # Criar atividade
-GET    /atividades/{atividade_id}      # Buscar por ID
-GET    /atividades/projeto/{projeto_id}  # Listar atividades do projeto
-PATCH  /atividades/{atividade_id}      # Atualizar
-DELETE /atividades/{atividade_id}      # Deletar (cascata: remove presenças)
-```
-
-### Participações em Atividades (Presença)
-```
-POST   /participacoes-atividade/                          # Registrar participante
-PATCH  /participacoes-atividade/{pessoa_cpf}/{atividade_id}  # Marcar presença
-GET    /participacoes-atividade/atividade/{atividade_id}    # Listar participantes
-DELETE /participacoes-atividade/{pessoa_cpf}/{atividade_id}  # Remover participante
-```
-
-## Exemplos de Requisição
-
-### Criar Funcionário
-```bash
-curl -X POST http://localhost:8081/funcionarios/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "pessoa": {
-      "cpf": "123.456.789-00",
-      "nome": "João Silva",
-      "email": "joao@email.com",
-      "celular": "11 91234-5678"
-    },
-    "funcionario": {
-      "cnpj": "12.345.678/0001-90",
-      "ctps": "1234567/SP"
-    }
-  }'
-```
-
-### Criar Educando
-```bash
-curl -X POST http://localhost:8081/educandos/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "pessoa": {
-      "cpf": "987.654.321-00",
-      "nome": "Pedro Santos",
-      "email": "pedro@email.com",
-      "nascimento": "2010-05-15"
-    },
-    "educando": {
-      "situacao_socioeconomica": "Vulnerável",
-      "num_pessoas_familia": 4,
-      "renda_familiar": "1500.00",
-      "programa_transferencia": "Bolsa Família",
-      "tipo_moradia": "Alugada",
-      "motivo_ingresso": "Indicação social"
-    }
-  }'
-```
-
-### Criar Projeto
-```bash
-curl -X POST http://localhost:8081/projetos/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "nome": "Projeto Educação Integral",
-    "data_inicio": "2024-01-01",
-    "data_fim": "2024-12-31",
-    "tipo": "Educacional",
-    "financiador_cnpj": "12.345.678/0001-90"
-  }'
-```
-
-### Registrar Presença em Atividade
-```bash
-curl -X PATCH "http://localhost:8081/participacoes-atividade/123.456.789-00/1?presenca=true"
-```
-
-## Documentação Interativa
-
-- **Swagger UI**: `http://localhost:8081/docs`
-- **ReDoc**: `http://localhost:8081/redoc`
-
-## Códigos de Erro
-
-| Código HTTP | Código Interno | Descrição |
-|-------------|----------------|-----------|
-| 404 | NOT_FOUND | Recurso não encontrado |
-| 409 | CONFLICT | Conflito (ex: CPF/CNPJ duplicado) |
-| 422 | VALIDATION_ERROR | Erro de validação dos dados |
-| 500 | DATABASE_ERROR | Erro interno do banco de dados |
-
-Formato de resposta de erro:
-```json
-{
-  "error": {
-    "code": "NOT_FOUND",
-    "message": "Funcionário não encontrado: 123.456.789-00",
-    "details": {
-      "resource": "Funcionário",
-      "identifier": "123.456.789-00"
-    }
-  }
-}
-```
-
-## Modelo de Dados
-
-### Entidades Principais
-
-- **Pessoa** (abstrata) → Funcionário, Educando
-- **Funcionário** - Dados profissionais (CNPJ, CTPS)
-- **Educando** - Dados socioeconômicos, saúde, responsáveis
-- **Responsável** - Responsável legal do educando
-- **Financiador** - Entidade que financia projetos
-- **Projeto** - Projeto vinculado a financiador
-- **Atividade** - Atividade vinculada a projeto
-- **Participação Pessoa-Projeto** - Alocação de pessoas em projetos
-- **Participação Pessoa-Atividade** - Presença/frequência em atividades
-- **Doença Crônica** - Condições de saúde do educando
-
-## Licença
-
-Projeto acadêmico - MDCA PUCRS
+- API usa JSON padronizado para erros via handler em `main.py`.
+- CORS liberado (`*`) para facilitar integração com frontend.
+- Pool de conexões gerenciado globalmente e fechado no shutdown.

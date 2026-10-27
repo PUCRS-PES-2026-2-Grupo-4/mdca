@@ -73,7 +73,8 @@ frontend/
     │       ├── visao-geral/
     │       ├── projetos/
     │       ├── educandos/
-    │       └── equipe/
+    │       ├── equipe/
+    │       └── atividades/
     │
     ├── lib/                  # funções puras compartilhadas (formatação, datas, regras)
     │
@@ -318,6 +319,7 @@ da rota raiz e cria o router. A rota raiz fica em `src/root-route.tsx`, e não n
 | `/gestao` | redireciona para `/gestao/visao-geral` |
 | `/gestao/visao-geral` | `pages/gestao/visao-geral` |
 | `/gestao/projetos` | `pages/gestao/projetos` |
+| `/gestao/atividades` | `pages/gestao/atividades` |
 | `/gestao/educandos` | `pages/gestao/educandos` |
 | `/gestao/equipe` | `pages/gestao/equipe` |
 

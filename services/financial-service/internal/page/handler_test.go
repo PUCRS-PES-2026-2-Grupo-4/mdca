@@ -1,0 +1,223 @@
+package page
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/management"
+	"github.com/gin-gonic/gin"
+)
+
+type fakeStore struct {
+	active  []Row
+	budgets []BudgetRow
+}
+
+func (f *fakeStore) ListActiveTransactions(ctx context.Context) ([]Row, error) {
+	return f.active, nil
+}
+func (f *fakeStore) ListBudgets(ctx context.Context) ([]BudgetRow, error) {
+	return f.budgets, nil
+}
+
+type fakeProjects struct {
+	projects []management.Project
+	err      error
+}
+
+func (f *fakeProjects) List(ctx context.Context) ([]management.Project, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.projects, nil
+}
+
+func newTestRouter(store Store, projects Projects) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	h := NewHandler(store, projects)
+	h.RegisterRoutes(engine.Group("/api/v1"))
+	return engine
+}
+
+func TestMonthInvalid(t *testing.T) {
+	store := &fakeStore{}
+	projects := &fakeProjects{projects: []management.Project{}}
+	router := newTestRouter(store, projects)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/pages/visao-geral?month=agosto", nil)
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, req)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("want 400, got %d", resp.Code)
+	}
+	if resp.Body.String() == "" {
+		t.Fatal("empty body")
+	}
+}
+
+func strptr(s string) *string { return &s }
+
+// augustStore is the mock's August 2026 seed (golden numbers of the frontend mock).
+func augustStore() *fakeStore {
+	return &fakeStore{
+		active: []Row{
+			{ID: 91, Type: "saida", Status: "pago", Amount: "28500.00", Date: "2026-08-22", CategoryID: 6, CategoryName: "Pessoal", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 3, Description: "Contrato Dev — Sprint 14"},
+			{ID: 90, Type: "entrada", Status: "pago", Amount: "15000.00", Date: "2026-08-20", CategoryID: 1, CategoryName: "Doações", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 1, Description: "Doação mensal — Parceiro A", RecurrenceFreq: strptr("mensal"), RecurrenceEndMode: strptr("nunca")},
+			{ID: 89, Type: "saida", Status: "pago", Amount: "4320.00", Date: "2026-08-18", CategoryID: 7, CategoryName: "Infra", AccountID: 3, AccountName: "Conta PJ — Sicredi", ProjectID: 5, Description: "Licenças SaaS Ferramentas", RecurrenceFreq: strptr("mensal"), RecurrenceEndMode: strptr("nunca")},
+			{ID: 88, Type: "entrada", Status: "pago", Amount: "42000.00", Date: "2026-08-15", CategoryID: 2, CategoryName: "Patrocínio", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 2, Description: "Patrocínio Projeto Futsal"},
+			{ID: 87, Type: "saida", Status: "pago", Amount: "9870.00", Date: "2026-08-12", CategoryID: 7, CategoryName: "Infra", AccountID: 3, AccountName: "Conta PJ — Sicredi", ProjectID: 5, Description: "Servidores AWS — Agosto", RecurrenceFreq: strptr("mensal"), RecurrenceEndMode: strptr("nunca")},
+			{ID: 86, Type: "entrada", Status: "pago", Amount: "8000.00", Date: "2026-08-08", CategoryID: 4, CategoryName: "Serviços", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 1, Description: "Consultoria pedagógica"},
+			{ID: 85, Type: "planejado", Status: "pendente", Amount: "5600.00", Date: "2026-08-30", CategoryID: 10, CategoryName: "Material", AccountID: 4, AccountName: "Caixa físico", ProjectID: 1, Description: "Material didático Q3"},
+			{ID: 84, Type: "planejado", Status: "pendente", Amount: "3200.00", Date: "2026-08-28", CategoryID: 9, CategoryName: "Operações", AccountID: 4, AccountName: "Caixa físico", ProjectID: 2, Description: "Uniformes — Futsal"},
+			{ID: 83, Type: "entrada", Status: "pago", Amount: "1200.00", Date: "2026-08-05", CategoryID: 1, CategoryName: "Doações", AccountID: 2, AccountName: "Poupança — Caixa", ProjectID: 5, Description: "Doação semanal — Igreja São José", RecurrenceFreq: strptr("semanal"), RecurrenceEndMode: strptr("nunca")},
+			{ID: 82, Type: "saida", Status: "pago", Amount: "3200.00", Date: "2026-08-01", CategoryID: 9, CategoryName: "Operações", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 5, Description: "Aluguel da sede — Agosto", RecurrenceFreq: strptr("mensal"), RecurrenceEndMode: strptr("nunca")},
+			{ID: 81, Type: "saida", Status: "cancelado", Amount: "2800.00", Date: "2026-08-14", CategoryID: 8, CategoryName: "Marketing", AccountID: 3, AccountName: "Conta PJ — Sicredi", ProjectID: 5, Description: "Campanha de captação"},
+			{ID: 80, Type: "entrada", Status: "pago", Amount: "25000.00", Date: "2026-08-10", CategoryID: 3, CategoryName: "Editais", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 1, Description: "Edital FNDE — Repasse Agosto"},
+			{ID: 79, Type: "saida", Status: "pendente", Amount: "32000.00", Date: "2026-08-05", CategoryID: 6, CategoryName: "Pessoal", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 5, Description: "Folha de pagamento — Agosto", RecurrenceFreq: strptr("mensal"), RecurrenceEndMode: strptr("nunca")},
+			{ID: 78, Type: "planejado", Status: "pendente", Amount: "1800.00", Date: "2026-08-26", CategoryID: 10, CategoryName: "Material", AccountID: 4, AccountName: "Caixa físico", ProjectID: 4, Description: "Oficina de teatro — Materiais"},
+			{ID: 77, Type: "entrada", Status: "pendente", Amount: "8000.00", Date: "2026-08-24", CategoryID: 1, CategoryName: "Doações", AccountID: 2, AccountName: "Poupança — Caixa", ProjectID: 3, Description: "Doação — Instituto Horizonte"},
+			{ID: 76, Type: "saida", Status: "pago", Amount: "32000.00", Date: "2026-07-05", CategoryID: 6, CategoryName: "Pessoal", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 5, Description: "Folha de pagamento — Julho", RecurrenceFreq: strptr("mensal"), RecurrenceEndMode: strptr("nunca")},
+			{ID: 75, Type: "entrada", Status: "pago", Amount: "25000.00", Date: "2026-07-10", CategoryID: 3, CategoryName: "Editais", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 1, Description: "Edital FNDE — Repasse Julho"},
+			{ID: 74, Type: "saida", Status: "pago", Amount: "2800.00", Date: "2026-07-18", CategoryID: 8, CategoryName: "Marketing", AccountID: 3, AccountName: "Conta PJ — Sicredi", ProjectID: 5, Description: "Marketing institucional"},
+			{ID: 73, Type: "saida", Status: "pendente", Amount: "3200.00", Date: "2026-09-01", CategoryID: 9, CategoryName: "Operações", AccountID: 1, AccountName: "Conta Corrente — Banco do Brasil", ProjectID: 5, Description: "Aluguel da sede — Setembro", RecurrenceFreq: strptr("mensal"), RecurrenceEndMode: strptr("nunca")},
+			{ID: 72, Type: "entrada", Status: "pendente", Amount: "8000.00", Date: "2026-09-05", CategoryID: 1, CategoryName: "Doações", AccountID: 2, AccountName: "Poupança — Caixa", ProjectID: 1, Description: "Doação — Instituto Horizonte", RecurrenceFreq: strptr("mensal"), RecurrenceEndMode: strptr("nunca")},
+			{ID: 71, Type: "planejado", Status: "pendente", Amount: "4500.00", Date: "2026-09-25", CategoryID: 10, CategoryName: "Material", AccountID: 4, AccountName: "Caixa físico", ProjectID: 1, Description: "Material escolar Q4"},
+		},
+		budgets: []BudgetRow{
+			{ID: 1, ProjectID: 1, Period: "Mensal", Amount: "50000.00"},
+			{ID: 2, ProjectID: 2, Period: "Mensal", Amount: "30000.00"},
+			{ID: 3, ProjectID: 3, Period: "Mensal", Amount: "40000.00"},
+			{ID: 4, ProjectID: 4, Period: "Mensal", Amount: "25000.00"},
+		},
+	}
+}
+
+func augustProjects() *fakeProjects {
+	return &fakeProjects{projects: []management.Project{
+		{ID: 5, Name: "Geral"},
+		{ID: 1, Name: "Reforço Escolar"},
+		{ID: 2, Name: "Futsal Comunitário"},
+		{ID: 3, Name: "Inclusão Digital"},
+		{ID: 4, Name: "Saúde em Movimento"},
+	}}
+}
+
+func TestVisaoGeralAgosto2026(t *testing.T) {
+	router := newTestRouter(augustStore(), augustProjects())
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/pages/visao-geral?month=2026-08", nil)
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, req)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d: %s", resp.Code, resp.Body.String())
+	}
+	var body map[string]interface{}
+	json.NewDecoder(resp.Body).Decode(&body)
+	if body["month"] != "2026-08" {
+		t.Fatalf("month mismatch")
+	}
+	result := body["result"].(map[string]interface{})
+	if result["income"] != "91200.00" || result["expenses"] != "45890.00" || result["balance"] != "45310.00" || result["planned"] != "50600.00" {
+		t.Fatalf("result mismatch: %+v", result)
+	}
+}
+
+type overviewBody struct {
+	BudgetUsage []struct {
+		ProjectID   int64   `json:"projectId"`
+		ProjectName string  `json:"projectName"`
+		Spent       string  `json:"spent"`
+		Pct         float64 `json:"pct"`
+	} `json:"budgetUsage"`
+	ExpensesByCategory []struct {
+		CategoryID   int64  `json:"categoryId"`
+		CategoryName string `json:"categoryName"`
+		Amount       string `json:"amount"`
+	} `json:"expensesByCategory"`
+	ByProject []struct {
+		ProjectID   int64  `json:"projectId"`
+		ProjectName string `json:"projectName"`
+		Balance     string `json:"balance"`
+		Planned     string `json:"planned"`
+	} `json:"byProject"`
+	TotalByProject struct {
+		Balance string `json:"balance"`
+		Planned string `json:"planned"`
+	} `json:"totalByProject"`
+}
+
+func getOverview(t *testing.T, projects Projects) overviewBody {
+	t.Helper()
+	resp := httptest.NewRecorder()
+	newTestRouter(augustStore(), projects).ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/api/v1/pages/visao-geral?month=2026-08", nil))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d: %s", resp.Code, resp.Body.String())
+	}
+	var body overviewBody
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+func TestVisaoGeralBreakdowns(t *testing.T) {
+	body := getOverview(t, augustProjects())
+
+	wantProjects := []int64{5, 1, 2, 3, 4} // management order
+	if len(body.ByProject) != len(wantProjects) {
+		t.Fatalf("byProject: %+v", body.ByProject)
+	}
+	for i, id := range wantProjects {
+		if body.ByProject[i].ProjectID != id {
+			t.Fatalf("byProject order: %+v", body.ByProject)
+		}
+	}
+	if body.ByProject[0].ProjectName != "Geral" || body.ByProject[0].Balance != "-16190.00" || body.ByProject[0].Planned != "32000.00" {
+		t.Fatalf("byProject[0]: %+v", body.ByProject[0])
+	}
+	if body.TotalByProject.Balance != "45310.00" || body.TotalByProject.Planned != "50600.00" {
+		t.Fatalf("totalByProject: %+v", body.TotalByProject)
+	}
+	if len(body.BudgetUsage) != 4 || body.BudgetUsage[2].ProjectName != "Inclusão Digital" || body.BudgetUsage[2].Spent != "28500.00" || body.BudgetUsage[2].Pct != 71.3 {
+		t.Fatalf("budgetUsage: %+v", body.BudgetUsage)
+	}
+	wantCategories := []struct {
+		id     int64
+		name   string
+		amount string
+	}{{6, "Pessoal", "28500.00"}, {7, "Infra", "14190.00"}, {9, "Operações", "3200.00"}}
+	if len(body.ExpensesByCategory) != len(wantCategories) {
+		t.Fatalf("expensesByCategory: %+v", body.ExpensesByCategory)
+	}
+	for i, want := range wantCategories {
+		got := body.ExpensesByCategory[i]
+		if got.CategoryID != want.id || got.CategoryName != want.name || got.Amount != want.amount {
+			t.Fatalf("expensesByCategory[%d]: %+v", i, got)
+		}
+	}
+}
+
+func TestVisaoGeralManagementOutage(t *testing.T) {
+	body := getOverview(t, &fakeProjects{err: errors.New("down")})
+
+	wantProjects := []int64{3, 1, 5, 2, 4} // first appearance among rows, then budgets
+	if len(body.ByProject) != len(wantProjects) {
+		t.Fatalf("byProject: %+v", body.ByProject)
+	}
+	for i, id := range wantProjects {
+		if body.ByProject[i].ProjectID != id || body.ByProject[i].ProjectName != "" {
+			t.Fatalf("byProject: %+v", body.ByProject)
+		}
+	}
+	for _, usage := range body.BudgetUsage {
+		if usage.ProjectName != "" {
+			t.Fatalf("budgetUsage name should degrade to empty: %+v", usage)
+		}
+	}
+	if body.TotalByProject.Balance != "45310.00" {
+		t.Fatalf("totalByProject: %+v", body.TotalByProject)
+	}
+}

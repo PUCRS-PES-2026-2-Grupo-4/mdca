@@ -9,24 +9,30 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 )
 
 type Handler struct {
 	store Store
 }
 
-type createRequest struct {
-	Name   string `json:"name"`
-	Number string `json:"number"`
-	Bank   string `json:"bank"`
-	Agency string `json:"agency"`
+type CreateRequest struct {
+	Name   string `json:"name" validate:"required"`
+	Number string `json:"number" validate:"required"`
+	Bank   string `json:"bank" validate:"required"`
+	Agency string `json:"agency" validate:"required"`
 }
 
-type updateRequest struct {
+type UpdateRequest struct {
 	Name   *string `json:"name"`
 	Number *string `json:"number"`
 	Bank   *string `json:"bank"`
 	Agency *string `json:"agency"`
+}
+
+type ErrorResponse struct {
+	Error string `json:"error"`
 }
 
 func NewHandler(store Store) *Handler {
@@ -40,8 +46,19 @@ func (handler *Handler) RegisterRoutes(router *gin.RouterGroup) {
 	accounts.GET("/:id", handler.get)
 	accounts.PATCH("/:id", handler.update)
 	accounts.DELETE("/:id", handler.delete)
+
+	router.GET("/accounts", handler.listLookups)
 }
 
+// list godoc
+// @Summary Lista contas de um projeto
+// @Tags accounts
+// @Produce json
+// @Param projectId path int true "ID do projeto" minimum(1)
+// @Success 200 {array} Account
+// @Failure 400 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/projects/{projectId}/accounts [get]
 func (handler *Handler) list(context *gin.Context) {
 	projectID, ok := pathID(context, "projectId")
 	if !ok {
@@ -55,6 +72,17 @@ func (handler *Handler) list(context *gin.Context) {
 	context.JSON(http.StatusOK, accounts)
 }
 
+// get godoc
+// @Summary Busca uma conta do projeto
+// @Tags accounts
+// @Produce json
+// @Param projectId path int true "ID do projeto" minimum(1)
+// @Param id path int true "ID da conta" minimum(1)
+// @Success 200 {object} Account
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/projects/{projectId}/accounts/{id} [get]
 func (handler *Handler) get(context *gin.Context) {
 	projectID, ok := pathID(context, "projectId")
 	if !ok {
@@ -76,12 +104,24 @@ func (handler *Handler) get(context *gin.Context) {
 	context.JSON(http.StatusOK, account)
 }
 
+// create godoc
+// @Summary Cria uma conta no projeto
+// @Tags accounts
+// @Accept json
+// @Produce json
+// @Param projectId path int true "ID do projeto" minimum(1)
+// @Param body body CreateRequest true "Dados da requisição"
+// @Success 201 {object} Account
+// @Failure 400 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/projects/{projectId}/accounts [post]
 func (handler *Handler) create(context *gin.Context) {
 	projectID, ok := pathID(context, "projectId")
 	if !ok {
 		return
 	}
-	request := createRequest{}
+	request := CreateRequest{}
 	if !bindJSON(context, &request) {
 		return
 	}
@@ -98,6 +138,20 @@ func (handler *Handler) create(context *gin.Context) {
 	context.JSON(http.StatusCreated, newAccount)
 }
 
+// update godoc
+// @Summary Atualiza campos de uma conta
+// @Tags accounts
+// @Accept json
+// @Produce json
+// @Param projectId path int true "ID do projeto" minimum(1)
+// @Param id path int true "ID da conta" minimum(1)
+// @Param body body UpdateRequest true "Dados da requisição"
+// @Success 200 {object} Account
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/projects/{projectId}/accounts/{id} [patch]
 func (handler *Handler) update(context *gin.Context) {
 	projectID, ok := pathID(context, "projectId")
 	if !ok {
@@ -107,7 +161,7 @@ func (handler *Handler) update(context *gin.Context) {
 	if !ok {
 		return
 	}
-	request := updateRequest{}
+	request := UpdateRequest{}
 	if !bindJSON(context, &request) {
 		return
 	}
@@ -137,6 +191,18 @@ func (handler *Handler) update(context *gin.Context) {
 	context.JSON(http.StatusOK, updated)
 }
 
+// delete godoc
+// @Summary Exclui uma conta do projeto
+// @Tags accounts
+// @Produce json
+// @Param projectId path int true "ID do projeto" minimum(1)
+// @Param id path int true "ID da conta" minimum(1)
+// @Success 204 "Sem conteúdo"
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/projects/{projectId}/accounts/{id} [delete]
 func (handler *Handler) delete(context *gin.Context) {
 	projectID, ok := pathID(context, "projectId")
 	if !ok {
@@ -155,6 +221,20 @@ func (handler *Handler) delete(context *gin.Context) {
 		return
 	}
 	context.Status(http.StatusNoContent)
+}
+
+// listLookups is the flat {id, name} lookup of every account (form selects).
+func (handler *Handler) listLookups(context *gin.Context) {
+	accounts, err := handler.store.ListAll(context.Request.Context())
+	if err != nil {
+		writeRepositoryError(context, err)
+		return
+	}
+	lookups := make([]finance.LookupDTO, 0, len(accounts))
+	for _, account := range accounts {
+		lookups = append(lookups, finance.LookupDTO{ID: account.ID, Name: account.Name})
+	}
+	context.JSON(http.StatusOK, lookups)
 }
 
 func pathID(context *gin.Context, name string) (int64, bool) {

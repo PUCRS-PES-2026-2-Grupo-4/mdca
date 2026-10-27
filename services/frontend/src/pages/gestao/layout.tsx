@@ -8,6 +8,7 @@ const gestaoItems = [
   { label: 'Projetos', to: '/gestao/projetos' },
   { label: 'Educandos', to: '/gestao/educandos' },
   { label: 'Equipe', to: '/gestao/equipe' },
+  { label: 'Atividades', to: '/gestao/atividades'},
 ]
 
 export function GestaoLayout() {

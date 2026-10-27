@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 
@@ -81,6 +82,15 @@ func (store *fakeStore) Delete(_ context.Context, projectID, id int64) error {
 	}
 	delete(store.accounts, id)
 	return nil
+}
+
+func (store *fakeStore) ListAll(_ context.Context) ([]Account, error) {
+	accounts := []Account{}
+	for _, account := range store.accounts {
+		accounts = append(accounts, account)
+	}
+	sort.Slice(accounts, func(i, j int) bool { return accounts[i].ID < accounts[j].ID })
+	return accounts, nil
 }
 
 func newTestRouter(store Store) *gin.Engine {
@@ -162,5 +172,26 @@ func TestAccountValidationAndConflicts(t *testing.T) {
 	store.deleteErr = ErrInUse
 	if response := request(router, http.MethodDelete, path+"/1", ""); response.Code != http.StatusConflict {
 		t.Fatalf("in-use delete: got %d", response.Code)
+	}
+}
+
+func TestAccountFlatLookup(t *testing.T) {
+	store := newFakeStore()
+	router := newTestRouter(store)
+
+	response := request(router, http.MethodGet, "/api/v1/accounts", "")
+	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != "[]" {
+		t.Fatalf("empty lookup: got %d %s", response.Code, response.Body)
+	}
+
+	request(router, http.MethodPost, "/api/v1/projects/7/accounts", `{"name":"Caixa","number":"1","bank":"Banco","agency":"001"}`)
+	request(router, http.MethodPost, "/api/v1/projects/8/accounts", `{"name":"Corrente","number":"2","bank":"Banco","agency":"001"}`)
+	response = request(router, http.MethodGet, "/api/v1/accounts", "")
+	var lookups []map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &lookups); err != nil {
+		t.Fatal(err)
+	}
+	if len(lookups) != 2 || lookups[0]["name"] != "Caixa" || lookups[1]["name"] != "Corrente" || len(lookups[0]) != 2 {
+		t.Fatalf("lookup: got %s", response.Body)
 	}
 }
