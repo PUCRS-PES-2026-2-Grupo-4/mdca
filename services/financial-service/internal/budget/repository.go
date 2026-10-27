@@ -26,11 +26,14 @@ const (
 	itemColumns   = "budget_id, category_id, notes, amount"
 )
 
-// Filter narrows the budget listing; zero values are ignored.
+// Filter narrows the budget listing; zero values are ignored. The plural
+// fields carry the comma-separated filters of GET /budgets/search.
 type Filter struct {
-	ProjectID int64
-	AccountID int64
-	Period    string
+	ProjectID  int64
+	AccountID  int64
+	Period     string
+	ProjectIDs []int64
+	Periods    []string
 }
 
 type Store interface {
@@ -61,11 +64,17 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]Budget, error) {
 	if f.ProjectID > 0 {
 		q = q.Where("b.project_id = ?", f.ProjectID)
 	}
+	if len(f.ProjectIDs) > 0 {
+		q = q.Where("b.project_id IN (?)", bun.In(f.ProjectIDs))
+	}
 	if f.AccountID > 0 {
 		q = q.Where("b.account_id = ?", f.AccountID)
 	}
 	if f.Period != "" {
 		q = q.Where("b.period = ?", f.Period)
+	}
+	if len(f.Periods) > 0 {
+		q = q.Where("b.period IN (?)", bun.In(f.Periods))
 	}
 	if err := q.Scan(ctx); err != nil {
 		return nil, fmt.Errorf("list budgets: %w", err)

@@ -32,6 +32,7 @@ services:
     environment:
       <<: *service-environment
       HTTP_PORT: 8080
+      MANAGEMENT_SERVICE_URL: http://management-service:8081
     depends_on:
       db:
         condition: service_healthy
@@ -134,6 +135,10 @@ services:
       context: .
       dockerfile: services/frontend/Dockerfile
     container_name: frontend
+    environment:
+      # Proxy targets of `vite preview` (vite.config.ts) inside the compose network.
+      FINANCEIRO_API_URL: http://financial-service:8080
+      GESTAO_API_URL: http://management-service:8081
     ports:
       - "3000:3000"
     depends_on:
