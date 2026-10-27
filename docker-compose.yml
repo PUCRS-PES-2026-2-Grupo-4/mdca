@@ -33,6 +33,7 @@ services:
       <<: *service-environment
       HTTP_PORT: 8080
       AUTH_SERVICE_URL: http://auth-service:8082
+      MANAGEMENT_SERVICE_URL: http://management-service:8081
     depends_on:
       db:
         condition: service_healthy
@@ -69,7 +70,10 @@ services:
     environment:
       <<: *service-environment
     depends_on:
-      <<: *service-dependencies
+      db:
+        condition: service_healthy
+      management-migrate:
+        condition: service_completed_successfully
     ports:
       - "8081:8081"
     healthcheck:
@@ -88,6 +92,7 @@ services:
     depends_on:
       <<: *service-dependencies
     entrypoint: ["python", "-m", "management_service.db.migrate"]
+    command: ["up"]
     restart: "no"
 
   auth-service:
@@ -129,13 +134,18 @@ services:
     restart: "no"
 
   frontend:
-    build: ./services/frontend/Dockerfile
+    build: 
+      context: .
+      dockerfile: services/frontend/Dockerfile
     container_name: frontend
+    environment:
+      # Proxy targets of `vite preview` (vite.config.ts) inside the compose network.
+      FINANCEIRO_API_URL: http://financial-service:8080
+      GESTAO_API_URL: http://management-service:8081
     ports:
       - "3000:3000"
     depends_on:
       <<: *service-dependencies
-    profiles: ["pending"]
 
 volumes:
   db_data:

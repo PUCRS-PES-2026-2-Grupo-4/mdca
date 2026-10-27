@@ -11,6 +11,7 @@ type Config struct {
 	DatabaseURL     string
 	AuthServiceURL  string
 	AuthServiceTime time.Duration
+	ManagementServiceURL string
 }
 
 func Load() (Config, error) {
@@ -34,10 +35,17 @@ func Load() (Config, error) {
 		}
 		timeout = parsed
 	}
+  
+  managementURL := os.Getenv("MANAGEMENT_SERVICE_URL")
+	if managementURL == "" {
+		managementURL = "http://localhost:8081"
+	}
+  
 	return Config{
 		HTTPPort:        port,
 		DatabaseURL:     databaseURL,
 		AuthServiceURL:  authServiceURL,
 		AuthServiceTime: timeout,
+    ManagementServiceURL: managementURL,
 	}, nil
 }

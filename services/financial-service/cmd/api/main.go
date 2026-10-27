@@ -31,8 +31,13 @@ func main() {
 		log.Fatalf("connect to database: %v", err)
 	}
 
-	authClient := auth.NewClient(cfg.AuthServiceURL, cfg.AuthServiceTime)
-	server := &http.Server{Addr: ":" + cfg.HTTPPort, Handler: httpserver.NewRouter(db, authClient), ReadHeaderTimeout: 5 * time.Second}
+  authClient := auth.NewClient(cfg.AuthServiceURL, cfg.AuthServiceTime)
+
+  server := &http.Server{
+    Addr:              ":" + cfg.HTTPPort,
+    Handler:           httpserver.NewRouter(db, authClient, cfg.ManagementServiceURL),
+    ReadHeaderTimeout: 5 * time.Second,
+  }
 	go func() {
 		log.Printf("financial-service listening on :%s", cfg.HTTPPort)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {

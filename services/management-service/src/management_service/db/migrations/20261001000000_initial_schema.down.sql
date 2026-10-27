@@ -1,0 +1,11 @@
+DROP TABLE IF EXISTS responsabilidade;
+DROP TABLE IF EXISTS participacao_pessoa_projeto;
+DROP TABLE IF EXISTS participacao_pessoa_atividade;
+DROP TABLE IF EXISTS atividade;
+DROP TABLE IF EXISTS projeto;
+DROP TABLE IF EXISTS financiador;
+DROP TABLE IF EXISTS educando_doenca_cronica;
+DROP TABLE IF EXISTS educando;
+DROP TABLE IF EXISTS funcionario;
+DROP TABLE IF EXISTS responsavel;
+DROP TABLE IF EXISTS pessoa;
