@@ -1,7 +1,8 @@
 import { delay, http, HttpResponse } from 'msw'
 import { db } from '../db.ts'
 import { hoje } from '../relogio.ts'
-import { rota } from './rota.ts'
+import { EntradaInvalida, validarCategoryInput } from '../validacao.ts'
+import { erro, rota } from './rota.ts'
 
 /**
  * Rotas de referência (contrato, seção 1.5): alimentam os filtros e os selects.
@@ -19,6 +20,23 @@ export const referencias = [
     await delay()
 
     return HttpResponse.json(db.categorias.listar())
+  }),
+
+  // Contrato 2.3: o formulário de lançamento cadastra categoria na hora. Nome repetido é `409`.
+  http.post(rota('/categories'), async ({ request }) => {
+    await delay()
+
+    try {
+      const dados = validarCategoryInput(await request.json().catch(() => null))
+      if (db.categorias.listar().some((categoria) => categoria.name === dados.name)) {
+        return erro(409, 'já existe uma categoria com esse nome')
+      }
+
+      return HttpResponse.json(db.categorias.inserir(dados), { status: 201 })
+    } catch (falha) {
+      if (falha instanceof EntradaInvalida) return erro(falha.status, falha.message)
+      throw falha
+    }
   }),
 
   http.get(rota('/accounts'), async () => {
