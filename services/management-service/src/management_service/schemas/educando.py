@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from management_service.schemas.pessoa import PessoaCreate, PessoaUpdate, PessoaResponse
+from management_service.schemas.pessoa import PessoaCreate,PessoaResponse
 from management_service.schemas.projeto import ParticipacaoProjetoResponse, ParticipacaoProjetoImput
 
 
@@ -57,10 +57,9 @@ class EducandoSummary(BaseModel):
     temDoencaCronica: bool
 
 #GET /educandos/{cpf}
-class EducandoResponse(BaseModel):
+class EducandoResponse(PessoaResponse):
     model_config = ConfigDict(from_attributes=True)
 
-    PessoaResponse
     situacaoSocioeconomica: str
     numPessoaFamilia: int
     rendaFamiliar: Decimal

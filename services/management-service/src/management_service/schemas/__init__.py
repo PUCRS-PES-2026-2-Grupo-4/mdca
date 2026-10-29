@@ -27,11 +27,6 @@ from management_service.schemas.educando import (
     ResponsavelUpdate,
 )
 from management_service.schemas.pessoa import (
-    FuncionarioBase,
-    FuncionarioCreate,
-    FuncionarioListResponse,
-    FuncionarioResponse,
-    FuncionarioUpdate,
     PessoaBase,
     PessoaCreate,
     PessoaListResponse,
@@ -52,7 +47,23 @@ from management_service.schemas.projeto import (
     ProjetoResponse,
     ProjetoUpdate,
 )
+from management_service.schemas.projeto import (
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+    
+)
 __all__ = [
     "PessoaBase",
     "PessoaCreate",
