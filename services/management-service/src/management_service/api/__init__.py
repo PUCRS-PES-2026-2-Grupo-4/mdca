@@ -5,7 +5,6 @@ from management_service.api.atividades import (
     router as atividades_router,
 )
 from management_service.api.educandos import (
-    doenca_router,
     responsabilidade_router,
     responsavel_router,
 )
@@ -26,7 +25,6 @@ __all__ = [
     "educandos_router",
     "responsavel_router",
     "responsabilidade_router",
-    "doenca_router",
     "financiadores_router",
     "projeto_router",
     "participacao_projeto_router",

@@ -26,10 +26,13 @@ Camadas (orientadas a domínio):
 | **Main** | App FastAPI, CORS, handlers de exceção, lifespan, health check, registro de routers. | `src/management_service/main.py` |
 
 - **Herança de pessoa**: `pessoa` é a entidade base; `funcionario` e `educando` referenciam `pessoa(cpf)` com FK. `responsavel` é tabela própria.
-- **Relacionamentos**: `responsabilidade` (educando↔responsável), `participacao_pessoa_projeto`, `participacao_pessoa_atividade`, `educando_doenca_cronica`.
+- **Relacionamentos**: `responsabilidade` (educando↔responsável), `participacao_pessoa_projeto`, `participacao_pessoa_atividade`.
+- **Educando**: `status` (`ativo`/`inativo`), `data_ingresso` e `observacoes`; condições de saúde ficaram consolidadas em `observacoes` (tabela de doenças removida).
+- **Funcionário**: `tipo` (`clt`/`pj`/`voluntario`).
 - **Transações**: `get_cursor()` gerencia commit/rollback automaticamente.
 - **Exceções**: `ManagementServiceError` (404/409/422/500) mapeadas para JSON padronizado no `main.py`.
 - **Migrations**: versionadas em `db/migrations/` com tabela `schema_migrations`, checksum, advisory lock e CLI (`up/down/status/--baseline`).
+- **Seed**: dados de exemplo em `db/fixtures/mock_data.sql`, executados apenas em desenvolvimento/teste via `python -m management_service.db.seed`.
 
 ## Estrutura
 
@@ -41,7 +44,7 @@ management-service/
 └── src/management_service/
     ├── api/           # Routers (funcionarios, educandos, projetos, atividades)
     ├── core/          # config, exceptions, logging
-    ├── db/            # connection, migrate, migrations/
+    ├── db/            # connection, migrate, seed, migrations/, fixtures/
     ├── main.py
     ├── schemas/       # Pydantic models
     └── services/      # Lógica + SQL
@@ -66,10 +69,11 @@ cp .env.example .env
 | `APP_HOST` | 0.0.0.0 | Host da API |
 | `APP_PORT` | 8081 | Porta da API |
 | `LOG_LEVEL` | INFO | Nível de log |
+| `APP_ENV` | development | Ambiente; o seed só roda em `development`/`test`/`local` sem `--force` |
 
 ## Migrações
 
-Guia completo: [../../docs/migrations-management.md](../../docs/migrations-management.md). Migrações são imutáveis após aplicadas (verificação por checksum), rodam em transação com lock advisory e são rastreadas em `schema_migrations`.
+Guia completo: [../../docs/api/migrations-management.md](../../docs/api/migrations-management.md). Migrações são imutáveis após aplicadas (verificação por checksum), rodam em transação com lock advisory e são rastreadas em `schema_migrations`.
 
 ```bash
 # Aplicar pendentes
@@ -84,6 +88,22 @@ python -m management_service.db.migrate down --steps 1
 # Baseline para banco existente
 python -m management_service.db.migrate --baseline
 ```
+
+## Dados de exemplo (seed)
+
+O seed é separado das migrations e usa `src/management_service/db/fixtures/mock_data.sql`. Ele só executa quando `APP_ENV` é `development`, `dev`, `local` ou `test`; em outros ambientes exige `--force`.
+
+```bash
+# Docker Compose (perfil seed)
+make seed-management
+# equivalente a: docker compose --profile seed run --rm management-seed
+
+# Local (após aplicar migrations)
+python -m management_service.db.seed
+python -m management_service.db.seed --force  # ambientes fora da lista acima
+```
+
+A fixture é transacional e cobre pessoas, funcionários, educandos, responsáveis, financiadores, projetos, atividades e participações. Datas de projetos/atividades são relativas a `CURRENT_DATE` para manter o cenário atual.
 
 ## Execução
 
@@ -118,10 +138,9 @@ Base: `http://localhost:8081` | Swagger: `http://localhost:8081/docs`
 | --- | --- |
 | Health | `GET /health` |
 | Funcionários | `POST/GET/PATCH/DELETE /funcionarios` |
-| Educandos | `POST/GET/PATCH/DELETE /educandos` (+ doenças crônicas, responsáveis, responsabilidades) |
+| Educandos | `POST/GET/PATCH/DELETE /educandos` (+ responsáveis, responsabilidades) |
 | Responsáveis | CRUD em `/responsaveis` |
 | Responsabilidades | CRUD em `/responsabilidades` |
-| Doenças Crônicas | CRUD em `/doencas` |
 | Financiadores | CRUD em `/financiadores` |
 | Projetos | CRUD em `/projetos` + participações em `/participacoes-projeto` |
 | Atividades | CRUD em `/atividades` + participações em `/participacoes-atividade` |

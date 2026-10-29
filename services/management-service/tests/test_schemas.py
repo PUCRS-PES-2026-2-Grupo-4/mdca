@@ -41,13 +41,22 @@ class TestSchemas:
                 "nome": "João Silva",
             },
             "funcionario": {
+                "tipo": "clt",
                 "cnpj": "12.345.678/0001-90",
                 "ctps": "1234567/SP",
             }
         }
         funcionario = FuncionarioCreate.model_validate(data)
         assert funcionario.pessoa.cpf == "123.456.789-00"
+        assert funcionario.funcionario.tipo == "clt"
         assert funcionario.funcionario.cnpj == "12.345.678/0001-90"
+
+    def test_funcionario_create_invalid_tipo(self) -> None:
+        with pytest.raises(ValueError):
+            FuncionarioCreate.model_validate({
+                "pessoa": {"cpf": "123.456.789-00", "nome": "João Silva"},
+                "funcionario": {"tipo": "estagiario"},
+            })
 
     def test_educando_create_valid(self) -> None:
         data = {
@@ -56,6 +65,9 @@ class TestSchemas:
                 "nome": "João Silva",
             },
             "educando": {
+                "status": "ativo",
+                "data_ingresso": "2024-02-01",
+                "observacoes": "Acompanhamento inicial",
                 "situacao_socioeconomica": "Vulnerável",
                 "num_pessoas_familia": 4,
                 "renda_familiar": "1500.00",
@@ -63,7 +75,25 @@ class TestSchemas:
         }
         educando = EducandoCreate.model_validate(data)
         assert educando.pessoa.cpf == "123.456.789-00"
+        assert educando.educando.status == "ativo"
+        assert educando.educando.data_ingresso.isoformat() == "2024-02-01"
+        assert educando.educando.observacoes == "Acompanhamento inicial"
         assert educando.educando.situacao_socioeconomica == "Vulnerável"
+
+    def test_educando_create_default_status(self) -> None:
+        educando = EducandoCreate.model_validate({
+            "pessoa": {"cpf": "123.456.789-00", "nome": "João Silva"},
+            "educando": {},
+        })
+        assert educando.educando.status == "ativo"
+        assert educando.educando.data_ingresso is None
+
+    def test_educando_create_invalid_status(self) -> None:
+        with pytest.raises(ValueError):
+            EducandoCreate.model_validate({
+                "pessoa": {"cpf": "123.456.789-00", "nome": "João Silva"},
+                "educando": {"status": "formado"},
+            })
 
     def test_responsavel_create_valid(self) -> None:
         data = {

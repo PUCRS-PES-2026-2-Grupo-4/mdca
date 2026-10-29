@@ -19,6 +19,7 @@
 #   make migrate-management        Apply pending management-service migrations
 #   make migrate-management-down   Roll back the last management-service migration
 #   make migrate-management-status Show management-service migration status
+#   make seed-management  Populate management-service with example data (dev/test only)
 #   make db-shell         Open psql in the Compose PostgreSQL container
 #   make reset-database   Drop all tables, then run every service's migrations
 #   make swagger-auth     Regenerate the auth-service OpenAPI/Swagger spec
@@ -27,7 +28,7 @@
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status db-shell dbconsole reset-database swagger-auth clean
+        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management db-shell dbconsole reset-database swagger-auth clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -102,6 +103,10 @@ migrate-management-down:
 ## Show management-service migration status
 migrate-management-status:
 	docker compose run --rm management-migrate status
+
+## Populate management-service with example data (development only)
+seed-management:
+	docker compose --profile seed run --rm management-seed
 
 ## Open a PostgreSQL shell using the configured Compose credentials
 db-shell:

@@ -59,6 +59,18 @@ python -m management_service.db.migrate --baseline
 - **Backfills**: separate DDL and data into different migrations when possible. Make data migrations idempotent (`WHERE ... IS NULL`), chunked if large, and note irreversibility in the PR (guarded no-op down).
 - **Don't mix with non-transactional migrations**: `CREATE INDEX CONCURRENTLY` with `-- no-transaction` must not do transactional inserts.
 
+## Seeding (dev/test only)
+Example data lives outside the migration runner:
+
+- Fixture: `src/management_service/db/fixtures/mock_data.sql`
+- Runner: `python -m management_service.db.seed` (or `make seed-management`)
+- Compose service: `management-seed`, enabled by the `seed` profile
+- Guard: runs only when `APP_ENV` is `development`, `dev`, `local` or `test`; use `--force` to override
+
+The fixture runs in one transaction and depends on the schema being up to date. See
+[`services/management-service/management_seeding.md`](../../services/management-service/management_seeding.md)
+for details. Never invoke the seed from a migration or from the API startup.
+
 ## Collaboration rules
 - **Immutable history**: never edit applied migrations. Create a new migration to fix issues.
 - **No reordering/renaming** applied versions.
@@ -73,6 +85,7 @@ python -m management_service.db.migrate --baseline
 |-------------|-----|
 | Local dev | `python -m management_service.db.migrate up` |
 | Docker Compose (root) | `make migrate-management` or `docker compose run --rm management-migrate up` (auto-runs before service via `service_completed_successfully`) |
+| Docker Compose + seed | `make seed-management` (profile `seed`, runs migrations first, dev/test only) |
 | CI | Run `up` against ephemeral DB, run tests, optionally verify rollback (`down --steps N && up`) |
 | Staging/Prod | Let `management-migrate` run `up` as part of deploy; do not run `down` manually |
 
