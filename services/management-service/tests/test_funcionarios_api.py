@@ -15,6 +15,7 @@ class TestFuncionariosAPI:
         mock_buscar.return_value = {
             "cpf": sample_pessoa_data["cpf"],
             "nome": sample_pessoa_data["nome"],
+            "tipo": sample_funcionario_data["tipo"],
             "cnpj": sample_funcionario_data["cnpj"],
             "ctps": sample_funcionario_data["ctps"],
         }
@@ -26,6 +27,7 @@ class TestFuncionariosAPI:
 
         assert response.status_code == 201
         assert response.json()["cpf"] == sample_pessoa_data["cpf"]
+        assert response.json()["tipo"] == "clt"
 
     @patch("management_service.api.funcionarios.FuncionarioService.criar_funcionario")
     def test_criar_funcionario_conflict(
@@ -46,6 +48,7 @@ class TestFuncionariosAPI:
         mock_buscar.return_value = {
             "cpf": "123.456.789-00",
             "nome": "João Silva",
+            "tipo": "pj",
             "cnpj": "12.345.678/0001-90",
             "ctps": "1234567/SP",
         }
@@ -54,6 +57,7 @@ class TestFuncionariosAPI:
 
         assert response.status_code == 200
         assert response.json()["cpf"] == "123.456.789-00"
+        assert response.json()["tipo"] == "pj"
 
     @patch("management_service.api.funcionarios.FuncionarioService.buscar_funcionario_por_cpf")
     def test_buscar_funcionario_not_found(self, mock_buscar: MagicMock, client: TestClient) -> None:
@@ -82,6 +86,7 @@ class TestFuncionariosAPI:
         mock_buscar.return_value = {
             "cpf": "123.456.789-00",
             "nome": "João Silva Atualizado",
+            "tipo": "voluntario",
             "cnpj": "12.345.678/0001-90",
             "ctps": "1234567/SP",
         }

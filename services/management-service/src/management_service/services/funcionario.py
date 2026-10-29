@@ -34,14 +34,15 @@ class FuncionarioService:
 
         sql_funcionario = """
             INSERT INTO funcionario (
-                cpf, cnpj, ctps
+                cpf, tipo, cnpj, ctps
             ) VALUES (
-                %(cpf)s, %(cnpj)s, %(ctps)s
+                %(cpf)s, %(tipo)s, %(cnpj)s, %(ctps)s
             );
         """
 
         dados_funcionario_comp = {
             "cpf": cpf,
+            "tipo": dados_funcionario.get("tipo"),
             "cnpj": dados_funcionario.get("cnpj"),
             "ctps": dados_funcionario.get("ctps")
         }
@@ -83,6 +84,7 @@ class FuncionarioService:
                 p.escolaridade_nivel,
                 p.escolaridade_instituicao,
                 p.escolaridade_curso,
+                f.tipo,
                 f.cnpj,
                 f.ctps
             FROM funcionario f
@@ -109,6 +111,7 @@ class FuncionarioService:
                 p.celular,
                 p.escolaridade_nivel,
                 p.escolaridade_curso,
+                f.tipo,
                 f.ctps,
                 f.cnpj
             FROM funcionario f
