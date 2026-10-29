@@ -155,6 +155,7 @@ services:
       # Proxy targets of `vite preview` (vite.config.ts) inside the compose network.
       FINANCEIRO_API_URL: http://financial-service:8080
       GESTAO_API_URL: http://management-service:8081
+      AUTH_API_URL: http://auth-service:8082
     ports:
       - "3000:3000"
     depends_on:
