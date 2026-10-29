@@ -1,6 +1,9 @@
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+TipoFuncionario = Literal["clt", "pj", "voluntario"]
 
 
 class PessoaBase(BaseModel):

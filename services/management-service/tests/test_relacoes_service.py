@@ -7,7 +7,7 @@ from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
 from management_service.core.exceptions import ConflictError, NotFoundError
 from management_service.services.atividade import ParticipacaoPessoaAtividadeService
-from management_service.services.educando import DoencaCronicaService, ResponsabilidadeService
+from management_service.services.educando import ResponsabilidadeService
 from management_service.services.projeto import ParticipacaoPessoaProjetoService
 
 
@@ -38,27 +38,6 @@ class TestResponsabilidadeService:
 
         with pytest.raises(NotFoundError):
             ResponsabilidadeService.buscar_responsabilidade("123.456.789-00", "987.654.321-00")
-
-
-class TestDoencaCronicaService:
-    @patch("management_service.services.educando.get_cursor")
-    def test_atualizar_so_campos_informados(self, mock_get_cursor: MagicMock) -> None:
-        cursor = _cursor(mock_get_cursor)
-        cursor.fetchone.return_value = {"id": 7}
-
-        DoencaCronicaService.atualizar_doenca_cronica(7, {"observacoes": "x"})
-
-        sql, params = cursor.execute.call_args.args
-        assert "observacoes = %(observacoes)s" in sql
-        assert "medicamento_continuo" not in sql
-        assert params == {"observacoes": "x", "id_target": 7}
-
-    @patch("management_service.services.educando.get_cursor")
-    def test_atualizar_inexistente(self, mock_get_cursor: MagicMock) -> None:
-        _cursor(mock_get_cursor).fetchone.return_value = None
-
-        with pytest.raises(NotFoundError):
-            DoencaCronicaService.atualizar_doenca_cronica(99, {"observacoes": "x"})
 
 
 class TestParticipacaoProjetoService:

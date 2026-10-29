@@ -9,10 +9,6 @@ from management_service.schemas.atividade import (
     ParticipacaoPessoaAtividadeUpdate,
 )
 from management_service.schemas.educando import (
-    DoencaCronicaBase,
-    DoencaCronicaCreate,
-    DoencaCronicaResponse,
-    DoencaCronicaUpdate,
     EducandoBase,
     EducandoCreate,
     EducandoListResponse,
@@ -87,10 +83,6 @@ __all__ = [
     "ResponsavelListResponse",
     "ResponsabilidadeCreate",
     "ResponsabilidadeResponse",
-    "DoencaCronicaBase",
-    "DoencaCronicaCreate",
-    "DoencaCronicaUpdate",
-    "DoencaCronicaResponse",
     "FinanciadorBase",
     "FinanciadorCreate",
     "FinanciadorUpdate",

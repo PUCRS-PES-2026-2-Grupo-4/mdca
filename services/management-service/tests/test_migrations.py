@@ -70,8 +70,8 @@ class FakeConnection:
 
 
 def _checksum_for(version: str) -> str:
-    path = migrate.MIGRATIONS_DIR / f"{version}_initial_schema.up.sql"
-    return migrate._checksum(path.read_text(encoding="utf-8"))
+    migration = next(m for m in migrate._discover_migrations() if m["version"] == version)
+    return migrate._checksum(migration["up_path"].read_text(encoding="utf-8"))
 
 
 def test_discover_migrations_sorted_and_paired() -> None:
@@ -96,8 +96,12 @@ def test_up_applies_pending_migration() -> None:
 
 
 def test_up_is_noop_when_already_applied() -> None:
-    version = migrate._discover_migrations()[0]["version"]
-    conn = FakeConnection(applied_rows=[(version, "initial_schema", _checksum_for(version))])
+    migrations = migrate._discover_migrations()
+    conn = FakeConnection(
+        applied_rows=[
+            (m["version"], m["name"], _checksum_for(m["version"])) for m in migrations
+        ]
+    )
 
     assert migrate.cmd_up(conn) == 0
 

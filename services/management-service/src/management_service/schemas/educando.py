@@ -2,16 +2,22 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from management_service.schemas.pessoa import PessoaCreate,PessoaResponse
 from management_service.schemas.projeto import ParticipacaoProjetoResponse, ParticipacaoProjetoImput
 
+StatusEducando = Literal["ativo", "inativo"]
+
 
 class EducandoBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    status: StatusEducando = "ativo"
+    dataIngresso: date | None = None
+    observacoes: str | None = None
     situacaoSocioeconomica: str | None = Field(None, max_length=40)
     numPessoasFamilia: int | None = None
     rendaFamiliar: Decimal | None = Field(None, ge=0)
@@ -29,7 +35,6 @@ class EducandoImput(PessoaCreate):
     programaTransferencia: str | None = Field(None, max_length=100)
     tipoMoradia: str | None = Field(None, max_length=50)
     motivoIngresso: str | None = Field(None, max_length=255)
-    doencasCronicas: list[DoencaCronicaBase]
     responsaveis: list[ResponsavelBase]
     projetos: list[ParticipacaoProjetoImput]
 
@@ -54,7 +59,6 @@ class EducandoSummary(BaseModel):
     nascimento: date | None = None
     situacaoSocioeconomica: str | None = None
     totalProjetos: int
-    temDoencaCronica: bool
 
 #GET /educandos/{cpf}
 class EducandoResponse(PessoaResponse):
@@ -66,7 +70,6 @@ class EducandoResponse(PessoaResponse):
     programaTransferencia: str
     tipoMoradia: str
     motivoIngresso: str
-    doencasCronicas: list[DoencaCronicaResponse]
     responsaveis: list[ResponsavelListResponse]
     projetos: list[ParticipacaoProjetoResponse]
 
@@ -74,7 +77,6 @@ class EducandoResponse(PessoaResponse):
 class EducandoMetricsResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    comDoencaCronica: int
     semProjeto: int
     idadeMedia: Decimal
 
@@ -131,7 +133,6 @@ class ResponsavelListResponse(BaseModel):
     profissao: str | None = None
     tipoTrabalho: str
     localTrabalho: str
-    telefoneTrabalho: str 
     telefoneTrabalho: str | None = None
     escolaridade: str
     vinculo: str
@@ -154,32 +155,3 @@ class ResponsabilidadeResponse(BaseModel):
     vinculo: str
     profissao: str | None = None
     telefoneTrabalho: str | None = None
-
-
-class DoencaCronicaBase(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int = Field(..., nao sei) #menor ideia
-    nomeDoenca: str = Field(..., max_length=100)
-    medicamentoContinuo: str | None = Field(None, max_length=255)
-    observacoes: str | None = None
-
-
-class DoencaCronicaCreate(DoencaCronicaBase):
-    educandoCpf: str = Field(..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
-
-
-class DoencaCronicaUpdate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    medicamentoContinuo: str | None = Field(None, max_length=255)
-    observacoes: str | None = None
-
-
-class DoencaCronicaResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    nomeDoenca: str
-    medicamentoContinuo: str | None = None
-    observacoes: str | None = None
