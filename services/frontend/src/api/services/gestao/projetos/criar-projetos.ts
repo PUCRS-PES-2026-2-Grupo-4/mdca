@@ -15,10 +15,10 @@ function converteCNPJ(cnpj: string): string{
 
 export async function criarProjeto(projeto : NovoProjeto): Promise<Projeto> {
     // GS: Mantendo todas conversões nessas funções por enquanto
-    projeto.data_inicio = brParaIso(projeto.dataInicio)
-    if (projeto.dataFim !== undefined) {
-        projeto.data_fim = brParaIso(projeto.dataFim)
-    }
+    // projeto.data_inicio = brParaIso(projeto.dataInicio)
+    // if (projeto.dataFim !== undefined) {
+    //     projeto.data_fim = brParaIso(projeto.dataFim)
+    // }
     //Por enquanto sem converter o cnpj pois esta dando conflito de formatacao
     // if (projeto.financiadorCnpj !== undefined) {
     //     // GS: provavelmente fazer uma função de conversão de CNPJ, mas por enquanto vai na mão
