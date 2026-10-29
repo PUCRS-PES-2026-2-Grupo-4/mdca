@@ -28,7 +28,7 @@ func Load() (Config, error) {
 		port = "8080"
 	}
 	timeout := 5 * time.Second
-	if raw := os.Getenv("AUTH_SERVICE_TIMEOUT", "5s"); raw != "" {
+	if raw := os.Getenv("AUTH_SERVICE_TIMEOUT"); raw != "" {
 		parsed, err := time.ParseDuration(raw)
 		if err != nil {
 			return Config{}, fmt.Errorf("AUTH_SERVICE_TIMEOUT must be a duration (e.g. 5s): %w", err)
