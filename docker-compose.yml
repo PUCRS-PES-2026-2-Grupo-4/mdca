@@ -92,6 +92,22 @@ services:
     command: ["up"]
     restart: "no"
 
+  management-seed: # add mockdata to postgres table
+    profiles: ["seed"]
+    build:
+      context: ./services/management-service
+      dockerfile: Dockerfile
+    environment:
+      <<: *service-environment
+      APP_ENV: ${APP_ENV:-development}
+    depends_on:
+      db:
+        condition: service_healthy
+      management-migrate:
+        condition: service_completed_successfully
+    entrypoint: ["python", "-m", "management_service.db.seed"]
+    restart: "no"
+
   auth-service:
     build:
       context: ./services/auth-service

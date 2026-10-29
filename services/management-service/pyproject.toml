@@ -34,8 +34,11 @@ dev = [
 where = ["src"]
 include = ["management_service*"]
 
+[project.scripts]
+management-seed = "management_service.db.seed:main"
+
 [tool.setuptools.package-data]
-management_service = ["db/*.sql", "db/migrations/*.sql"]
+management_service = ["db/*.sql", "db/migrations/*.sql", "db/fixtures/*.sql"]
 
 [tool.ruff]
 line-length = 100
