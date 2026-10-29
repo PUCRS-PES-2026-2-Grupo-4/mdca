@@ -59,7 +59,27 @@ class PessoaUpdate(BaseModel):
 
 
 class PessoaResponse(PessoaBase):
-    pass
+    
+    nascimento: date | None = None
+    raca: str 
+    estadoCivil: str 
+    nome: str 
+    sexo: str 
+    telefoneFixo: str 
+    celular: str 
+    email: EmailStr | None = None
+    identidadeRg: str 
+    identidadeEmissao: date | None = None
+    identidadeOrgao: str 
+    pis: str 
+    enderecoCep: str 
+    enderecoBairro: str 
+    enderecoNumero: str 
+    nomePai: str 
+    nomeMae: str 
+    escolaridadeNivel: str 
+    escolaridadeInstituicao: str 
+    escolaridadeCurso: str 
 
 
 class PessoaListResponse(BaseModel):

@@ -5,7 +5,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from management_service.schemas.pessoa import PessoaCreate, PessoaUpdate
+from management_service.schemas.pessoa import PessoaCreate, PessoaUpdate, PessoaResponse
+from management_service.schemas.projeto import ParticipacaoProjetoResponse, ParticipacaoProjetoImput
 
 
 class EducandoBase(BaseModel):
@@ -18,55 +19,75 @@ class EducandoBase(BaseModel):
     tipoMoradia: str | None = Field(None, max_length=50)
     motivoIngresso: str | None = Field(None, max_length=255)
 
-
-class EducandoCreate(BaseModel):
+#Complemento
+class EducandoImput(PessoaCreate):
     model_config = ConfigDict(from_attributes=True)
 
-    pessoa: PessoaCreate
-    educando: EducandoBase
+    situacaoSocioeconomica: str | None = Field(None, max_length=40)
+    numPessoaFamilia: int | None = None
+    rendaFamiliar: Decimal | None = Field(None, ge=0)
+    programaTransferencia: str | None = Field(None, max_length=100)
+    tipoMoradia: str | None = Field(None, max_length=50)
+    motivoIngresso: str | None = Field(None, max_length=255)
+    doencasCronicas: list[DoencaCronicaBase]
+    responsaveis: list[ResponsavelBase]
+    projetos: list[ParticipacaoProjetoImput]
 
 
-class EducandoUpdate(BaseModel):
+#POST /educandos/{cpf}
+class EducandoCreate(EducandoImput):
+    model_config = ConfigDict(from_attributes=True)
+    
+#PUT /educandos/{cpf}
+class EducandoUpdate(EducandoImput):
     model_config = ConfigDict(from_attributes=True)
 
-    pessoa: PessoaUpdate | None = None
-    educando: EducandoBase | None = None
 
+#Complemento
+class EducandoSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
+    cpf: str
+    nome: str
+    celular: str | None = None
+    enderecoBairo: str
+    nascimento: date | None = None
+    situacaoSocioeconomica: str | None = None
+    totalProjetos: int
+    temDoencaCronica: bool
+
+#GET /educandos/{cpf}
 class EducandoResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    cpf: str
-    nome: str
-    nascimento: date | None = None
-    raca: str | None = None
-    sexo: str | None = None
-    celular: str | None = None
-    email: EmailStr | None = None
-    enderecoCep: str | None = None
-    enderecoBairro: str | None = None
-    enderecoNumero: str | None = None
-    nomeMae: str | None = None
-    nomePai: str | None = None
-    escolaridadeInstituicao: str | None = None
-    situacaoSocioeconomica: str | None = None
-    numPessoasFamilia: int | None = None
-    rendaFamiliar: Decimal | None = None
-    programaTransferencia: str | None = None
-    tipoMoradia: str | None = None
-    motivoIngresso: str | None = None
+    PessoaResponse
+    situacaoSocioeconomica: str
+    numPessoaFamilia: int
+    rendaFamiliar: Decimal
+    programaTransferencia: str
+    tipoMoradia: str
+    motivoIngresso: str
+    doencasCronicas: list[DoencaCronicaResponse]
+    responsaveis: list[ResponsavelListResponse]
+    projetos: list[ParticipacaoProjetoResponse]
 
+#Complemento
+class EducandoMetricsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
+    comDoencaCronica: int
+    semProjeto: int
+    idadeMedia: Decimal
+
+#GET /educandos/search
 class EducandoListResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    cpf: str
-    nome: str
-    nascimento: date | None = None
-    situacaoSocioeconomica: str | None = None
-    rendaFamiliar: Decimal | None = None
-    programaTransferencia: str | None = None
-
+    educandos: list[EducandoSummary]
+    count: int
+    page: int
+    pageSize: int
+    metrics: EducandoMetricsResponse
 
 class ResponsavelBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -79,6 +100,7 @@ class ResponsavelBase(BaseModel):
     localTrabalho: str | None = Field(None, max_length=100)
     telefoneTrabalho: str | None = Field(None, max_length=20)
     escolaridade: str | None = Field(None, max_length=100)
+    vinculo: str | None = Field(None, max_length=40)
 
 
 class ResponsavelCreate(ResponsavelBase):
@@ -106,8 +128,14 @@ class ResponsavelListResponse(BaseModel):
 
     cpf: str
     nome: str
+    rg: str
     profissao: str | None = None
+    tipoTrabalho: str
+    localTrabalho: str
+    telefoneTrabalho: str 
     telefoneTrabalho: str | None = None
+    escolaridade: str
+    vinculo: str
 
 
 class ResponsabilidadeCreate(BaseModel):
@@ -132,6 +160,7 @@ class ResponsabilidadeResponse(BaseModel):
 class DoencaCronicaBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    id: int = Field(..., nao sei) #menor ideia
     nomeDoenca: str = Field(..., max_length=100)
     medicamentoContinuo: str | None = Field(None, max_length=255)
     observacoes: str | None = None
@@ -152,7 +181,6 @@ class DoencaCronicaResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    educandoCpf: str
     nomeDoenca: str
     medicamentoContinuo: str | None = None
     observacoes: str | None = None
