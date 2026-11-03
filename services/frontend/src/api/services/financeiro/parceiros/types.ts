@@ -7,6 +7,10 @@ export type Parceiro = {
   contribuicoes: number
   ultima: string
   projetos: string
+  email?: string
+  telefone?: string
+  contribuicoesPorMes?: { mes: string; valor: number }[]
+  historico?: { data: string; descricao: string; valor: string }[]
 }
 
-export type NovoParceiro = Pick<Parceiro, 'nome' | 'tipo' | 'recorrente' | 'projetos'>
+export type NovoParceiro = Pick<Parceiro, 'nome' | 'tipo' | 'recorrente' | 'projetos' | 'email' | 'telefone'>

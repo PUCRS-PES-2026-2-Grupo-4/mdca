@@ -1,0 +1,9 @@
+.tabela-clicavel tbody tr {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.tabela-clicavel tbody tr:hover,
+.tabela-clicavel tbody tr:hover > td {
+  background-color: rgba(134, 179, 134, 0.12) !important;
+}
