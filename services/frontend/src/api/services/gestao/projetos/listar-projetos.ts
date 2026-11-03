@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { Projeto} from './types.ts'
-import { isoParaBR } from '../../../../lib/format.ts'
+//import { isoParaBR } from '../../../../lib/format.ts'
 
 export async function lerProjetos(): Promise<Projeto[]> {
     const headers:Headers = new Headers()

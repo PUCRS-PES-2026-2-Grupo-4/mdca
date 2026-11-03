@@ -1,5 +1,5 @@
 import type { Projeto, NovoProjeto } from './types.ts'
-import { brParaIso } from '../../../../lib/format.ts'
+//import { brParaIso } from '../../../../lib/format.ts'
 
 export async function atualizarProjeto(idParaAtualizar : number, projetoAtualizado : NovoProjeto): Promise<Projeto> {
     // // GS: Mantendo todas conversões nessas funções por enquanto

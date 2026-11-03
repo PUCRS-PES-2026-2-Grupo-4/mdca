@@ -3,9 +3,9 @@ export type Projeto = {
     nome: string,
     tipo: string,
     dataInicio: string,
-    dataFim: string,
+    dataFim?: string,
     financiadorCnpj: string, // GS: na verdade o back nem retorna o cnpj e sim o nome...
-    educandos: number
+    totalParticipantes: number
 }
 
 export type NovoProjeto = {
