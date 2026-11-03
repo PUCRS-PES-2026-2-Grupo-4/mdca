@@ -58,7 +58,7 @@ class ProjetoBase(BaseModel):
 class ProjetoImput(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    nome: str | None = Field(None, max_length=100)
+    nome: str = Field(None, max_length=100)
     tipo: str | None = Field(None, max_length=50)
     dataInicio: date | None = None
     dataFim: date | None = None

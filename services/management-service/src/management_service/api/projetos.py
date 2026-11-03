@@ -57,10 +57,10 @@ projeto_router = APIRouter(prefix="/projetos", tags=["Projetos"])
 def criar_projeto(projeto: ProjetoCreate) -> dict:
     projeto_id = ProjetoService.criar_projeto(
         nome=projeto.nome,
-        data_inicio=str(projeto.data_inicio),
-        data_fim=str(projeto.data_fim) if projeto.data_fim else None,
+        data_inicio=str(projeto.dataInicio),
+        data_fim=str(projeto.dataFim) if projeto.dataFim else None,
         tipo=projeto.tipo,
-        financiador_cnpj=projeto.financiador_cnpj
+        financiador_cnpj=projeto.financiadorCnpj
     )
     return ProjetoService.buscar_projeto_por_id(projeto_id)
 
