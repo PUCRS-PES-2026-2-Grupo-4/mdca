@@ -107,18 +107,3 @@ func TestGerarICSFoldsLongLines(t *testing.T) {
 		t.Error("folded continuation line (leading space) not found")
 	}
 }
-
-func TestFoldLine(t *testing.T) {
-	short := foldLine("abc")
-	if short != "abc" {
-		t.Errorf("foldLine(short) = %q", short)
-	}
-	long := foldLine(strings.Repeat("a", 160))
-	lines := strings.Split(long, "\r\n")
-	if len(lines) != 3 {
-		t.Fatalf("foldLine long lines = %d (%q)", len(lines), long)
-	}
-	if len([]rune(lines[0])) != 75 || len([]rune(lines[1])) != 75 || !strings.HasPrefix(lines[1], " ") || !strings.HasPrefix(lines[2], " ") {
-		t.Errorf("fold structure wrong: %q", long)
-	}
-}

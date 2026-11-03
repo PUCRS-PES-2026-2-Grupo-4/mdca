@@ -249,7 +249,7 @@ func TestPendingEmptyResultIsArray(t *testing.T) {
 func TestPendingExportICS(t *testing.T) {
 	seed := seededPendingStore()
 	router := newTestRouter(seed.store, newFakeProjects())
-	rec := do(router, http.MethodGet, "/api/v1/transactions/pending/export.ics", "")
+	rec := do(router, http.MethodPost, "/api/v1/transactions/pending/export.ics", "")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("got %d, body %s", rec.Code, rec.Body)
@@ -258,7 +258,7 @@ func TestPendingExportICS(t *testing.T) {
 		t.Fatalf("content type: %q", contentType)
 	}
 	today := seed.today.String()
-	wantDisposition := `attachment; filename="pendencias-` + today + `.ics"`
+	wantDisposition := `attachment; filename="` + today + `-30d-all.ics"`
 	if disposition := rec.Header().Get("Content-Disposition"); disposition != wantDisposition {
 		t.Fatalf("disposition: got %q, want %q", disposition, wantDisposition)
 	}
@@ -292,10 +292,60 @@ func TestPendingExportICS(t *testing.T) {
 	}
 }
 
+func TestPendingExportICSFiltersAndFileName(t *testing.T) {
+	seed := seededPendingStore()
+	router := newTestRouter(seed.store, newFakeProjects())
+	today := seed.today.String()
+
+	cases := []struct {
+		query    string
+		wantName string
+		wantUIDs []int64
+		skipUIDs []int64
+	}{
+		{"?period=todas&projectId=1", today + "-todas-reforco-escolar.ics", []int64{seed.overdue}, []int64{seed.dueToday, seed.future}},
+		{"?period=hoje", today + "-hoje-all.ics", []int64{seed.dueToday}, []int64{seed.overdue, seed.future}},
+		{"?period=7d&projectId=2,1", today + "-7d-futsal-comunitario-reforco-escolar.ics", []int64{seed.overdue, seed.dueToday, seed.future}, nil},
+		{"?projectId=9", today + "-30d-projeto-9.ics", nil, []int64{seed.overdue, seed.dueToday, seed.future}},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.query, func(t *testing.T) {
+			rec := do(router, http.MethodPost, "/api/v1/transactions/pending/export.ics"+testCase.query, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("got %d, body %s", rec.Code, rec.Body)
+			}
+			wantDisposition := `attachment; filename="` + testCase.wantName + `"`
+			if disposition := rec.Header().Get("Content-Disposition"); disposition != wantDisposition {
+				t.Fatalf("disposition: got %q, want %q", disposition, wantDisposition)
+			}
+			body := rec.Body.String()
+			for _, id := range testCase.wantUIDs {
+				if !strings.Contains(body, "UID:pendencia-"+formatInt(id)+"-") {
+					t.Errorf("missing event %d: %q", id, body)
+				}
+			}
+			for _, id := range testCase.skipUIDs {
+				if strings.Contains(body, "UID:pendencia-"+formatInt(id)+"-") {
+					t.Errorf("event %d must be filtered out: %q", id, body)
+				}
+			}
+		})
+	}
+}
+
+func TestPendingExportICSRejectsGet(t *testing.T) {
+	seed := seededPendingStore()
+	router := newTestRouter(seed.store, newFakeProjects())
+	rec := do(router, http.MethodGet, "/api/v1/transactions/pending/export.ics", "")
+	if rec.Code == http.StatusOK {
+		t.Fatalf("GET must not export: got %d", rec.Code)
+	}
+}
+
 func TestPendingExportICSRejectsBadParams(t *testing.T) {
 	seed := seededPendingStore()
 	router := newTestRouter(seed.store, newFakeProjects())
-	rec := do(router, http.MethodGet, "/api/v1/transactions/pending/export.ics?period=30d,7d", "")
+	rec := do(router, http.MethodPost, "/api/v1/transactions/pending/export.ics?period=30d,7d", "")
 	if rec.Code != http.StatusBadRequest || !strings.Contains(decodeError(t, rec), "period aceita um valor só.") {
 		t.Fatalf("got %d, body %s", rec.Code, rec.Body)
 	}
