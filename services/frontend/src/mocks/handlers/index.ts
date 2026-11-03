@@ -1,6 +1,7 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { consumirFalha } from '../falhas.ts'
 import { anexos } from './anexos.ts'
+import { auditoria } from './auditoria.ts'
 import { auth } from './auth.ts'
 import { exigirToken } from './exigir-token.ts'
 import { orcamentos } from './orcamentos.ts'
@@ -47,6 +48,7 @@ export function montarHandlers(opcoes: OpcoesDosHandlers = {}): RequestHandler[]
     ...transacoes,
     ...anexos,
     ...orcamentos,
+    ...auditoria,
     naoImplementada,
   ]
 }

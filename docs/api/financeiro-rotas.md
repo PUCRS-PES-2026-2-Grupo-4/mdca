@@ -257,17 +257,56 @@ Not page- or screen-specific; used by filter menus and the forms.
 `/categories` exists on `feature/19-…` (needs the `kind` field added); the others are new. They return plain
 arrays and may be cached aggressively by the frontend.
 
-### 1.6 Parceiros, Relatórios, Auditoria
+### 1.6 Parceiros, Relatórios
 
 Today these are just the "under construction" screen. The names are reserved, with no contract yet, and
 are **not registered** in the service (see the plan's decisions):
 
 - `GET /pages/parceiros`
 - `GET /pages/relatorios`
-- `GET /pages/auditoria`
 
-Audit is already mentioned in the UI: cancelling and deleting a transaction ask for a reason that
-"is recorded in the audit log" (see 2.1).
+### 1.7 Audit log search — `GET /audit-log/search`
+
+Screen: `auditoria`. Every write on a transaction leaves one entry: who did it, when, what changed and
+the reason (cancel and delete ask for one). Proposed by the frontend (issue #102); the backend side is
+#26 (emit) and #187 (persist). Until then the mock server implements it.
+
+| Param    | Meaning                                                                 |
+| -------- | ----------------------------------------------------------------------- |
+| `action` | comma-separated: `criado,editado,cancelado,reativado,excluido,restaurado,pago` |
+| `from`, `to` | `yyyy-mm-dd`, inclusive, on the entry's date                        |
+| `search` | case/accent-insensitive, on the transaction description and the user    |
+
+```jsonc
+{
+  "entries": [
+    {
+      "id": 14,
+      "at": "2026-08-25T14:32:10-03:00",       // RFC 3339, with offset
+      "user": { "id": 2, "name": "financeiro", "email": "financeiro@mdca.org" },
+      "action": "editado",
+      "transaction": { "id": 89, "description": "Licenças SaaS Ferramentas", "deleted": false },
+      "reason": null,                            // cancelado / excluido only
+      "changes": [                               // editado only; [] otherwise
+        { "field": "amount", "from": "4320.00", "to": "4500.00" }
+      ]
+    }
+  ],
+  "count": 1,
+  "totals": { "criado": 3, "editado": 1, "cancelado": 1, "reativado": 0, "excluido": 1, "restaurado": 0, "pago": 1 }
+}
+```
+
+- Newest first. `totals` counts per action over the **other** filters (period, search), ignoring
+  `action`, so the action pills can show how many entries each would bring.
+- `user` comes from the access token (`sub`) of the request that made the change; `id` is `null` when
+  the request had no token.
+- `changes[].field`: `description`, `type`, `status`, `amount` (decimal string), `date` (`yyyy-mm-dd`), `category`,
+  `project`, `account`, `partner` (names, not ids), `notes`, `recurrence` (`mensal`, `semanal`, … or `null`).
+  `from`/`to` are strings or `null`.
+- `transaction.deleted` is `true` while the transaction is deleted; the screen offers "Restaurar" on the
+  `excluido` entries of those transactions.
+- `400` for an unknown `action` or a malformed date.
 
 ---
 
@@ -288,6 +327,7 @@ The first four already exist on branch `feature/17-…`; the rest are new.
 | Register as paid (Pending screen)   | `POST /transactions/{id}/payment`             | `{ "date"?: "yyyy-mm-dd" }` → `200`       |
 | Attach file                         | `POST /transactions/{id}/attachments`         | `multipart/form-data` (`file`) → `201` + attachment |
 | Remove attachment (× in `FileInput`)| `DELETE /transactions/{id}/attachments/{attachmentId}` | → `204`                          |
+| Restore (Auditoria, deleted only)   | `POST /transactions/{id}/restoration`         | → `200` + detail, as it was before the delete |
 
 `TransactionInput`:
 
@@ -314,6 +354,9 @@ Rules the backend must enforce (today only the frontend "knows" them):
 
 - **Delete** requires a `reason` (goes to the audit log). Since `DELETE` with a body doesn't always
   survive proxies, the alternative is `DELETE /transactions/{id}?reason=…`. **To decide.**
+- **Delete is soft:** the transaction leaves every read (lists, aggregates, `GET /transactions/{id}` → `404`)
+  but is kept, with its attachments, so it can be restored. **Restore** answers `404` for an id that was
+  never deleted or does not exist. Both leave an audit entry (1.7).
 - **Cancel** requires a `reason`; it is stored as `cancelReason` and returned in the list
   (the row displays the reason).
 - **Register as paid** (business rule described in `pendencias/index.tsx`): it does not just flip the
@@ -430,6 +473,8 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `orcamentos/remover-orcamento.ts`               | `DELETE /budgets/{id}`                   |
 | `referencias/listar-*.ts`                       | `GET /categories`, `/accounts`, `/partners`, `/projects` |
 | `pendencias/exportar-pendencias-ics.ts`         | `GET /transactions/pending/export.ics`   |
+| `lancamentos/restaurar-lancamento.ts`           | `POST /transactions/{id}/restoration`    |
+| `auditoria/buscar-auditoria.ts`                 | `GET /audit-log/search`                  |
 
 ## 6. Readings assumed by the frontend and the mock server
 
@@ -452,6 +497,7 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `budgetUsage` (1.1) | `spent` = paid `saida` of the project inside the budget's window around `month` (same window as 1.4), so it is the same number as `realized` in `GET /budgets/search`; `pct` = `spent / total × 100`, one decimal, not capped at 100. `projectedBalance30d`, `latestTransactions`, `upcomingDue` and `activeRecurringCount` are relative to **today**, not to `month`. |
 | Export `.ics` (2.4) | One all-day `VEVENT` per pending item on its due date, `SUMMARY` = `A pagar`/`A receber` + description + amount. The file name comes from `Content-Disposition` (`pendencias-<today>.ics`); the frontend falls back to `pendencias.ics`. Same filters and same `400` as 1.3. |
 | Attachments (2.1) | `pdf`, `png`, `jpg` up to 5 MB; anything else is `400`. Creating a transaction with files is two steps (`POST /transactions`, then one upload per file), so partial success is possible. |
+| Audit log (1.7) | Proposed by the frontend (#102), not in the `financial-service` yet (#26, #187). It replaces decision 4.2's "validated but not persisted": the delete reason is stored in the entry. Delete becomes soft so "Restaurar" can work. The mock records one entry per write, with the user read from the token (`sub`); with the real auth-service (`npm run dev:auth`) the mock only knows its own seed users, so an unknown `sub` shows as `usuário {sub}`. Paying a pending item records `pago` on the pending item. |
 | "Geral" | Treated as a regular project row (the UI uses it as one), since `projectId` is required. |
 | Left as proposed | `/pages/*` prefix (4.3), recurrences only projected (4.5), Portuguese enum values end to end (4.7). |
 
