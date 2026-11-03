@@ -6,11 +6,12 @@ const NOME_PADRAO = 'pendencias.ics'
 export type CalendarioDePendencias = { blob: Blob; nome: string }
 
 /**
- * GET /transactions/pending/export.ics — as pendências como calendário (`text/calendar`).
- * Recebe os mesmos filtros da busca, para exportar exatamente o que a tela mostra.
+ * POST /transactions/pending/export.ics — as pendências como calendário (`text/calendar`).
+ * Recebe os mesmos filtros da busca, na query e sem corpo, para exportar exatamente o que a tela mostra.
  */
 export async function exportarPendenciasIcs(filtros: FiltrosDePendencias): Promise<CalendarioDePendencias> {
   const { blob, nome } = await api.baixar('/financeiro/transactions/pending/export.ics', {
+    metodo: 'POST',
     query: { period: filtros.periodo, projectId: filtros.projetoIds },
   })
 
