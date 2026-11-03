@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { ChangeEvent } from 'react'
+import { useToast } from '../../../components/feedback/toast/toast-context.ts'
 import { PageHeader } from '../../../components/layout/page-header'
-
 const PROJETOS = ['Geral', 'Reforço Escolar', 'Futsal Comunitário', 'Inclusão Digital', 'Saúde em Movimento']
+
 const CATEGORIAS = [
   'Doações',
   'Patrocínio',
@@ -229,6 +230,7 @@ function CampoData({
 
 export default function FinanceiroRelatorios() {
   // Exportar
+  const { showToast } = useToast()
   const [passo, setPasso] = useState(0)
   const [de, setDe] = useState('01/08/2026')
   const [ate, setAte] = useState('31/08/2026')
@@ -326,6 +328,13 @@ export default function FinanceiroRelatorios() {
     }
     setErroImportar(undefined)
     setPassoImportar(2)
+  }
+
+  const importar = () => {
+  showToast(`${quantidadeParaImportar} lançamentos importados.`)
+  setArquivo(null)
+  setIgnoradas([])
+  setPassoImportar(0)
   }
 
   const alternarIgnorada = (descricao: string) => setIgnoradas((l) => alternar(l, descricao))
@@ -440,6 +449,7 @@ export default function FinanceiroRelatorios() {
                   className="btn btn-outline border-base-300 flex-1 rounded-xl"
                 >
                   ← Voltar
+
                 </button>
                 <button
                   type="button"
@@ -511,11 +521,14 @@ export default function FinanceiroRelatorios() {
                 >
                   ← Voltar
                 </button>
-                <button type="button" className="btn btn-secondary text-secondary-content flex-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() =>
+                    showToast(`Relatório ${FORMATOS.find((f) => f.id === formato)?.rotulo} gerado.`)
+                  }
+                  className="btn btn-secondary text-secondary-content flex-1 rounded-xl"
+                >
                   ⬇ Exportar
-                </button>
-                <button type="button" disabled className="btn btn-outline border-base-300 rounded-xl">
-                  💾 Salvar modelo
                 </button>
               </div>
 
@@ -523,15 +536,19 @@ export default function FinanceiroRelatorios() {
                 <h3 className="text-sm font-medium text-base-content/50">Modelos salvos</h3>
                 <ul className="space-y-2">
                   {MODELOS_SALVOS.map((modelo) => (
-                    <li
-                      key={modelo}
-                      className="flex items-center justify-between rounded-xl bg-base-300/40 px-4 py-3"
-                    >
-                      <span className="font-medium">{modelo}</span>
-                      <button type="button" className="btn btn-secondary btn-xs text-secondary-content rounded-lg">
-                        Usar
-                      </button>
-                    </li>
+                     <li
+                       key={modelo}
+                       className="flex items-center justify-between rounded-xl bg-base-300/40 px-4 py-3"
+                     >
+                       <span className="font-medium">{modelo}</span>
+                  <button
+                    type="button"
+                    onClick={() => showToast(`Modelo "${modelo}" carregado.`)}
+                    className="btn btn-secondary btn-xs text-secondary-content rounded-lg"
+                   >
+                    Usar
+                  </button>
+                </li>
                   ))}
                 </ul>
               </div>
@@ -668,13 +685,14 @@ export default function FinanceiroRelatorios() {
                   className="btn btn-outline border-base-300 flex-1 rounded-xl"
                 >
                   ← Voltar
-                </button>
-                <button
-                  type="button"
-                  disabled={quantidadeParaImportar === 0}
-                  className="btn btn-secondary text-secondary-content flex-1 rounded-xl"
-                >
-                  Importar {quantidadeParaImportar} lançamentos
+                  <button
+                    type="button"
+                    onClick={importar}
+                    disabled={quantidadeParaImportar === 0}
+                    className="btn btn-secondary text-secondary-content flex-1 rounded-xl"
+                   >
+                    Importar {quantidadeParaImportar} lançamentos
+                  </button>
                 </button>
               </div>
             </div>
