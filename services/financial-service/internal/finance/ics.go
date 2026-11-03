@@ -2,6 +2,7 @@ package finance
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	ics "github.com/arran4/golang-ical"
@@ -42,9 +43,15 @@ func GerarICS(events []IcsEvent, today string) []byte {
 		vevent.SetDtStampTime(stamp)
 		vevent.SetAllDayStartAt(due)
 		vevent.SetAllDayEndAt(due.AddDate(0, 0, 1))
-		vevent.SetSummary(summary)
-		vevent.SetDescription(event.ProjectName + " · " + event.CategoryName)
+		vevent.SetSummary(lineBreaksToLF(summary))
+		vevent.SetDescription(lineBreaksToLF(event.ProjectName + " · " + event.CategoryName))
 		vevent.SetTimeTransparency(ics.TransparencyTransparent)
 	}
 	return []byte(calendar.Serialize(ics.WithNewLineWindows))
+}
+
+// lineBreaksToLF turns CRLF/CR into LF: the library escapes only "\n", and a
+// raw CR would break the content line.
+func lineBreaksToLF(text string) string {
+	return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
 }

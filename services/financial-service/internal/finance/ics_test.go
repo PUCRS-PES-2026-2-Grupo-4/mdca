@@ -64,6 +64,23 @@ func TestGerarICS(t *testing.T) {
 	}
 }
 
+func TestGerarICSEscapesLineBreaks(t *testing.T) {
+	events := []IcsEvent{{
+		ID: 1, Date: "2026-09-01", Type: TypeSaida,
+		Description:  "linha 1\r\nlinha 2\rlinha 3\nlinha 4",
+		AmountCents:  100,
+		ProjectName:  "Geral",
+		CategoryName: "Diversos",
+	}}
+	output := string(GerarICS(events, "2026-08-25"))
+	if !strings.Contains(output, `SUMMARY:A pagar: linha 1\nlinha 2\nlinha 3\nlinha 4 (R$ 1\,00)`) {
+		t.Errorf("line breaks not escaped:\n%q", output)
+	}
+	if strings.Count(output, "\r") != strings.Count(output, "\r\n") {
+		t.Errorf("raw CR outside CRLF line endings:\n%q", output)
+	}
+}
+
 func TestGerarICSEmpty(t *testing.T) {
 	output := string(GerarICS(nil, "2026-08-25"))
 	if strings.Contains(output, "BEGIN:VEVENT") {
