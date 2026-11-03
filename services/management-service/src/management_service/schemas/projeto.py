@@ -63,7 +63,6 @@ class ProjetoImput(BaseModel):
     dataInicio: date | None = None
     dataFim: date | None = None
     financiadorCnpj: str | None = Field(None, pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
-    participantes: list[str] = Field (..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
 
 #POST  /projetos
 class ProjetoCreate(ProjetoImput):
@@ -85,11 +84,8 @@ class ProjetoSummary(BaseModel):
     tipo: str | None = None
     dataInicio: date
     dataFim: date | None = None
-    situacao: str
     financiadorCnpj: str | None = None
-    financiadorNome: str | None = None
     totalParticipantes: int
-    totalAtividades: int
 
 #GET /projetos/search
 class ProjetoListResponse(BaseModel):
@@ -104,8 +100,6 @@ class ProjetoListResponse(BaseModel):
 #GET /projetos/{id}
 class ProjetoResponse(ProjetoSummary):
     model_config = ConfigDict(from_attributes=True)
-
-    participantes:list[ParticipanteSummary] 
 
 #Complemento
 class ProjetoMetricsResponse(BaseModel):
