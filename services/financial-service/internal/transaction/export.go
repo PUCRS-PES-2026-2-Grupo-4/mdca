@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"sort"
@@ -173,7 +174,7 @@ func readExportInput(c *gin.Context) (exportRequest, bool) {
 	var req exportRequest
 	var in ExportInput
 	decoder := json.NewDecoder(c.Request.Body)
-	if err := decoder.Decode(&in); err != nil {
+	if err := decoder.Decode(&in); err != nil || decoder.Decode(&struct{}{}) != io.EOF {
 		writeBadRequest(c, msgBodyInvalid)
 		return req, false
 	}

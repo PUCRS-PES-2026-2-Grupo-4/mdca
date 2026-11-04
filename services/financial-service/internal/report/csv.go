@@ -33,13 +33,28 @@ func writeCSV(w io.Writer, tables []Table) error {
 			for j, cell := range row {
 				record[j] = csvCell(cell)
 			}
-			if err := out.Write(record); err != nil {
+			if err := writeRecord(out, w, record); err != nil {
 				return err
 			}
 		}
 	}
 	out.Flush()
 	return out.Error()
+}
+
+// writeRecord writes one data row. encoding/csv writes a row made of a single
+// empty field as a blank line, which readers skip and which looks like the
+// separator between tables, so that row is written as "" instead.
+func writeRecord(out *csv.Writer, w io.Writer, record []string) error {
+	if len(record) != 1 || record[0] != "" {
+		return out.Write(record)
+	}
+	out.Flush()
+	if err := out.Error(); err != nil {
+		return err
+	}
+	_, err := io.WriteString(w, "\"\"\n")
+	return err
 }
 
 func csvCell(cell any) string {
