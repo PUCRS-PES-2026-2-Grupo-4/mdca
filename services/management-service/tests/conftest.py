@@ -66,6 +66,7 @@ def sample_pessoa_data() -> dict[str, str]:
 @pytest.fixture
 def sample_funcionario_data() -> dict[str, str]:
     return {
+        "tipo": "clt",
         "cnpj": "12.345.678/0001-90",
         "ctps": "1234567/SP",
     }
@@ -74,6 +75,9 @@ def sample_funcionario_data() -> dict[str, str]:
 @pytest.fixture
 def sample_educando_data() -> dict[str, Any]:
     return {
+        "status": "ativo",
+        "data_ingresso": "2024-02-01",
+        "observacoes": "Acompanhamento inicial",
         "situacao_socioeconomica": "Vulnerável",
         "num_pessoas_familia": 4,
         "renda_familiar": "1500.00",

@@ -34,6 +34,27 @@ export type LinhaTransacao = {
   cancelReason: string | null
 }
 
+export type AcaoDeAuditoria = 'criado' | 'editado' | 'cancelado' | 'reativado' | 'excluido' | 'restaurado' | 'pago'
+
+/** Campo alterado numa edição, com os valores já como o contrato manda (nomes, não ids). */
+export type MudancaDeAuditoria = { field: string; from: string | null; to: string | null }
+
+/** Registro do log de auditoria (contrato 1.7). Guarda quem fez como estava no momento. */
+export type LinhaAuditoria = {
+  id: number
+  /** RFC 3339, com fuso. */
+  at: string
+  userId: number | null
+  userName: string
+  userEmail: string
+  action: AcaoDeAuditoria
+  transactionId: number
+  /** Descrição do lançamento quando a ação aconteceu. */
+  description: string
+  reason: string | null
+  changes: MudancaDeAuditoria[]
+}
+
 export type LinhaAnexo = { id: number; transactionId: number; name: string; url: string }
 
 export type LinhaOrcamento = {
@@ -158,4 +179,22 @@ export const ORCAMENTOS: LinhaOrcamento[] = [
   { id: 2, projectId: 2, amountCents: 3_000_000, period: 'Mensal' },
   { id: 3, projectId: 3, amountCents: 4_000_000, period: 'Mensal' },
   { id: 4, projectId: 4, amountCents: 2_500_000, period: 'Mensal' },
+]
+
+/** Lançamentos excluídos (a exclusão não apaga: guarda para poder restaurar pela Auditoria). */
+export const TRANSACOES_EXCLUIDAS: LinhaTransacao[] = [
+  transacao(70, 'Coffee break — Reunião de parceiros', 'saida', 350, '2026-08-11', 8, 5, 3, 'pago'),
+]
+
+const FINANCEIRO = { userId: 2, userName: 'financeiro', userEmail: 'financeiro@mdca.org' }
+const ADMIN = { userId: 1, userName: 'admin', userEmail: 'admin@mdca.org' }
+
+/** Mais novo primeiro, como a busca devolve. */
+export const AUDITORIA: LinhaAuditoria[] = [
+  { id: 6, at: '2026-08-22T10:12:00-03:00', ...FINANCEIRO, action: 'criado', transactionId: 91, description: 'Contrato Dev — Sprint 14', reason: null, changes: [] },
+  { id: 5, at: '2026-08-18T16:40:00-03:00', ...FINANCEIRO, action: 'editado', transactionId: 89, description: 'Licenças SaaS Ferramentas', reason: null, changes: [{ field: 'amount', from: '4100.00', to: '4320.00' }] },
+  { id: 4, at: '2026-08-14T09:05:00-03:00', ...ADMIN, action: 'cancelado', transactionId: 81, description: 'Campanha de captação', reason: 'Campanha adiada para setembro', changes: [] },
+  { id: 3, at: '2026-08-11T11:20:00-03:00', ...FINANCEIRO, action: 'excluido', transactionId: 70, description: 'Coffee break — Reunião de parceiros', reason: 'Lançado em duplicidade', changes: [] },
+  { id: 2, at: '2026-08-10T15:30:00-03:00', ...FINANCEIRO, action: 'pago', transactionId: 80, description: 'Edital FNDE — Repasse Agosto', reason: null, changes: [] },
+  { id: 1, at: '2026-08-07T14:00:00-03:00', ...ADMIN, action: 'criado', transactionId: 85, description: 'Material didático Q3', reason: null, changes: [] },
 ]

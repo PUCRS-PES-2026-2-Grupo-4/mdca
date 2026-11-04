@@ -11,3 +11,19 @@ export function invalidarFinanceiro(queryClient: QueryClient): Promise<void> {
     predicate: ({ queryKey }) => queryKey[0] === 'financeiro' && queryKey[1] !== 'referencias',
   })
 }
+
+/**
+ * Orçamento não mexe em lançamentos nem em pendências: só aparece na própria tela e
+ * no uso por projeto da visão geral.
+ */
+export function invalidarOrcamentos(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({
+    predicate: ({ queryKey }) =>
+      queryKey[0] === 'financeiro' && (queryKey[1] === 'orcamentos' || queryKey[1] === 'visao-geral'),
+  })
+}
+
+/** Anexo só aparece no detalhe do lançamento: os resumos das outras telas não o trazem. */
+export function invalidarLancamentos(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: ['financeiro', 'lancamentos'] })
+}

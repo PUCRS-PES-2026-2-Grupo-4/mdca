@@ -1,5 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import type { PaymentResponseDto, TransactionSearchResponseDto } from '../../api/services/financeiro/contrato.ts'
+import { mudancasEntre, registrarAuditoria } from '../auditoria.ts'
 import { calcularMetricas } from '../calculos/metricas.ts'
 import { registrarPagamento } from '../calculos/pagamento.ts'
 import { normalizar } from '../calculos/texto.ts'
@@ -89,6 +90,7 @@ export const transacoes = [
     try {
       const dados = validarTransactionInput(await request.json().catch(() => null))
       const criada = db.transacoes.inserir({ ...dados, cancelReason: null })
+      registrarAuditoria(request, 'criado', criada)
 
       return HttpResponse.json(paraTransactionDetail(criada), { status: 201 })
     } catch (falha) {
@@ -105,26 +107,31 @@ export const transacoes = [
 
     try {
       const dados = validarTransactionInput(await request.json().catch(() => null))
+      const editada = db.transacoes.atualizar(atual.id, dados)!
+      registrarAuditoria(request, 'editado', editada, { changes: mudancasEntre(atual, editada) })
 
-      return HttpResponse.json(paraTransactionDetail(db.transacoes.atualizar(atual.id, dados)!))
+      return HttpResponse.json(paraTransactionDetail(editada))
     } catch (falha) {
       return recusar(falha)
     }
   }),
 
   // O motivo da exclusão vai na query (`?reason=`): corpo em DELETE nem sempre passa por proxies.
+  // A exclusão não apaga: o lançamento sai das leituras e pode ser restaurado pela Auditoria.
   http.delete(rota('/transactions/:id'), async ({ params, request }) => {
     await delay()
 
     const atual = db.transacoes.obter(Number(params.id))
     if (!atual) return erro(404, NAO_ENCONTRADO)
 
+    let motivo: string
     try {
-      motivoObrigatorio(new URL(request.url).searchParams.get('reason'))
+      motivo = motivoObrigatorio(new URL(request.url).searchParams.get('reason'))
     } catch (falha) {
       return recusar(falha)
     }
-    db.transacoes.remover(atual.id)
+    db.transacoes.excluir(atual.id)
+    registrarAuditoria(request, 'excluido', atual, { reason: motivo })
 
     return new HttpResponse(null, { status: 204 })
   }),
@@ -138,10 +145,9 @@ export const transacoes = [
 
     try {
       const corpo = (await request.json().catch(() => null)) as { reason?: unknown } | null
-      const cancelada = db.transacoes.atualizar(atual.id, {
-        status: 'cancelado',
-        cancelReason: motivoObrigatorio(corpo?.reason),
-      })
+      const motivo = motivoObrigatorio(corpo?.reason)
+      const cancelada = db.transacoes.atualizar(atual.id, { status: 'cancelado', cancelReason: motivo })
+      registrarAuditoria(request, 'cancelado', cancelada!, { reason: motivo })
 
       return HttpResponse.json(paraTransactionDetail(cancelada!))
     } catch (falha) {
@@ -150,7 +156,7 @@ export const transacoes = [
   }),
 
   // Reativar: volta para pendente e limpa o motivo.
-  http.delete(rota('/transactions/:id/cancellation'), async ({ params }) => {
+  http.delete(rota('/transactions/:id/cancellation'), async ({ params, request }) => {
     await delay()
 
     const atual = db.transacoes.obter(Number(params.id))
@@ -158,9 +164,21 @@ export const transacoes = [
     if (atual.status !== 'cancelado') return erro(409, 'Lançamento não está cancelado.')
 
     const reativada = db.transacoes.atualizar(atual.id, { status: 'pendente', cancelReason: null })
+    registrarAuditoria(request, 'reativado', reativada!)
 
     return HttpResponse.json(paraTransactionDetail(reativada!))
   }),
+  // Contrato 2.1: restaurar um lançamento excluído. Volta como estava antes da exclusão.
+  http.post(rota('/transactions/:id/restoration'), async ({ params, request }) => {
+    await delay()
+
+    const restaurada = db.transacoes.restaurar(Number(params.id))
+    if (!restaurada) return erro(404, 'Lançamento excluído não encontrado.')
+    registrarAuditoria(request, 'restaurado', restaurada)
+
+    return HttpResponse.json(paraTransactionDetail(restaurada))
+  }),
+
   // Contrato 2.1: registrar como pago. Cria a transação efetiva e consome (ou avança) a pendência.
   http.post(rota('/transactions/:id/payment'), async ({ params, request }) => {
     await delay()
@@ -176,6 +194,7 @@ export const transacoes = [
       return erro(400, 'date inválida. Use yyyy-mm-dd.')
     }
 
+    registrarAuditoria(request, 'pago', pendente)
     const pagamento = registrarPagamento(pendente, data)
     const paga = db.transacoes.inserir(pagamento.paga)
     let restante: LinhaTransacao | undefined

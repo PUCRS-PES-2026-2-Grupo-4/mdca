@@ -3,7 +3,7 @@ package account
 import "github.com/uptrace/bun"
 
 type Account struct {
-	bun.BaseModel `bun:"table:accounts,alias:a"`
+	bun.BaseModel `bun:"table:accounts,alias:a" swaggerignore:"true"`
 
 	ID        int64  `bun:",pk,autoincrement" json:"id"`
 	ProjectID int64  `bun:"project_id,notnull" json:"projectId"`

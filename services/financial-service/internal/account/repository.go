@@ -28,6 +28,7 @@ type Store interface {
 	Create(ctx context.Context, account *Account) error
 	Update(ctx context.Context, projectID, id int64, input UpdateInput) (Account, error)
 	Delete(ctx context.Context, projectID, id int64) error
+	ListAll(ctx context.Context) ([]Account, error)
 }
 
 type Repository struct {
@@ -100,6 +101,13 @@ func (repository *Repository) Delete(ctx context.Context, projectID, id int64) e
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (repository *Repository) ListAll(ctx context.Context) ([]Account, error) {
+	accounts := []Account{}
+	err := repository.db.NewSelect().Model(&accounts).
+		Order("a.id ASC").Scan(ctx)
+	return accounts, err
 }
 
 func mapError(err error) error {

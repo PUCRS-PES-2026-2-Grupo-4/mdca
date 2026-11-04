@@ -156,8 +156,10 @@ describe('mock server: escrita de lançamentos (contrato 2.1)', () => {
       expect(status).toBe(204)
       expect(corpo).toBeUndefined()
       expect(db.transacoes.obter(86)).toBeUndefined()
-      expect(db.anexos.daTransacao(86)).toHaveLength(0)
       expect(await metricasDeAgosto()).toMatchObject({ income: '83200.00' })
+      // A exclusão não apaga: o lançamento e os anexos ficam guardados para restaurar.
+      expect(db.transacoes.excluida(86)).toMatchObject({ description: 'Consultoria pedagógica' })
+      expect(db.anexos.daTransacao(86)).toHaveLength(1)
     })
 
     it('sem motivo, responde 400 e não exclui', async () => {

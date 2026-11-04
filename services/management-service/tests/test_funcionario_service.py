@@ -18,6 +18,8 @@ class TestFuncionarioService:
 
         assert cpf == sample_pessoa_data["cpf"]
         assert mock_cursor.execute.call_count == 2
+        _, params_funcionario = mock_cursor.execute.call_args_list[1].args
+        assert params_funcionario["tipo"] == "clt"
 
     @patch("management_service.services.funcionario.get_cursor")
     def test_criar_funcionario_conflict(

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { mensagemDeErro } from '../../../../../api/client/index.ts'
-import { invalidarFinanceiro } from '../../../../../api/services/financeiro/invalidar.ts'
+import { invalidarLancamentos } from '../../../../../api/services/financeiro/invalidar.ts'
 import { anexarArquivo } from '../../../../../api/services/financeiro/lancamentos/anexar-arquivo.ts'
 import { removerAnexo } from '../../../../../api/services/financeiro/lancamentos/remover-anexo.ts'
 import type { Lancamento } from '../../../../../api/services/financeiro/lancamentos/types.ts'
@@ -41,14 +41,24 @@ export function useAnexos(lancamento: Lancamento | undefined) {
     setItens((atuais) => atuais.map((item) => (item.chave === chave ? { ...item, ...mudancas } : item)))
   const tirar = (chave: string) => setItens((atuais) => atuais.filter((item) => item.chave !== chave))
 
-  async function enviar(lancamentoId: number, chave: string, arquivo: File) {
+  /** Devolve se o arquivo subiu. */
+  async function enviar(lancamentoId: number, chave: string, arquivo: File): Promise<boolean> {
     try {
       const anexo = await anexarArquivo(lancamentoId, arquivo)
       alterar(chave, { anexoId: anexo.id, url: anexo.url, estado: undefined, mensagem: undefined, arquivo: undefined })
-      await invalidarFinanceiro(queryClient)
+
+      return true
     } catch (erro) {
       alterar(chave, { estado: 'erro', mensagem: mensagemDeErro(erro, 'Não foi possível enviar o arquivo.') })
+
+      return false
     }
+  }
+
+  // Vários arquivos de uma vez recarregam a lista uma vez só, depois que todos terminam.
+  async function enviarTodos(lancamentoId: number, novos: ItemDeAnexo[]) {
+    const enviados = await Promise.all(novos.map((item) => enviar(lancamentoId, item.chave, item.arquivo!)))
+    if (enviados.some(Boolean)) await invalidarLancamentos(queryClient)
   }
 
   function adicionar(arquivos: FileList) {
@@ -64,9 +74,7 @@ export function useAnexos(lancamento: Lancamento | undefined) {
     })
     setItens((atuais) => [...atuais, ...novos])
 
-    if (lancamento) {
-      for (const item of novos) void enviar(lancamento.id, item.chave, item.arquivo!)
-    }
+    if (lancamento) void enviarTodos(lancamento.id, novos)
   }
 
   async function remover(chave: string) {
@@ -82,7 +90,7 @@ export function useAnexos(lancamento: Lancamento | undefined) {
     try {
       await removerAnexo(lancamento.id, item.anexoId)
       tirar(chave)
-      await invalidarFinanceiro(queryClient)
+      await invalidarLancamentos(queryClient)
     } catch (erro) {
       alterar(chave, { estado: 'erro', mensagem: mensagemDeErro(erro, 'Não foi possível remover o arquivo.') })
     }

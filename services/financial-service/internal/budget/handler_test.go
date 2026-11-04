@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 )
 
 type itemKey struct {
@@ -40,6 +42,14 @@ func normalizeAmount(v string) string {
 }
 
 func (s *fakeStore) List(_ context.Context, f Filter) ([]Budget, error) {
+	allowedProjects := map[int64]bool{}
+	for _, id := range f.ProjectIDs {
+		allowedProjects[id] = true
+	}
+	allowedPeriods := map[string]bool{}
+	for _, period := range f.Periods {
+		allowedPeriods[period] = true
+	}
 	out := []Budget{}
 	for id := int64(1); id < s.nextID; id++ {
 		b, ok := s.budgets[id]
@@ -49,10 +59,16 @@ func (s *fakeStore) List(_ context.Context, f Filter) ([]Budget, error) {
 		if f.ProjectID > 0 && b.ProjectID != f.ProjectID {
 			continue
 		}
+		if len(allowedProjects) > 0 && !allowedProjects[b.ProjectID] {
+			continue
+		}
 		if f.AccountID > 0 && (b.AccountID == nil || *b.AccountID != f.AccountID) {
 			continue
 		}
 		if f.Period != "" && b.Period != f.Period {
+			continue
+		}
+		if len(allowedPeriods) > 0 && !allowedPeriods[b.Period] {
 			continue
 		}
 		out = append(out, b)
@@ -153,10 +169,68 @@ func (s *fakeStore) DeleteItem(_ context.Context, budgetID, categoryID int64) er
 	return nil
 }
 
+// fakeTxReader serves a fixed transaction set, scoped to the requested
+// projects like *transaction.Repository does.
+type fakeTxReader struct {
+	rows []finance.TxRow
+	err  error
+}
+
+func (f *fakeTxReader) ListByProjects(_ context.Context, projectIDs []int64) ([]finance.TxRow, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	wanted := make(map[int64]bool, len(projectIDs))
+	for _, id := range projectIDs {
+		wanted[id] = true
+	}
+	out := []finance.TxRow{}
+	for _, row := range f.rows {
+		if wanted[row.ProjectID] {
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+// fakeProjects stands in for *management.Resolver. A nil exists map means
+// every id is known — the resolver's degrade-to-true behaviour — while names
+// fall back to "" exactly like ResolveName does.
+type fakeProjects struct {
+	exists map[int64]bool
+	names  map[int64]string
+}
+
+func (f *fakeProjects) Exists(_ context.Context, id int64) (bool, error) {
+	if f.exists == nil {
+		return true, nil
+	}
+	return f.exists[id], nil
+}
+
+func (f *fakeProjects) ResolveName(_ context.Context, id int64) string {
+	return f.names[id]
+}
+
+// seedProjects mirrors the project names of mocks/semente.ts.
+func seedProjects() *fakeProjects {
+	return &fakeProjects{names: map[int64]string{
+		1: "Reforço Escolar",
+		2: "Futsal Comunitário",
+		3: "Inclusão Digital",
+		4: "Saúde em Movimento",
+		5: "Geral",
+	}}
+}
+
 func newTestRouter(store Store) *gin.Engine {
+	return newTestRouterWith(store, &fakeTxReader{}, seedProjects())
+}
+
+func newTestRouterWith(store Store, txs TxReader, projects Projects) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	NewHandler(store).RegisterRoutes(r.Group("/api/v1"))
+	NewHandler(store, txs, projects).RegisterRoutes(r.Group("/api/v1"))
 	return r
 }
 
@@ -168,22 +242,35 @@ func do(r http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	return rec
 }
 
+// decodeError pulls the {"error": "..."} envelope out of a failed response.
+func decodeError(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var body struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("invalid error body %q: %v", rec.Body, err)
+	}
+	return body.Error
+}
+
 func TestBudgetCRUD(t *testing.T) {
 	r := newTestRouter(newFakeStore())
 
+	// Writes answer with the derived card (contract 2.2), not the raw model.
 	rec := do(r, http.MethodPost, "/api/v1/budgets", `{"projectId":1,"amount":"40000.00","period":"Mensal"}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create: got %d, body %s", rec.Code, rec.Body)
 	}
-	var created Budget
+	var created finance.BudgetCardDTO
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if created.ID != 1 || created.Amount != "40000.00" || created.Period != "Mensal" {
-		t.Fatalf("unexpected created budget: %+v", created)
+	if created.ID != 1 || created.ProjectID != 1 || created.Amount != "40000.00" || created.Period != "Mensal" {
+		t.Fatalf("unexpected created card: %+v", created)
 	}
-	if created.AccountID != nil {
-		t.Fatalf("accountId should be null when omitted, got %d", *created.AccountID)
+	if strings.Contains(rec.Body.String(), "accountId") {
+		t.Fatalf("BudgetInput has no accountId, but the card carries it: %s", rec.Body)
 	}
 
 	if rec := do(r, http.MethodGet, "/api/v1/budgets/1", ""); rec.Code != http.StatusOK {
@@ -196,15 +283,18 @@ func TestBudgetCRUD(t *testing.T) {
 	if rec.Code != http.StatusOK || len(list) != 1 {
 		t.Fatalf("list: got %d, %d items", rec.Code, len(list))
 	}
+	if list[0].AccountID != nil {
+		t.Fatalf("create must store account_id NULL, got %v", *list[0].AccountID)
+	}
 
 	rec = do(r, http.MethodPut, "/api/v1/budgets/1", `{"projectId":1,"accountId":7,"amount":"50000.00","period":"Anual"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update: got %d, body %s", rec.Code, rec.Body)
 	}
-	var updated Budget
+	var updated finance.BudgetCardDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &updated)
-	if updated.AccountID == nil || *updated.AccountID != 7 || updated.Period != "Anual" {
-		t.Fatalf("unexpected updated budget: %+v", updated)
+	if updated.Amount != "50000.00" || updated.Period != "Anual" {
+		t.Fatalf("unexpected updated card: %+v", updated)
 	}
 
 	if rec := do(r, http.MethodDelete, "/api/v1/budgets/1", ""); rec.Code != http.StatusNoContent {
@@ -215,16 +305,22 @@ func TestBudgetCRUD(t *testing.T) {
 	}
 }
 
-func TestBudgetZeroAmountIsAllowed(t *testing.T) {
+// Unlike transactions (CHECK amount > 0), the schema tolerates a zero budget —
+// but the input does not: the mock rejects any amount that is not greater
+// than zero (validacao.ts validarBudgetInput).
+func TestBudgetZeroAmountIsRejected(t *testing.T) {
 	r := newTestRouter(newFakeStore())
 
-	// Unlike transactions (CHECK amount > 0), budgets accept zero (CHECK amount >= 0).
 	for _, body := range []string{
-		`{"projectId":1,"accountId":1,"amount":"0","period":"Mensal"}`,
-		`{"projectId":2,"accountId":1,"amount":"0.00","period":"Mensal"}`,
+		`{"projectId":1,"amount":"0","period":"Mensal"}`,
+		`{"projectId":2,"amount":"0.00","period":"Mensal"}`,
 	} {
-		if rec := do(r, http.MethodPost, "/api/v1/budgets", body); rec.Code != http.StatusCreated {
+		rec := do(r, http.MethodPost, "/api/v1/budgets", body)
+		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("zero amount %s: got %d, body %s", body, rec.Code, rec.Body)
+		}
+		if message := decodeError(t, rec); message != badAmountMessage {
+			t.Fatalf("zero amount %s: message %q", body, message)
 		}
 	}
 }
@@ -234,15 +330,15 @@ func TestBudgetZeroAmountIsAllowed(t *testing.T) {
 func TestBudgetAmountIsReturnedAsStored(t *testing.T) {
 	r := newTestRouter(newFakeStore())
 
-	rec := do(r, http.MethodPost, "/api/v1/budgets", `{"projectId":1,"accountId":1,"amount":"7500","period":"Mensal"}`)
-	var created Budget
+	rec := do(r, http.MethodPost, "/api/v1/budgets", `{"projectId":1,"amount":"7500","period":"Mensal"}`)
+	var created finance.BudgetCardDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &created)
 	if rec.Code != http.StatusCreated || created.Amount != "7500.00" {
 		t.Fatalf("create: got %d amount %q, want 201 and %q", rec.Code, created.Amount, "7500.00")
 	}
 
-	rec = do(r, http.MethodPut, "/api/v1/budgets/1", `{"projectId":1,"accountId":1,"amount":"8000","period":"Mensal"}`)
-	var updated Budget
+	rec = do(r, http.MethodPut, "/api/v1/budgets/1", `{"projectId":1,"amount":"8000","period":"Mensal"}`)
+	var updated finance.BudgetCardDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &updated)
 	if rec.Code != http.StatusOK || updated.Amount != "8000.00" {
 		t.Fatalf("update: got %d amount %q, want 200 and %q", rec.Code, updated.Amount, "8000.00")
@@ -263,44 +359,36 @@ func TestBudgetAmountIsReturnedAsStored(t *testing.T) {
 	}
 }
 
-// accountId is optional: a budget belongs to a project, and tying it to a bank
-// account is US12 (Could Have). Omitted and explicit null both mean "no account".
-func TestBudgetAccountIsOptional(t *testing.T) {
-	r := newTestRouter(newFakeStore())
+// BudgetInput has no accountId (contract 2.2): creates store NULL and no write
+// can attach or clear an account, so an account set out of band survives an edit.
+func TestBudgetAccountIsNotAnInputField(t *testing.T) {
+	store := newFakeStore()
+	r := newTestRouter(store)
 
-	cases := []struct {
-		name, body string
-	}{
-		{"omitted", `{"projectId":1,"amount":"100.00","period":"Mensal"}`},
-		{"explicit null", `{"projectId":2,"accountId":null,"amount":"100.00","period":"Mensal"}`},
+	rec := do(r, http.MethodPost, "/api/v1/budgets", `{"projectId":1,"accountId":9,"amount":"100.00","period":"Mensal"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: got %d, body %s", rec.Code, rec.Body)
 	}
-	for i, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			rec := do(r, http.MethodPost, "/api/v1/budgets", tc.body)
-			var b Budget
-			_ = json.Unmarshal(rec.Body.Bytes(), &b)
-			if rec.Code != http.StatusCreated || b.AccountID != nil {
-				t.Fatalf("got %d accountId %v, want 201 and null (body %s)", rec.Code, b.AccountID, rec.Body)
-			}
-			if b.ID != int64(i+1) {
-				t.Fatalf("unexpected id %d", b.ID)
-			}
-		})
+	if strings.Contains(rec.Body.String(), "accountId") {
+		t.Fatalf("card must not carry accountId: %s", rec.Body)
+	}
+	created, err := store.Get(context.Background(), 1)
+	if err != nil || created.AccountID != nil {
+		t.Fatalf("create must ignore accountId and store NULL, got %v (%v)", created.AccountID, err)
 	}
 
-	// PUT replaces the whole resource, so omitting accountId clears it again.
-	rec := do(r, http.MethodPut, "/api/v1/budgets/1", `{"projectId":1,"accountId":4,"amount":"100.00","period":"Mensal"}`)
-	var withAccount Budget
-	_ = json.Unmarshal(rec.Body.Bytes(), &withAccount)
-	if rec.Code != http.StatusOK || withAccount.AccountID == nil || *withAccount.AccountID != 4 {
-		t.Fatalf("attach account: got %d accountId %v", rec.Code, withAccount.AccountID)
+	five := int64(5)
+	created.AccountID = &five
+	if err := store.Update(context.Background(), created); err != nil {
+		t.Fatal(err)
 	}
-
-	rec = do(r, http.MethodPut, "/api/v1/budgets/1", `{"projectId":1,"amount":"100.00","period":"Mensal"}`)
-	var cleared Budget
-	_ = json.Unmarshal(rec.Body.Bytes(), &cleared)
-	if rec.Code != http.StatusOK || cleared.AccountID != nil {
-		t.Fatalf("clear account: got %d accountId %v", rec.Code, cleared.AccountID)
+	rec = do(r, http.MethodPut, "/api/v1/budgets/1", `{"projectId":1,"amount":"150.00","period":"Mensal"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update: got %d, body %s", rec.Code, rec.Body)
+	}
+	kept, err := store.Get(context.Background(), 1)
+	if err != nil || kept.AccountID == nil || *kept.AccountID != 5 {
+		t.Fatalf("update must not touch account_id, got %v (%v)", kept.AccountID, err)
 	}
 }
 
@@ -311,8 +399,12 @@ func TestBudgetConflictOnSameProjectAndPeriod(t *testing.T) {
 	if rec := do(r, http.MethodPost, "/api/v1/budgets", body); rec.Code != http.StatusCreated {
 		t.Fatalf("first create: got %d", rec.Code)
 	}
-	if rec := do(r, http.MethodPost, "/api/v1/budgets", body); rec.Code != http.StatusConflict {
+	rec := do(r, http.MethodPost, "/api/v1/budgets", body)
+	if rec.Code != http.StatusConflict {
 		t.Fatalf("duplicate project+period: got %d, body %s", rec.Code, rec.Body)
+	}
+	if message := decodeError(t, rec); message != "Reforço Escolar já tem um orçamento mensal." {
+		t.Fatalf("duplicate message: %q", message)
 	}
 	// Same project, different period is fine.
 	other := `{"projectId":1,"accountId":1,"amount":"40000.00","period":"Anual"}`
@@ -322,9 +414,22 @@ func TestBudgetConflictOnSameProjectAndPeriod(t *testing.T) {
 }
 
 func TestBudgetListFilter(t *testing.T) {
-	r := newTestRouter(newFakeStore())
-	do(r, http.MethodPost, "/api/v1/budgets", `{"projectId":1,"accountId":5,"amount":"100.00","period":"Mensal"}`)
+	store := newFakeStore()
+	r := newTestRouter(store)
+	do(r, http.MethodPost, "/api/v1/budgets", `{"projectId":1,"amount":"100.00","period":"Mensal"}`)
 	do(r, http.MethodPost, "/api/v1/budgets", `{"projectId":2,"amount":"200.00","period":"Anual"}`)
+
+	// accountId is not an input field any more, so the account filter is fed
+	// by attaching one out of band.
+	five := int64(5)
+	first, err := store.Get(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.AccountID = &five
+	if err := store.Update(context.Background(), first); err != nil {
+		t.Fatal(err)
+	}
 
 	cases := []struct {
 		query string
@@ -357,7 +462,9 @@ func TestBudgetValidation(t *testing.T) {
 	}{
 		{"missing projectId", http.MethodPost, "/api/v1/budgets", `{"accountId":1,"amount":"10.00","period":"Mensal"}`, http.StatusBadRequest},
 		{"projectId zero", http.MethodPost, "/api/v1/budgets", `{"projectId":0,"accountId":1,"amount":"10.00","period":"Mensal"}`, http.StatusBadRequest},
-		{"accountId zero", http.MethodPost, "/api/v1/budgets", `{"projectId":1,"accountId":0,"amount":"10.00","period":"Mensal"}`, http.StatusBadRequest},
+		{"projectId as string", http.MethodPost, "/api/v1/budgets", `{"projectId":"1","amount":"10.00","period":"Mensal"}`, http.StatusBadRequest},
+		{"projectId fractional", http.MethodPost, "/api/v1/budgets", `{"projectId":1.5,"amount":"10.00","period":"Mensal"}`, http.StatusBadRequest},
+		{"missing amount", http.MethodPost, "/api/v1/budgets", `{"projectId":1,"period":"Mensal"}`, http.StatusBadRequest},
 		{"missing period", http.MethodPost, "/api/v1/budgets", `{"projectId":1,"accountId":1,"amount":"10.00"}`, http.StatusBadRequest},
 		{"invalid period", http.MethodPost, "/api/v1/budgets", `{"projectId":1,"accountId":1,"amount":"10.00","period":"Trimestral"}`, http.StatusBadRequest},
 		{"negative amount", http.MethodPost, "/api/v1/budgets", `{"projectId":1,"accountId":1,"amount":"-10.00","period":"Mensal"}`, http.StatusBadRequest},
