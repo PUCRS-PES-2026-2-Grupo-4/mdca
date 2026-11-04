@@ -289,7 +289,7 @@ function GestaoProjetos() {
       header: 'Fim',
       render: (row) => celulaOuPlaceholder(row.dataFim),
     },
-    { key: 'educandos', header: 'Educ.', align: 'center' },
+    { key: 'educandos', header: 'Educ.', align: 'center', render: (row) => celulaOuPlaceholder(row.totalParticipantes.toString()) },
     {
       key: 'acoes',
       header: '',

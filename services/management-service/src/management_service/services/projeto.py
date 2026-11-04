@@ -134,10 +134,18 @@ class ProjetoService:
 
     @staticmethod
     def listar_projetos() -> list[dict]:
+        # sql = """
+        #     SELECT
+        #         p.id, p.nome, p.tipo, p.data_inicio, p.data_fim, p.total_participantes,
+        #         f.nome AS financiador_nome
+        #     FROM projeto p
+        #     LEFT JOIN financiador f ON p.financiador_cnpj = f.cnpj
+        #     ORDER BY p.data_inicio DESC;
+        # """
         sql = """
             SELECT
-                p.id, p.nome, p.tipo, p.data_inicio, p.data_fim,
-                f.nome AS financiador_nome
+                p.id, p.nome, p.tipo, p.data_inicio, p.data_fim, p.total_participantes,
+                f.cnpj AS financiador_cnpj
             FROM projeto p
             LEFT JOIN financiador f ON p.financiador_cnpj = f.cnpj
             ORDER BY p.data_inicio DESC;

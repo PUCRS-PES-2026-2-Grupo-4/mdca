@@ -70,7 +70,7 @@ def buscar_projeto(projeto_id: int) -> dict:
     return ProjetoService.buscar_projeto_por_id(projeto_id)
 
 
-@projeto_router.get("/", response_model=list[ProjetoListResponse])
+@projeto_router.get("/", response_model=list[ProjetoResponse])
 def listar_projetos() -> list[dict]:
     return ProjetoService.listar_projetos()
 

@@ -61,7 +61,7 @@ from management_service.schemas.equipe import (
     EquipeListResponse,
     FuncionarioImput,
     FuncionarioCreate,
-    FinanciadorUpdate,
+    FuncionarioUpdate,
 )
 __all__ = [
     "AtividadeBase",
@@ -118,5 +118,5 @@ __all__ = [
     "EquipeListResponse",
     "FuncionarioImput",
     "FuncionarioCreate",
-    "FinanciadorUpdate",
+    "FuncionarioUpdate",
 ]

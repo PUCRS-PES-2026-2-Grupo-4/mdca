@@ -2,7 +2,7 @@ from fastapi import APIRouter, status
 
 from management_service.schemas import (
     AtividadeCreate,
-    AtividadeListResponse,
+    #AtividadeListResponse,
     AtividadeResponse,
     AtividadeUpdate,
     ParticipacaoPessoaAtividadeCreate,
@@ -28,9 +28,9 @@ def buscar_atividade(atividade_id: int) -> dict:
     return AtividadeService.buscar_atividade_por_id(atividade_id)
 
 
-@router.get("/projeto/{projeto_id}", response_model=list[AtividadeListResponse])
-def listar_atividades_por_projeto(projeto_id: int) -> list[dict]:
-    return AtividadeService.listar_atividades_por_projeto(projeto_id)
+# @router.get("/projeto/{projeto_id}", response_model=list[AtividadeListResponse])
+# def listar_atividades_por_projeto(projeto_id: int) -> list[dict]:
+#     return AtividadeService.listar_atividades_por_projeto(projeto_id)
 
 
 @router.patch("/{atividade_id}", response_model=AtividadeResponse)
