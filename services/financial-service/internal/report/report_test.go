@@ -80,6 +80,7 @@ func TestWriteCSVNeutralizesFormulas(t *testing.T) {
 			{"-2+3"},
 			{"@cmd"},
 			{"\tTab"},
+			{"\rCR"},
 			{"normal = text"},
 			{struct{ X string }{"=x"}}, // default branch uses %v
 		},
@@ -92,6 +93,7 @@ func TestWriteCSVNeutralizesFormulas(t *testing.T) {
 		"'-2+3\n" +
 		"'@cmd\n" +
 		"'\tTab\n" +
+		"\"'\rCR\"\n" +
 		"normal = text\n" +
 		"{=x}\n"
 	if out != want {

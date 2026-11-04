@@ -2,17 +2,19 @@ package transaction
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/date"
@@ -81,19 +83,24 @@ var (
 // now is the clock used for the file name; tests replace it.
 var now = time.Now
 
+// maxExportRows bounds one export (memory and file size); larger results
+// must be narrowed with filters. Tests lower it.
+var maxExportRows = 50000
+
 // ExportInput is the body of POST /transactions/export: the filters, columns
 // and format chosen on the Relatórios screen. Every filter is optional; an
 // empty list means "no restriction".
 type ExportInput struct {
-	Format        string   `json:"format" enums:"csv,xlsx" example:"xlsx"`
-	From          string   `json:"from" example:"2026-08-01"`
-	To            string   `json:"to" example:"2026-08-31"`
-	ProjectIDs    []int64  `json:"projectIds"`
-	CategoryIDs   []int64  `json:"categoryIds"`
-	Types         []string `json:"types" example:"entrada,saida"`
-	Statuses      []string `json:"statuses" example:"pago"`
-	Columns       []string `json:"columns" example:"date,description,type,amount"`
-	IncludeTotals bool     `json:"includeTotals"`
+	Format      string   `json:"format" enums:"csv,xlsx" example:"xlsx"`
+	From        string   `json:"from" example:"2026-08-01"`
+	To          string   `json:"to" example:"2026-08-31"`
+	ProjectIDs  []int64  `json:"projectIds"`
+	CategoryIDs []int64  `json:"categoryIds"`
+	Types       []string `json:"types" example:"entrada,saida"`
+	Statuses    []string `json:"statuses" example:"pago"`
+	Columns     []string `json:"columns" example:"date,description,type,amount"`
+	// IncludeTotals defaults to true, like the screen's checkbox.
+	IncludeTotals *bool `json:"includeTotals"`
 }
 
 // exportRequest is a validated ExportInput.
@@ -108,7 +115,7 @@ type exportRequest struct {
 // with the chosen columns in the chosen order, as a CSV or XLSX download named
 // relatorio-<Y-m-d-H-i-s>.<format>.
 // @Summary Exporta lançamentos (relatório)
-// @Description Gera um arquivo CSV ou XLSX com os lançamentos que atendem aos filtros, nas colunas e na ordem pedidas. Com includeTotals, acrescenta os totais por categoria e por projeto (lançamentos cancelados não entram nos totais).
+// @Description Gera um arquivo CSV ou XLSX com os lançamentos que atendem aos filtros, nas colunas e na ordem pedidas. Com includeTotals (padrão true), acrescenta os totais por categoria e por projeto (lançamentos cancelados não entram nos totais). Limite de 50000 lançamentos por arquivo.
 // @Tags transactions
 // @Accept json
 // @Produce text/csv
@@ -116,6 +123,7 @@ type exportRequest struct {
 // @Param body body ExportInput true "Filtros, colunas e formato"
 // @Success 200 {file} file "Arquivo do relatório (Content-Disposition: attachment)"
 // @Failure 400 {object} ErrorResponse
+// @Failure 422 {object} ErrorResponse
 // @Failure 500 {object} ErrorResponse
 // @Router /api/v1/transactions/export [post]
 func (h *Handler) export(c *gin.Context) {
@@ -124,9 +132,15 @@ func (h *Handler) export(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	req.filter.Limit = maxExportRows + 1
 	rows, err := h.store.List(ctx, req.filter)
 	if err != nil {
 		writeError(c, err)
+		return
+	}
+	if len(rows) > maxExportRows {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": fmt.Sprintf(
+			"O relatório passa de %d lançamentos. Refine os filtros.", maxExportRows)})
 		return
 	}
 
@@ -154,8 +168,12 @@ func (h *Handler) export(c *gin.Context) {
 	tables := []report.Table{transactionsTable(rows, req.columns, projectNames, attachmentCounts)}
 	if req.includeTotals {
 		tables = append(tables,
-			totalsTable("Categoria", rows, func(row DetailRow) string { return row.CategoryName }),
-			totalsTable("Projeto", rows, func(row DetailRow) string { return projectLabel(row.ProjectID, projectNames) }),
+			totalsTable("Categoria", rows,
+				func(row DetailRow) int64 { return row.CategoryID },
+				func(row DetailRow) string { return row.CategoryName }),
+			totalsTable("Projeto", rows,
+				func(row DetailRow) int64 { return row.ProjectID },
+				func(row DetailRow) string { return projectLabel(row.ProjectID, projectNames) }),
 		)
 	}
 
@@ -241,7 +259,7 @@ func readExportInput(c *gin.Context) (exportRequest, bool) {
 		return req, false
 	}
 	req.columns = columns
-	req.includeTotals = in.IncludeTotals
+	req.includeTotals = in.IncludeTotals == nil || *in.IncludeTotals
 	return req, true
 }
 
@@ -317,54 +335,70 @@ func exportCell(row DetailRow, column string, projectNames map[int64]string, att
 	}
 }
 
-// totalsTable sums the exported rows by group (category or project), one
-// column per type plus the balance (entradas − saídas − planejados, as in
-// the service's metrics). Cancelled rows contribute nothing.
-func totalsTable(groupHeader string, rows []DetailRow, groupOf func(DetailRow) string) report.Table {
-	type totals struct{ income, expenses, planned, balance int64 }
-	byGroup := map[string]*totals{}
-	var overall totals
+// totalsTable sums the exported rows by group (category or project id), one
+// column per type plus Saldo = Entradas − Saídas. Every listed status counts
+// (filter statuses to "pago" for realized totals) except cancelado, which
+// contributes nothing, as everywhere in the service. Groups are sorted by
+// label in Portuguese collation, then by id (distinct projects may share a
+// name); the last line is the overall total.
+func totalsTable(groupHeader string, rows []DetailRow, idOf func(DetailRow) int64, labelOf func(DetailRow) string) report.Table {
+	type totals struct {
+		id                        int64
+		label                     string
+		income, expenses, planned int64
+	}
+	byGroup := map[int64]*totals{}
+	overall := totals{label: "Total geral"}
 	for _, row := range rows {
-		tx := toTxRow(row.Transaction)
-		if !tx.Active() {
+		if row.Status == finance.StatusCancelado {
 			continue
 		}
-		group := groupOf(row)
-		sums := byGroup[group]
+		id := idOf(row)
+		sums := byGroup[id]
 		if sums == nil {
-			sums = &totals{}
-			byGroup[group] = sums
+			sums = &totals{id: id, label: labelOf(row)}
+			byGroup[id] = sums
 		}
+		cents := amountCents(row)
 		for _, target := range []*totals{sums, &overall} {
-			switch tx.Type {
+			switch row.Type {
 			case finance.TypeEntrada:
-				target.income += tx.AmountCents
+				target.income += cents
 			case finance.TypeSaida:
-				target.expenses += tx.AmountCents
+				target.expenses += cents
 			case finance.TypePlanejado:
-				target.planned += tx.AmountCents
+				target.planned += cents
 			}
-			target.balance += tx.Sign()
 		}
 	}
 
-	groups := make([]string, 0, len(byGroup))
-	for group := range byGroup {
-		groups = append(groups, group)
+	groups := make([]*totals, 0, len(byGroup))
+	for _, sums := range byGroup {
+		groups = append(groups, sums)
 	}
-	sort.Strings(groups)
+	collator := collate.New(language.BrazilianPortuguese, collate.IgnoreCase)
+	slices.SortFunc(groups, func(a, b *totals) int {
+		if order := collator.CompareString(a.label, b.label); order != 0 {
+			return order
+		}
+		if order := strings.Compare(a.label, b.label); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.id, b.id)
+	})
 
-	line := func(name string, sums totals) []any {
-		return []any{name, report.Money(sums.income), report.Money(sums.expenses), report.Money(sums.planned), report.Money(sums.balance)}
+	line := func(sums *totals) []any {
+		return []any{sums.label, report.Money(sums.income), report.Money(sums.expenses),
+			report.Money(sums.planned), report.Money(sums.income - sums.expenses)}
 	}
 	table := report.Table{
 		Headers: []string{groupHeader, "Entradas", "Saídas", "Planejado", "Saldo"},
 		Rows:    make([][]any, 0, len(groups)+1),
 	}
-	for _, group := range groups {
-		table.Rows = append(table.Rows, line(group, *byGroup[group]))
+	for _, sums := range groups {
+		table.Rows = append(table.Rows, line(sums))
 	}
-	table.Rows = append(table.Rows, line("Total", overall))
+	table.Rows = append(table.Rows, line(&overall))
 	return table
 }
 

@@ -138,7 +138,7 @@ func mustOK(t *testing.T, rec *httptest.ResponseRecorder) {
 func TestExportFiltersReachStore(t *testing.T) {
 	store := seededExportStore()
 	body := `{"format":"csv","from":"2026-08-01","to":"2026-08-31","projectIds":[1,2],"categoryIds":[1,2],` +
-		`"types":["entrada","saida"],"statuses":["pago","pendente"],"columns":["description"]}`
+		`"types":["entrada","saida"],"statuses":["pago","pendente"],"columns":["description"],"includeTotals":false}`
 	rec := postExport(t, store, newFakeProjects(), body)
 	mustOK(t, rec)
 
@@ -177,8 +177,9 @@ func TestExportWithoutFiltersHasEmptyFilter(t *testing.T) {
 	store := seededExportStore()
 	rec := postExport(t, store, newFakeProjects(), `{"format":"csv"}`)
 	mustOK(t, rec)
-	if !reflect.DeepEqual(store.lastFilter, Filter{}) {
-		t.Fatalf("filter = %+v, want zero Filter", store.lastFilter)
+	// Only the row cap is set: maxExportRows+1 detects an oversized export.
+	if !reflect.DeepEqual(store.lastFilter, Filter{Limit: maxExportRows + 1}) {
+		t.Fatalf("filter = %+v, want only the row cap", store.lastFilter)
 	}
 	if rows := csvTables(t, rec.Body.String())[0]; len(rows) != 6 {
 		t.Fatalf("want header + 5 rows, got %q", rows)
@@ -219,7 +220,7 @@ func TestExportHeadersXLSX(t *testing.T) {
 }
 
 func TestExportDefaultColumns(t *testing.T) {
-	body := `{"format":"csv","from":"2026-08-01","to":"2026-08-31"}`
+	body := `{"format":"csv","from":"2026-08-01","to":"2026-08-31","includeTotals":false}`
 	rec := postExport(t, seededExportStore(), newFakeProjects(), body)
 	mustOK(t, rec)
 	tables := csvTables(t, rec.Body.String())
@@ -300,15 +301,15 @@ var (
 	wantCategoryTotals = [][]string{
 		{"Categoria", "Entradas", "Saídas", "Planejado", "Saldo"},
 		{"Categoria 1", "1500.50", "0.00", "0.00", "1500.50"},
-		{"Categoria 2", "0.00", "300.00", "200.00", "-500.00"},
-		{"Total", "1500.50", "300.00", "200.00", "1000.50"},
+		{"Categoria 2", "0.00", "300.00", "200.00", "-300.00"},
+		{"Total geral", "1500.50", "300.00", "200.00", "1200.50"},
 	}
 	wantProjectTotals = [][]string{
 		{"Projeto", "Entradas", "Saídas", "Planejado", "Saldo"},
 		{"Futsal Comunitário", "0.00", "300.00", "0.00", "-300.00"},
-		{"Projeto 3", "0.00", "0.00", "200.00", "-200.00"},
+		{"Projeto 3", "0.00", "0.00", "200.00", "0.00"},
 		{"Reforço Escolar", "1500.50", "0.00", "0.00", "1500.50"},
-		{"Total", "1500.50", "300.00", "200.00", "1000.50"},
+		{"Total geral", "1500.50", "300.00", "200.00", "1200.50"},
 	}
 )
 
@@ -340,8 +341,8 @@ func TestExportIncludeTotalsProjectFallback(t *testing.T) {
 		{"Projeto", "Entradas", "Saídas", "Planejado", "Saldo"},
 		{"Projeto 1", "1500.50", "0.00", "0.00", "1500.50"},
 		{"Projeto 2", "0.00", "300.00", "0.00", "-300.00"},
-		{"Projeto 3", "0.00", "0.00", "200.00", "-200.00"},
-		{"Total", "1500.50", "300.00", "200.00", "1000.50"},
+		{"Projeto 3", "0.00", "0.00", "200.00", "0.00"},
+		{"Total geral", "1500.50", "300.00", "200.00", "1200.50"},
 	})
 }
 
@@ -354,7 +355,7 @@ func TestExportEmptyResult(t *testing.T) {
 		t.Fatalf("want 3 tables, got %q", tables)
 	}
 	assertTable(t, "rows", tables[0], [][]string{{"Data", "Valor"}})
-	zeros := []string{"Total", "0.00", "0.00", "0.00", "0.00"}
+	zeros := []string{"Total geral", "0.00", "0.00", "0.00", "0.00"}
 	assertTable(t, "category totals", tables[1], [][]string{wantCategoryTotals[0], zeros})
 	assertTable(t, "project totals", tables[2], [][]string{wantProjectTotals[0], zeros})
 }
@@ -412,8 +413,8 @@ func TestExportXLSX(t *testing.T) {
 	if rows[8][0] != "Categoria 2" {
 		t.Errorf("row 9 = %q", rows[8])
 	}
-	if got, _ := file.GetCellValue(sheet, "E9", raw); got != "-500" {
-		t.Errorf("category 2 balance E9 raw = %q, want -500", got)
+	if got, _ := file.GetCellValue(sheet, "E9", raw); got != "-300" {
+		t.Errorf("category 2 balance E9 raw = %q, want -300", got)
 	}
 	if len(rows[10]) != 0 {
 		t.Errorf("row 11 should be blank, got %q", rows[10])
@@ -421,12 +422,71 @@ func TestExportXLSX(t *testing.T) {
 	if !reflect.DeepEqual(rows[11], wantProjectTotals[0]) {
 		t.Errorf("project totals header = %q", rows[11])
 	}
-	if !reflect.DeepEqual(rows[15][:1], []string{"Total"}) {
+	if !reflect.DeepEqual(rows[15][:1], []string{"Total geral"}) {
 		t.Errorf("last row = %q", rows[15])
 	}
-	if got, _ := file.GetCellValue(sheet, "E16", raw); got != "1000.5" {
-		t.Errorf("overall balance E16 raw = %q, want 1000.5", got)
+	if got, _ := file.GetCellValue(sheet, "E16", raw); got != "1200.5" {
+		t.Errorf("overall balance E16 raw = %q, want 1200.5", got)
 	}
+}
+
+func TestExportIncludeTotalsDefaultsToTrue(t *testing.T) {
+	body := `{"format":"csv","from":"2026-08-01","to":"2026-08-31","columns":["description"]}`
+	rec := postExport(t, seededExportStore(), newFakeProjects(), body)
+	mustOK(t, rec)
+	if tables := csvTables(t, rec.Body.String()); len(tables) != 3 {
+		t.Fatalf("want rows + 2 totals tables by default, got %d", len(tables))
+	}
+}
+
+func TestExportTotalsGroupByIDAndSortInPortuguese(t *testing.T) {
+	store := newFakeStore()
+	for _, tx := range []Transaction{
+		{ProjectID: 1, CategoryID: 1, Amount: "10.00"},
+		{ProjectID: 2, CategoryID: 2, Amount: "20.00"}, // same name as project 1
+		{ProjectID: 3, CategoryID: 3, Amount: "30.00"},
+		{ProjectID: 4, CategoryID: 4, Amount: "40.00"},
+	} {
+		tx.AccountID, tx.Status, tx.Type, tx.Description = 1, finance.StatusPago, finance.TypeEntrada, "x"
+		tx.Date = date.MustParse("2026-08-01")
+		store.seed(tx)
+	}
+	projects := newFakeProjects()
+	projects.names = map[int64]string{1: "Horta", 2: "Horta", 3: "Água Limpa", 4: "esporte"}
+	rec := postExport(t, &exportStore{fakeStore: store}, projects, `{"format":"csv","columns":["amount"]}`)
+	mustOK(t, rec)
+	assertTable(t, "project totals", csvTables(t, rec.Body.String())[2], [][]string{
+		{"Projeto", "Entradas", "Saídas", "Planejado", "Saldo"},
+		{"Água Limpa", "30.00", "0.00", "0.00", "30.00"},
+		{"esporte", "40.00", "0.00", "0.00", "40.00"},
+		{"Horta", "10.00", "0.00", "0.00", "10.00"},
+		{"Horta", "20.00", "0.00", "0.00", "20.00"},
+		{"Total geral", "100.00", "0.00", "0.00", "100.00"},
+	})
+}
+
+func TestExportTooManyRowsIs422(t *testing.T) {
+	previous := maxExportRows
+	maxExportRows = 3
+	t.Cleanup(func() { maxExportRows = previous })
+
+	store := seededExportStore()
+	rec := postExport(t, store, newFakeProjects(), `{"format":"xlsx"}`)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("got %d, body %s", rec.Code, rec.Body)
+	}
+	if got, want := decodeError(t, rec), "O relatório passa de 3 lançamentos. Refine os filtros."; got != want {
+		t.Fatalf("error = %q, want %q", got, want)
+	}
+	if store.lastFilter.Limit != 4 {
+		t.Fatalf("Limit = %d, want 4", store.lastFilter.Limit)
+	}
+	if rec.Header().Get("Content-Disposition") != "" {
+		t.Fatal("no file expected")
+	}
+
+	maxExportRows = 5 // exactly at the cap is fine
+	mustOK(t, postExport(t, seededExportStore(), newFakeProjects(), `{"format":"csv"}`))
 }
 
 func TestExportValidation(t *testing.T) {

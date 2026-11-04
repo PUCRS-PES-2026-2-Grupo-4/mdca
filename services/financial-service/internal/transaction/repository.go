@@ -29,6 +29,8 @@ type Filter struct {
 	Statuses    []string
 	From        *date.Date
 	To          *date.Date
+	// Limit caps the rows returned by List (0 = no cap).
+	Limit int
 }
 
 // DetailRow is a transaction joined with the display names the detail DTO
@@ -131,6 +133,9 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]DetailRow, error) {
 	rows := []DetailRow{}
 	q := applyFilter(r.selectDetail(), f).
 		OrderExpr("transactions.date DESC, transactions.id DESC")
+	if f.Limit > 0 {
+		q = q.Limit(f.Limit)
+	}
 	if err := q.Scan(ctx, &rows); err != nil {
 		return nil, fmt.Errorf("list transactions: %w", err)
 	}

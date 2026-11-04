@@ -442,19 +442,23 @@ button sends the screen's choices; the response is the file itself.
 | `types`         | Tipo                                     | `entrada`, `saida`, `planejado`                                           |
 | `statuses`      | Status                                   | `pago`, `pendente`, `cancelado`                                           |
 | `columns`       | Colunas (checked ones, in screen order)  | non-empty, no repeats, from `date, description, type, amount, category, project, account, partner, status, attachments, recurrence`; absent → the screen's default (`date, description, type, amount, category, project, status`) |
-| `includeTotals` | "Incluir totais por categoria e projeto" | default `false`                                                           |
+| `includeTotals` | "Incluir totais por categoria e projeto" | default `true` (the checkbox starts checked)                               |
 
 - Rows follow the same order as `GET /transactions/search` (date desc, id desc). Headers and enum values
   use the screen's labels (`Data`, `Descrição`, `Entrada`, `Saída`, `Pago`, …); `recurrence` is the
   frequency (`Mensal`, …) or `Não`; `attachments` is the file count; `project` falls back to
   `Projeto <id>` when the management service is down.
 - CSV: UTF-8 with BOM, comma-separated, amounts as decimal strings (`1500.50`), dates `dd/mm/yyyy`;
-  text cells starting with `=`, `+`, `-`, `@` get a leading `'` (formula injection).
+  text cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading `'` (formula injection).
   XLSX (`excelize`): one sheet `Relatório`, amounts as numbers (`#,##0.00`), dates as date cells.
 - With `includeTotals`, two tables follow the rows, each after a blank row: totals by category and by
-  project, with `Entradas`, `Saídas`, `Planejado`, `Saldo` (entradas − saídas − planejados) and a `Total`
-  line. Cancelled transactions are listed but do not count in the totals, as in the search metrics.
-- Errors: `400 { "error": … }` for a malformed body or any rule above.
+  project (grouped by id, sorted by name in pt-BR collation), with `Entradas`, `Saídas`, `Planejado`,
+  `Saldo` (= Entradas − Saídas) and a `Total geral` line. The totals sum every listed status except
+  `cancelado` (listed, but counts for nothing, as everywhere in the service); unlike the Lançamentos
+  cards, pending rows are included — send `statuses: ["pago"]` for realized totals.
+- At most 50 000 transactions per file: a larger result answers `422` ("Refine os filtros").
+- Errors: `400 { "error": … }` for a malformed body (including trailing content) or any rule above;
+  `422` over the row cap.
 
 ---
 
