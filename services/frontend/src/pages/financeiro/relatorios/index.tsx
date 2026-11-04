@@ -1,44 +1,48 @@
+import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { ChangeEvent } from 'react'
+import { mensagemDeErro } from '../../../api/client/index.ts'
+import type { StatusLancamento, TipoLancamento } from '../../../api/services/financeiro/lancamentos/types.ts'
+import { exportarRelatorio } from '../../../api/services/financeiro/relatorios/exportar-relatorio.ts'
+import type { ColunaDeRelatorio, FormatoDeRelatorio } from '../../../api/services/financeiro/relatorios/types.ts'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
 import { PageHeader } from '../../../components/layout/page-header'
-const PROJETOS = ['Geral', 'Reforço Escolar', 'Futsal Comunitário', 'Inclusão Digital', 'Saúde em Movimento']
+import { baixarArquivo } from '../../../lib/baixar-arquivo.ts'
+import { useReferencias } from '../use-referencias.ts'
 
-const CATEGORIAS = [
-  'Doações',
-  'Patrocínio',
-  'Editais',
-  'Serviços',
-  'Eventos',
-  'Pessoal',
-  'Infra',
-  'Marketing',
-  'Operações',
-  'Material',
+type Opcao<T> = { valor: T; rotulo: string }
+
+const TIPOS: Opcao<TipoLancamento>[] = [
+  { valor: 'entrada', rotulo: 'Entrada' },
+  { valor: 'saida', rotulo: 'Saída' },
+  { valor: 'planejado', rotulo: 'Planejado' },
 ]
-const TIPOS = ['Entrada', 'Saída', 'Planejado']
-const STATUS = ['Pago', 'Pendente', 'Cancelado']
+const STATUS: Opcao<StatusLancamento>[] = [
+  { valor: 'pago', rotulo: 'Pago' },
+  { valor: 'pendente', rotulo: 'Pendente' },
+  { valor: 'cancelado', rotulo: 'Cancelado' },
+]
 
-type Coluna = { nome: string; ativa: boolean }
+type Coluna = { chave: ColunaDeRelatorio; nome: string; ativa: boolean }
 
 const COLUNAS_INICIAIS: Coluna[] = [
-  { nome: 'Data', ativa: true },
-  { nome: 'Descrição', ativa: true },
-  { nome: 'Tipo', ativa: true },
-  { nome: 'Valor', ativa: true },
-  { nome: 'Categoria', ativa: true },
-  { nome: 'Projeto', ativa: true },
-  { nome: 'Conta', ativa: false },
-  { nome: 'Parceiro', ativa: false },
-  { nome: 'Status', ativa: true },
-  { nome: 'Anexos', ativa: false },
-  { nome: 'Recorrência', ativa: false },
+  { chave: 'data', nome: 'Data', ativa: true },
+  { chave: 'descricao', nome: 'Descrição', ativa: true },
+  { chave: 'tipo', nome: 'Tipo', ativa: true },
+  { chave: 'valor', nome: 'Valor', ativa: true },
+  { chave: 'categoria', nome: 'Categoria', ativa: true },
+  { chave: 'projeto', nome: 'Projeto', ativa: true },
+  { chave: 'conta', nome: 'Conta', ativa: false },
+  { chave: 'parceiro', nome: 'Parceiro', ativa: false },
+  { chave: 'status', nome: 'Status', ativa: true },
+  { chave: 'anexos', nome: 'Anexos', ativa: false },
+  { chave: 'recorrencia', nome: 'Recorrência', ativa: false },
 ]
 
-const FORMATOS = [
-  { id: 'csv', rotulo: 'CSV' },
-  { id: 'xlsx', rotulo: '.xlsx' },
-  { id: 'pdf', rotulo: 'PDF' },
+const FORMATOS: { id: FormatoDeRelatorio | 'pdf'; rotulo: string; disponivel: boolean }[] = [
+  { id: 'csv', rotulo: 'CSV', disponivel: true },
+  { id: 'xlsx', rotulo: '.xlsx', disponivel: true },
+  { id: 'pdf', rotulo: 'PDF', disponivel: false },
 ]
 
 const MODELOS_SALVOS = ['Prestação de contas mensal', 'Receitas por parceiro', 'Modelo 3', 'Modelo 4']
@@ -118,7 +122,12 @@ function lerData(texto: string): Date | null {
   return confere ? data : null
 }
 
-function alternar(lista: string[], item: string) {
+// "dd/mm/aaaa" (já validado por lerData) → "aaaa-mm-dd", o formato da API.
+function paraIso(texto: string): string {
+  return texto.trim().split('/').reverse().join('-')
+}
+
+function alternar<T>(lista: T[], item: T) {
   return lista.includes(item) ? lista.filter((i) => i !== item) : [...lista, item]
 }
 
@@ -180,23 +189,31 @@ function Chip({ label, selecionado, onClick }: { label: string; selecionado: boo
   )
 }
 
-function GrupoDeChips({
+function GrupoDeChips<T extends string | number>({
   titulo,
   itens,
   selecionados,
   onToggle,
+  carregando = false,
 }: {
   titulo: string
-  itens: string[]
-  selecionados: string[]
-  onToggle: (item: string) => void
+  itens: Opcao<T>[]
+  selecionados: T[]
+  onToggle: (item: T) => void
+  carregando?: boolean
 }) {
   return (
     <div className="space-y-3">
       <h3 className="text-xs font-semibold uppercase tracking-widest text-base-content/50">{titulo}</h3>
       <div className="flex flex-wrap gap-2">
+        {carregando && <span className="text-sm text-base-content/50">Carregando…</span>}
         {itens.map((item) => (
-          <Chip key={item} label={item} selecionado={selecionados.includes(item)} onClick={() => onToggle(item)} />
+          <Chip
+            key={item.valor}
+            label={item.rotulo}
+            selecionado={selecionados.includes(item.valor)}
+            onClick={() => onToggle(item.valor)}
+          />
         ))}
       </div>
     </div>
@@ -234,13 +251,30 @@ export default function FinanceiroRelatorios() {
   const [passo, setPasso] = useState(0)
   const [de, setDe] = useState('01/08/2026')
   const [ate, setAte] = useState('31/08/2026')
-  const [projetos, setProjetos] = useState<string[]>([])
-  const [categorias, setCategorias] = useState<string[]>([])
-  const [tipos, setTipos] = useState<string[]>([])
-  const [status, setStatus] = useState<string[]>(['Pago'])
+  const [projetos, setProjetos] = useState<number[]>([])
+  const [categorias, setCategorias] = useState<number[]>([])
+  const [tipos, setTipos] = useState<TipoLancamento[]>([])
+  const [status, setStatus] = useState<StatusLancamento[]>(['pago'])
   const [colunas, setColunas] = useState<Coluna[]>(COLUNAS_INICIAIS)
-  const [formato, setFormato] = useState('csv')
+  const [incluirTotais, setIncluirTotais] = useState(true)
+  const [formato, setFormato] = useState<FormatoDeRelatorio>('csv')
   const [erroExportar, setErroExportar] = useState<string>()
+
+  // Projetos e categorias vêm da API: o filtro manda ids.
+  const referencias = useReferencias()
+  const opcoesDeProjeto = (referencias.projetos ?? []).map((p) => ({ valor: p.id, rotulo: p.nome }))
+  const opcoesDeCategoria = (referencias.categorias ?? []).map((c) => ({ valor: c.id, rotulo: c.nome }))
+  const carregandoReferencias = !referencias.erro && (!referencias.projetos || !referencias.categorias)
+
+  const exportar = useMutation({
+    mutationFn: exportarRelatorio,
+    onSuccess: ({ blob, nome }) => {
+      baixarArquivo(blob, nome)
+      showToast(`Relatório gerado: ${nome}`)
+    },
+    onError: (erro) => showToast(mensagemDeErro(erro), 'error'),
+  })
+
 
   const colunasAtivas = colunas.filter((c) => c.ativa)
 
@@ -265,6 +299,21 @@ export default function FinanceiroRelatorios() {
 
   const dataDe = lerData(de)
   const dataAte = lerData(ate)
+
+  const aoExportar = () => {
+    if (!dataDe || !dataAte) return
+    exportar.mutate({
+      formato,
+      de: paraIso(de),
+      ate: paraIso(ate),
+      projetoIds: projetos,
+      categoriaIds: categorias,
+      tipos,
+      status,
+      colunas: colunasAtivas.map((c) => c.chave),
+      incluirTotais,
+    })
+  }
 
   const avancarCriterios = () => {
     if (!dataDe || !dataAte) {
@@ -364,16 +413,26 @@ export default function FinanceiroRelatorios() {
 
               <GrupoDeChips
                 titulo="Projetos"
-                itens={PROJETOS}
+                itens={opcoesDeProjeto}
                 selecionados={projetos}
+                carregando={carregandoReferencias}
                 onToggle={(i) => setProjetos((l) => alternar(l, i))}
               />
               <GrupoDeChips
                 titulo="Categorias"
-                itens={CATEGORIAS}
+                itens={opcoesDeCategoria}
                 selecionados={categorias}
+                carregando={carregandoReferencias}
                 onToggle={(i) => setCategorias((l) => alternar(l, i))}
               />
+              {referencias.erro && (
+                <p role="alert" className="text-sm text-error">
+                  Não foi possível carregar projetos e categorias.{' '}
+                  <button type="button" className="link" onClick={referencias.tentarDeNovo}>
+                    Tentar de novo
+                  </button>
+                </p>
+              )}
               <GrupoDeChips
                 titulo="Tipo"
                 itens={TIPOS}
@@ -436,7 +495,12 @@ export default function FinanceiroRelatorios() {
               </ul>
 
               <label className="flex items-center gap-2 text-sm text-base-content/70">
-                <input type="checkbox" defaultChecked className="checkbox checkbox-secondary checkbox-xs" />
+                <input
+                  type="checkbox"
+                  checked={incluirTotais}
+                  onChange={(e) => setIncluirTotais(e.target.checked)}
+                  className="checkbox checkbox-secondary checkbox-xs"
+                />
                 Incluir totais por categoria e projeto no final
               </label>
 
@@ -471,7 +535,9 @@ export default function FinanceiroRelatorios() {
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => setFormato(f.id)}
+                      disabled={!f.disponivel}
+                      title={f.disponivel ? undefined : 'Em breve'}
+                      onClick={() => f.id !== 'pdf' && setFormato(f.id)}
                       className={`btn rounded-xl ${
                         formato === f.id
                           ? 'btn-secondary text-secondary-content'
@@ -523,11 +589,11 @@ export default function FinanceiroRelatorios() {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    showToast(`Relatório ${FORMATOS.find((f) => f.id === formato)?.rotulo} gerado.`)
-                  }
+                  onClick={aoExportar}
+                  disabled={exportar.isPending}
                   className="btn btn-secondary text-secondary-content flex-1 rounded-xl"
                 >
+                  {exportar.isPending && <span className="loading loading-spinner loading-sm" />}
                   ⬇ Exportar
                 </button>
               </div>

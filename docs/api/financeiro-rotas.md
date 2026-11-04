@@ -527,7 +527,7 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `orcamentos/remover-orcamento.ts`               | `DELETE /budgets/{id}`                   |
 | `referencias/listar-*.ts`                       | `GET /categories`, `/accounts`, `/partners`, `/projects` |
 | `pendencias/exportar-pendencias-ics.ts`         | `GET /transactions/pending/export.ics`   |
-| (Relatórios — "Exportar Relatório")             | `POST /transactions/export`              |
+| `relatorios/exportar-relatorio.ts`              | `POST /transactions/export`              |
 | `lancamentos/restaurar-lancamento.ts`           | `POST /transactions/{id}/restoration`    |
 | `auditoria/buscar-auditoria.ts`                 | `GET /audit-log/search`                  |
 

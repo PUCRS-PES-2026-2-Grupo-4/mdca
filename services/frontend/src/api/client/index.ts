@@ -46,6 +46,11 @@ export type OpcoesDeRequisicao = {
   signal?: AbortSignal
 }
 
+export type OpcoesDeDownload = OpcoesDeRequisicao & {
+  metodo?: 'GET' | 'POST'
+  corpo?: unknown
+}
+
 export type ArquivoBaixado = {
   blob: Blob
   /** Nome sugerido pelo servidor (`Content-Disposition`), se houver. */
@@ -219,9 +224,13 @@ export const api = {
     return comoJson<Resposta>(await requisitar(caminho, { ...opcoes, metodo: 'POST', corpo: formulario }))
   },
 
-  /** Baixa uma resposta que não é JSON (ex.: um `.ics`). */
-  async baixar(caminho: string, opcoes: OpcoesDeRequisicao = {}): Promise<ArquivoBaixado> {
-    const resposta = await requisitar(caminho, { ...opcoes, metodo: 'GET' })
+  /**
+   * Baixa uma resposta que não é JSON (ex.: um `.ics`). Por padrão é um `GET`;
+   * com `metodo: 'POST'`, o `corpo` vai como JSON (ex.: os filtros de um relatório).
+   */
+  async baixar(caminho: string, opcoes: OpcoesDeDownload = {}): Promise<ArquivoBaixado> {
+    const { metodo = 'GET', corpo, ...resto } = opcoes
+    const resposta = await requisitar(caminho, { ...resto, metodo, corpo })
 
     return { blob: await resposta.blob(), nome: nomeDoArquivo(resposta) }
   },
