@@ -1,131 +1,3 @@
--- ==========================================
--- TABELAS PRINCIPAIS E HERANÇAS
--- ==========================================
-
-CREATE TABLE IF NOT EXISTS pessoa (
-    cpf VARCHAR(14) PRIMARY KEY,
-    nascimento DATE,
-    raca VARCHAR(50),
-    estado_civil VARCHAR(50),
-    nome VARCHAR(100),
-    sexo VARCHAR(20),
-    telefone_fixo VARCHAR(20),
-    celular VARCHAR(20),
-    email VARCHAR(100),
-    identidade_rg VARCHAR(20),
-    identidade_emissao DATE,
-    identidade_orgao VARCHAR(20),
-    pis VARCHAR(20),
-    endereco_cep VARCHAR(10),
-    endereco_bairro VARCHAR(100),
-    endereco_numero VARCHAR(10),
-    nome_pai VARCHAR(100),
-    nome_mae VARCHAR(100),
-    escolaridade_nivel VARCHAR(50),
-    escolaridade_instituicao VARCHAR(100),
-    escolaridade_curso VARCHAR(100)
-);
-
-CREATE TABLE IF NOT EXISTS funcionario (
-    cpf VARCHAR(14) PRIMARY KEY,
-    cnpj VARCHAR(18),
-    ctps VARCHAR(30),
-    FOREIGN KEY (cpf) REFERENCES pessoa(cpf)
-);
-
-CREATE TABLE IF NOT EXISTS educando (
-    cpf VARCHAR(14) PRIMARY KEY,
-    situacao_socioeconomica VARCHAR(40),
-    num_pessoas_familia INT,
-    renda_familiar DECIMAL(10,2),
-    programa_transferencia VARCHAR(100),
-    tipo_moradia VARCHAR(50),
-    motivo_ingresso VARCHAR(255),
-    FOREIGN KEY (cpf) REFERENCES pessoa(cpf)
-);
-
-CREATE TABLE IF NOT EXISTS educando_doenca_cronica (
-    id SERIAL PRIMARY KEY,
-    educando_cpf VARCHAR(14),
-    nome_doenca VARCHAR(100),
-    medicamento_continuo VARCHAR(255),
-    observacoes TEXT,
-    FOREIGN KEY (educando_cpf) REFERENCES educando(cpf)
-);
-
-CREATE TABLE IF NOT EXISTS responsavel (
-    cpf VARCHAR(14) PRIMARY KEY,
-    nome VARCHAR(100),
-    rg VARCHAR(20),
-    profissao VARCHAR(100),
-    tipo_trabalho VARCHAR(100),
-    local_trabalho VARCHAR(100),
-    telefone_trabalho VARCHAR(20),
-    escolaridade VARCHAR(100)
-);
-
--- ==========================================
--- ENTIDADES DE PROJETO E ATIVIDADES
--- ==========================================
-
-CREATE TABLE IF NOT EXISTS financiador (
-    cnpj VARCHAR(18) PRIMARY KEY,
-    representante VARCHAR(100),
-    telefone VARCHAR(20),
-    nome VARCHAR(100),
-    endereco_cep VARCHAR(10),
-    endereco_bairro VARCHAR(100),
-    endereco_numero VARCHAR(10)
-);
-
-CREATE TABLE IF NOT EXISTS projeto (
-    id SERIAL PRIMARY KEY,
-    nome VARCHAR(100),
-    data_inicio DATE,
-    data_fim DATE,
-    tipo VARCHAR(50),
-    financiador_cnpj VARCHAR(18),
-    FOREIGN KEY (financiador_cnpj) REFERENCES financiador(cnpj)
-);
-
-CREATE TABLE IF NOT EXISTS atividade (
-    id SERIAL PRIMARY KEY,
-    titulo VARCHAR(100),
-    data_hora TIMESTAMP,
-    projeto_id INT,
-    FOREIGN KEY (projeto_id) REFERENCES projeto(id)
-);
-
--- ==========================================
--- TABELAS DE RELACIONAMENTO
--- ==========================================
-
-CREATE TABLE IF NOT EXISTS participacao_pessoa_atividade (
-    pessoa_cpf VARCHAR(14),
-    atividade_id INT,
-    presenca BOOLEAN,
-    PRIMARY KEY (pessoa_cpf, atividade_id),
-    FOREIGN KEY (pessoa_cpf) REFERENCES pessoa(cpf),
-    FOREIGN KEY (atividade_id) REFERENCES atividade(id)
-);
-
-CREATE TABLE IF NOT EXISTS participacao_pessoa_projeto (
-    pessoa_cpf VARCHAR(14),
-    projeto_id INT,
-    PRIMARY KEY (pessoa_cpf, projeto_id),
-    FOREIGN KEY (pessoa_cpf) REFERENCES pessoa(cpf),
-    FOREIGN KEY (projeto_id) REFERENCES projeto(id)
-);
-
-CREATE TABLE IF NOT EXISTS responsabilidade (
-    educando_cpf VARCHAR(14),
-    responsavel_cpf VARCHAR(14),
-    vinculo VARCHAR(50),
-    PRIMARY KEY (educando_cpf, responsavel_cpf),
-    FOREIGN KEY (educando_cpf) REFERENCES educando(cpf),
-    FOREIGN KEY (responsavel_cpf) REFERENCES responsavel(cpf)
-);
-
 -- =========================================================
 -- EXAMPLE DATA CREATION!!!
 -- =========================================================
@@ -249,25 +121,29 @@ INSERT INTO pessoa (
 -- =========================================================
 
 INSERT INTO funcionario (
-    cpf, cnpj, ctps
+    cpf, tipo, cnpj, ctps
 ) VALUES
 (
     '111.111.111-11',
+    'clt',
     '12.345.678/0001-01',
     '1234567/001'
 ),
 (
     '222.222.222-22',
+    'clt',
     '12.345.678/0001-01',
     '2345678/002'
 ),
 (
     '555.555.555-55',
+    'pj',
     '98.765.432/0001-02',
     '3456789/003'
 ),
 (
     '666.666.666-66',
+    'voluntario',
     '98.765.432/0001-02',
     '4567890/004'
 );
@@ -278,12 +154,16 @@ INSERT INTO funcionario (
 -- =========================================================
 
 INSERT INTO educando (
-    cpf, situacao_socioeconomica, num_pessoas_familia,
+    cpf, status, data_ingresso, observacoes,
+    situacao_socioeconomica, num_pessoas_familia,
     renda_familiar, programa_transferencia, tipo_moradia,
     motivo_ingresso
 ) VALUES
 (
     '333.333.333-33',
+    'ativo',
+    CURRENT_DATE - INTERVAL '8 months',
+    'Participa das atividades no contraturno escolar.',
     'Baixa renda',
     4,
     1800.00,
@@ -293,6 +173,9 @@ INSERT INTO educando (
 ),
 (
     '444.444.444-44',
+    'ativo',
+    CURRENT_DATE - INTERVAL '7 months',
+    'Acompanhamento pedagógico mensal.',
     'Baixa renda',
     5,
     2200.00,
@@ -302,6 +185,9 @@ INSERT INTO educando (
 ),
 (
     '777.777.777-77',
+    'ativo',
+    CURRENT_DATE - INTERVAL '6 months',
+    'Encaminhado pela rede de assistência social.',
     'Vulnerabilidade social',
     6,
     1600.00,
@@ -311,6 +197,9 @@ INSERT INTO educando (
 ),
 (
     '999.999.999-99',
+    'inativo',
+    CURRENT_DATE - INTERVAL '5 months',
+    'Afastada temporariamente por mudança de endereço.',
     'Baixa renda',
     3,
     1950.00,
@@ -321,34 +210,7 @@ INSERT INTO educando (
 
 
 -- =========================================================
--- 4. DOENÇAS CRÔNICAS DOS EDUCANDOS
--- =========================================================
-
-INSERT INTO educando_doenca_cronica (
-    educando_cpf, nome_doenca, medicamento_continuo, observacoes
-) VALUES
-(
-    '333.333.333-33',
-    'Asma',
-    'Budesonida',
-    'Utilizar medicação conforme orientação médica.'
-),
-(
-    '444.444.444-44',
-    'Rinite crônica',
-    'Loratadina',
-    'Crises mais frequentes durante o inverno.'
-),
-(
-    '777.777.777-77',
-    'Dermatite atópica',
-    'Hidratante dermatológico',
-    'Evitar produtos que causem irritação na pele.'
-);
-
-
--- =========================================================
--- 5. RESPONSÁVEIS
+-- 4. RESPONSÁVEIS
 -- =========================================================
 
 INSERT INTO responsavel (
@@ -438,7 +300,7 @@ INSERT INTO responsavel (
 
 
 -- =========================================================
--- 6. FINANCIADORES
+-- 5. FINANCIADORES
 -- =========================================================
 
 INSERT INTO financiador (
@@ -475,7 +337,7 @@ INSERT INTO financiador (
 
 
 -- =========================================================
--- 7. PROJETOS
+-- 6. PROJETOS
 -- =========================================================
 
 INSERT INTO projeto (
@@ -484,39 +346,39 @@ INSERT INTO projeto (
 (
     1,
     'Esporte e Cidadania',
-    '2026-01-15',
-    '2026-12-15',
+    CURRENT_DATE - INTERVAL '60 days',
+    CURRENT_DATE + INTERVAL '305 days',
     'Projeto',
     '11.222.333/0001-10'
 ),
 (
     2,
     'Reforço Escolar',
-    '2026-02-01',
-    '2026-11-30',
+    CURRENT_DATE - INTERVAL '45 days',
+    CURRENT_DATE + INTERVAL '290 days',
     'Programas',
     '22.333.444/0001-20'
 ),
 (
     3,
     'Tecnologia para o Futuro',
-    '2026-03-01',
-    '2026-12-20',
+    CURRENT_DATE - INTERVAL '30 days',
+    CURRENT_DATE + INTERVAL '300 days',
     'Projeto',
     '33.444.555/0001-30'
 ),
 (
     4,
     'Arte e Cultura',
-    '2026-02-15',
-    '2026-10-30',
+    CURRENT_DATE - INTERVAL '50 days',
+    CURRENT_DATE + INTERVAL '275 days',
     'Serviços públicos',
     '11.222.333/0001-10'
 );
 
 
 -- =========================================================
--- 8. ATIVIDADES
+-- 7. ATIVIDADES
 -- =========================================================
 
 INSERT INTO atividade (
@@ -525,55 +387,55 @@ INSERT INTO atividade (
 (
     1,
     'Treino de Futebol',
-    '2026-10-05 14:00:00',
+    CURRENT_DATE + INTERVAL '2 days 14 hours',
     1
 ),
 (
     2,
     'Oficina de Vôlei',
-    '2026-10-07 14:00:00',
+    CURRENT_DATE + INTERVAL '4 days 14 hours',
     1
 ),
 (
     3,
     'Aula de Matemática',
-    '2026-10-06 09:00:00',
+    CURRENT_DATE + INTERVAL '3 days 9 hours',
     2
 ),
 (
     4,
     'Aula de Português',
-    '2026-10-08 09:00:00',
+    CURRENT_DATE + INTERVAL '5 days 9 hours',
     2
 ),
 (
     5,
     'Introdução à Programação',
-    '2026-10-10 10:00:00',
+    CURRENT_DATE + INTERVAL '7 days 10 hours',
     3
 ),
 (
     6,
     'Oficina de Robótica',
-    '2026-10-17 10:00:00',
+    CURRENT_DATE + INTERVAL '14 days 10 hours',
     3
 ),
 (
     7,
     'Oficina de Teatro',
-    '2026-10-12 15:00:00',
+    CURRENT_DATE + INTERVAL '9 days 15 hours',
     4
 ),
 (
     8,
     'Oficina de Música',
-    '2026-10-19 15:00:00',
+    CURRENT_DATE + INTERVAL '16 days 15 hours',
     4
 );
 
 
 -- =========================================================
--- 9. PARTICIPAÇÃO PESSOA / ATIVIDADE
+-- 8. PARTICIPAÇÃO PESSOA / ATIVIDADE
 -- =========================================================
 
 INSERT INTO participacao_pessoa_atividade (
@@ -611,7 +473,7 @@ INSERT INTO participacao_pessoa_atividade (
 
 
 -- =========================================================
--- 10. PARTICIPAÇÃO PESSOA / PROJETO
+-- 9. PARTICIPAÇÃO PESSOA / PROJETO
 -- =========================================================
 
 INSERT INTO participacao_pessoa_projeto (
@@ -641,7 +503,7 @@ INSERT INTO participacao_pessoa_projeto (
 
 
 -- =========================================================
--- 11. RESPONSABILIDADES
+-- 10. RESPONSABILIDADES
 -- =========================================================
 
 INSERT INTO responsabilidade (
@@ -690,7 +552,7 @@ INSERT INTO responsabilidade (
 
 
 -- =========================================================
--- 12. AJUSTE DAS SEQUÊNCIAS
+-- 11. AJUSTE DAS SEQUÊNCIAS
 -- =========================================================
 -- Necessário porque projeto e atividade receberam IDs
 -- explicitamente.
@@ -703,9 +565,4 @@ SELECT setval(
 SELECT setval(
     pg_get_serial_sequence('atividade', 'id'),
     COALESCE((SELECT MAX(id) FROM atividade), 1)
-);
-
-SELECT setval(
-    pg_get_serial_sequence('educando_doenca_cronica', 'id'),
-    COALESCE((SELECT MAX(id) FROM educando_doenca_cronica), 1)
 );

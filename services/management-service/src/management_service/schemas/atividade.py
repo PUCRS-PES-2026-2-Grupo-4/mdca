@@ -38,12 +38,16 @@ class AtividadeResponse(BaseModel):
     projetoNome: str
 
 
-class AtividadeListResponse(BaseModel):
+class AtividadeSummaryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     titulo: str
     dataHora: datetime
+    projetoId: int
+    projetoNome: str
+    totalParticipantes: int
+    totalPresentes: int
 
 
 class ParticipacaoPessoaAtividadeCreate(BaseModel):

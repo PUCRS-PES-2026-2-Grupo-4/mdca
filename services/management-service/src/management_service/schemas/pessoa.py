@@ -1,6 +1,9 @@
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+TipoFuncionario = Literal["clt", "pj", "voluntario"]
 
 
 class PessoaBase(BaseModel):
@@ -59,7 +62,27 @@ class PessoaUpdate(BaseModel):
 
 
 class PessoaResponse(PessoaBase):
-    pass
+    
+    nascimento: date | None = None
+    raca: str 
+    estadoCivil: str 
+    nome: str 
+    sexo: str 
+    telefoneFixo: str 
+    celular: str 
+    email: EmailStr | None = None
+    identidadeRg: str 
+    identidadeEmissao: date | None = None
+    identidadeOrgao: str 
+    pis: str 
+    enderecoCep: str 
+    enderecoBairro: str 
+    enderecoNumero: str 
+    nomePai: str 
+    nomeMae: str 
+    escolaridadeNivel: str 
+    escolaridadeInstituicao: str 
+    escolaridadeCurso: str 
 
 
 class PessoaListResponse(BaseModel):
@@ -69,65 +92,3 @@ class PessoaListResponse(BaseModel):
     nome: str
     email: EmailStr | None = None
     celular: str | None = None
-
-
-class FuncionarioBase(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    cnpj: str | None = Field(None, max_length=18)
-    ctps: str | None = Field(None, max_length=30)
-
-
-class FuncionarioCreate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    pessoa: PessoaCreate
-    funcionario: FuncionarioBase
-
-
-class FuncionarioUpdate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    pessoa: PessoaUpdate | None = None
-    funcionario: FuncionarioBase | None = None
-
-
-class FuncionarioResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    cpf: str
-    nome: str
-    nascimento: date | None = None
-    raca: str | None = None
-    estadoCivil: str | None = None
-    sexo: str | None = None
-    telefoneFixo: str | None = None
-    celular: str | None = None
-    email: EmailStr | None = None
-    identidadeRg: str | None = None
-    identidadeEmissao: date | None = None
-    identidadeOrgao: str | None = None
-    pis: str | None = None
-    enderecoCep: str | None = None
-    enderecoBairro: str | None = None
-    enderecoNumero: str | None = None
-    nomePai: str | None = None
-    nomeMae: str | None = None
-    escolaridade_nivel: str | None = None
-    escolaridadeInstituicao: str | None = None
-    escolaridadeCurso: str | None = None
-    cnpj: str | None = None
-    ctps: str | None = None
-
-
-class FuncionarioListResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    cpf: str
-    nome: str
-    email: EmailStr | None = None
-    celular: str | None = None
-    escolaridadeNivel: str | None = None
-    escolaridadeCurso: str | None = None
-    ctps: str | None = None
-    cnpj: str | None = None

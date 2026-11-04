@@ -3,7 +3,6 @@ from management_service.services.atividade import (
     ParticipacaoPessoaAtividadeService,
 )
 from management_service.services.educando import (
-    DoencaCronicaService,
     EducandoService,
     ResponsabilidadeService,
     ResponsavelService,
@@ -20,7 +19,6 @@ __all__ = [
     "EducandoService",
     "ResponsavelService",
     "ResponsabilidadeService",
-    "DoencaCronicaService",
     "FinanciadorService",
     "ProjetoService",
     "ParticipacaoPessoaProjetoService",

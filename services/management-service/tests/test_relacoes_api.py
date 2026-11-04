@@ -45,49 +45,6 @@ class TestResponsabilidadesAPI:
         assert response.json()["error"]["code"] == "CONFLICT"
 
 
-class TestDoencasCronicasAPI:
-    DOENCA = {
-        "id": 7,
-        "educando_cpf": EDUCANDO_CPF,
-        "nome_doenca": "Asma",
-        "medicamento_continuo": "Salbutamol",
-        "observacoes": "Nova observação",
-    }
-
-    @patch("management_service.api.educandos.DoencaCronicaService.buscar_doenca_cronica")
-    @patch("management_service.api.educandos.DoencaCronicaService.atualizar_doenca_cronica")
-    def test_atualizar_envia_apenas_campos_informados(
-        self, mock_atualizar: MagicMock, mock_buscar: MagicMock, client: TestClient
-    ) -> None:
-        mock_buscar.return_value = self.DOENCA
-
-        response = client.patch("/doencas-cronicas/7", json={"observacoes": "Nova observação"})
-
-        assert response.status_code == 200
-        assert response.json() == self.DOENCA
-        mock_atualizar.assert_called_once_with(7, {"observacoes": "Nova observação"})
-
-    @patch("management_service.api.educandos.DoencaCronicaService.atualizar_doenca_cronica")
-    def test_atualizar_inexistente_retorna_404(self, mock_atualizar: MagicMock, client: TestClient) -> None:
-        mock_atualizar.side_effect = NotFoundError("Doença crônica", "99")
-
-        response = client.patch("/doencas-cronicas/99", json={"observacoes": "x"})
-
-        assert response.status_code == 404
-
-    @patch("management_service.api.educandos.DoencaCronicaService.buscar_doenca_cronica")
-    @patch("management_service.api.educandos.DoencaCronicaService.adicionar_doenca_cronica")
-    def test_adicionar_retorna_doenca(self, mock_adicionar: MagicMock, mock_buscar: MagicMock, client: TestClient) -> None:
-        mock_adicionar.return_value = 7
-        mock_buscar.return_value = self.DOENCA
-
-        response = client.post("/doencas-cronicas/", json={"educando_cpf": EDUCANDO_CPF, "nome_doenca": "Asma"})
-
-        assert response.status_code == 201
-        assert response.json()["id"] == 7
-        mock_adicionar.assert_called_once_with(EDUCANDO_CPF, "Asma", None, None)
-
-
 class TestParticipacoesProjetoAPI:
     @patch("management_service.api.projetos.ParticipacaoPessoaProjetoService.buscar_participacao")
     @patch("management_service.api.projetos.ParticipacaoPessoaProjetoService.vincular_pessoa_projeto")

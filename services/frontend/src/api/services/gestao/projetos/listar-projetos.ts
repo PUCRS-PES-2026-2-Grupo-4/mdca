@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { Projeto} from './types.ts'
-import { isoParaBR } from '../../../../lib/format.ts'
+//import { isoParaBR } from '../../../../lib/format.ts'
 
 export async function lerProjetos(): Promise<Projeto[]> {
     const headers:Headers = new Headers()
@@ -20,8 +20,8 @@ export async function lerProjetos(): Promise<Projeto[]> {
         }
         return res.json()
     }).then(res => {return res as Projeto[]})
-    /* GS: Não faço ideia se é a maneira padrão de fazer conversão, mas é funcional e necessita de ponto e vírgula então gostei*/
-    .then(res => res.map((pro => {pro.dataFim = isoParaBR(pro.data_fim); pro.dataInicio = isoParaBR(pro.data_inicio); pro.financiadorCnpj = pro.financiador_cnpj; return pro})))
+    // /* GS: Não faço ideia se é a maneira padrão de fazer conversão, mas é funcional e necessita de ponto e vírgula então gostei*/
+    // .then(res => res.map((pro => {pro.dataFim = isoParaBR(pro.data_fim); pro.dataInicio = isoParaBR(pro.data_inicio); pro.financiadorCnpj = pro.financiador_cnpj; return pro})))
 }
 
 export function projetosQueryOptions(/* Aqui vão os filtros quando tiver*/) {

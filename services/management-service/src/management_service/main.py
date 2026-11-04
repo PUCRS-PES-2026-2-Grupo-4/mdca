@@ -7,7 +7,6 @@ from fastapi.responses import JSONResponse
 
 from management_service.api import (
     atividades_router,
-    doenca_router,
     educandos_router,
     financiadores_router,
     funcionarios_router,
@@ -82,7 +81,6 @@ app.include_router(funcionarios_router)
 app.include_router(educandos_router)
 app.include_router(responsavel_router)
 app.include_router(responsabilidade_router)
-app.include_router(doenca_router)
 app.include_router(financiadores_router)
 app.include_router(projeto_router)
 app.include_router(participacao_projeto_router)
