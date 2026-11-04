@@ -61,6 +61,13 @@ class ProjetoBase(CamelBaseModel):
     tipo: str | None = Field(None, max_length=50)
     financiador_cnpj: str | None = Field(None, pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
 
+# Schema para capturar os query parameters
+class ProjetoFiltros(CamelBaseModel):
+    nome: str | None = None
+    tipo: str | None = None
+    data_inicio_min: date | None = None
+    data_fim_max: date | None = None
+    financiador_id: int | None = None
 
 #Complemento
 class ProjetoImput(CamelBaseModel):

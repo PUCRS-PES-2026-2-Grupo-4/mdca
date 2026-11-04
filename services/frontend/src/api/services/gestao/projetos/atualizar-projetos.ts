@@ -21,7 +21,7 @@ export async function atualizarProjeto(idParaAtualizar : number, projetoAtualiza
     const request: RequestInfo = new Request(
         `http://localhost:8081/projetos/${idParaAtualizar}`,
         {
-            method: 'PATCH',
+            method: 'PUT',
             headers: headers,
             body: body
         }

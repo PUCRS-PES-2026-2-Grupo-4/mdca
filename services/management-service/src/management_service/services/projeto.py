@@ -5,6 +5,8 @@ from management_service.core.exceptions import ConflictError, DatabaseError, Not
 from management_service.core.logging import get_logger
 from management_service.db.connection import get_cursor
 
+from management_service.core.filters import check_if_matches_filter
+
 logger = get_logger(__name__)
 
 
@@ -132,7 +134,7 @@ class ProjetoService:
         return dict(res)
 
     @staticmethod
-    def listar_projetos() -> list[dict]:
+    def listar_projetos(filtros: dict = {}) -> list[dict]:
         # sql = """
         #     SELECT
         #         p.id, p.nome, p.tipo, p.data_inicio, p.data_fim, p.total_participantes,
@@ -152,7 +154,7 @@ class ProjetoService:
         with get_cursor(commit=False) as cur:
             cur.execute(sql)
             res = cur.fetchall()
-        return [dict(r) for r in res]
+        return [dict(r) for r in res if check_if_matches_filter(r, filtros)]
 
     @staticmethod
     def atualizar_projeto(projeto_id: int, dados_projeto: dict) -> bool:
