@@ -21,22 +21,20 @@ import { criarProjeto } from '../../../api/services/gestao/projetos/criar-projet
 import { removerProjeto } from '../../../api/services/gestao/projetos/remover-projetos.ts'
 import { atualizarProjeto } from '../../../api/services/gestao/projetos/atualizar-projetos.ts'
 import type { Projeto, NovoProjeto } from '../../../api/services/gestao/projetos/types.ts'
+import { financiadoresQueryOptions } from '../../../api/services/gestao/projetos/listar-financiadores.ts'
+//import type { Financiador } from '../../../api/services/gestao/projetos/types.ts'
 
-type Financiador = {
-  cnpj: string
-  nome: string
-}
 
-const financiadoresDisponiveis: Financiador[] = [
-  { cnpj: '11.111.111/0001-11', nome: 'Instituto Apoiar' },
-  { cnpj: '22.222.222/0001-22', nome: 'Fundação Crescer' },
-  { cnpj: '33.333.333/0001-33', nome: 'Amigos da Comunidade' },
-]
+// const financiadoresDisponiveis: Financiador[] = [
+//   { cnpj: '11.111.111/0001-11', nome: 'Instituto Apoiar' },
+//   { cnpj: '22.222.222/0001-22', nome: 'Fundação Crescer' },
+//   { cnpj: '33.333.333/0001-33', nome: 'Amigos da Comunidade' },
+// ]
 
-function obterNomeFinanciador(cnpj?: string): string | undefined {
-  if (!cnpj) return undefined
-  return financiadoresDisponiveis.find((financiador) => financiador.cnpj === cnpj)?.nome
-}
+// function obterNomeFinanciador(cnpj?: string): string | undefined {
+//   if (!cnpj) return undefined
+//   return financiadoresDisponiveis.find((financiador) => financiador.cnpj === cnpj)?.nome
+// }
 
 // Placeholder visual único para qualquer célula sem valor
 function celulaOuPlaceholder(valor?: string) {
@@ -49,10 +47,10 @@ const tipoOptions = [
   { value: 'Serviços públicos', label: 'Serviços públicos' },
 ]
 
-const financiadorOptions = financiadoresDisponiveis.map((financiador) => ({
-  value: financiador.cnpj,
-  label: financiador.nome,
-}))
+// const financiadorOptions = financiadoresDisponiveis.map((financiador) => ({
+//   value: financiador.cnpj,
+//   label: financiador.nome,
+// }))
 
 type ProjetoFormState = {
   nome: string
@@ -114,7 +112,11 @@ function GestaoProjetos() {
 
   // GS: usando chamdas do back
   const { data: projetos = [] } = useQuery(projetosQueryOptions())
-
+  const { data: financiadoresDisponiveis = [] } = useQuery(financiadoresQueryOptions())
+  const financiadorOptions = financiadoresDisponiveis.map((financiador) => ({
+    value: financiador.cnpj,
+    label: financiador.nome,
+  }))
   // GS: ACHO que isso serve para forçar um novo request com dados atualizados
   //GF: pelo que entendi isso faz uma busca e diz se as queries da tela estao desatualizadas, mas ainda precisa usar o mutation pra fazer o request em si
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['gerencia', 'projetos'] })
@@ -281,7 +283,7 @@ function GestaoProjetos() {
     {
       key: 'financiador',
       header: 'Financiador',
-      render: (row) => celulaOuPlaceholder(obterNomeFinanciador(row.financiadorCnpj)),
+      render: (row) => celulaOuPlaceholder(financiadoresDisponiveis.find((financiador) => financiador.cnpj === row.financiadorCnpj)?.nome),
     },
     { key: 'dataInicio', header: 'Início' },
     {

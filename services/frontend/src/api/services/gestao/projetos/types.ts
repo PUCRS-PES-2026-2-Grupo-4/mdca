@@ -15,3 +15,8 @@ export type NovoProjeto = {
     tipo: string
     financiadorCnpj?: string | undefined
 }
+
+export type Financiador = {
+    nome: string
+    cnpj: string
+}

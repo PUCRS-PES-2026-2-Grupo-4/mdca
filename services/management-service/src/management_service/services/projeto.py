@@ -116,9 +116,8 @@ class ProjetoService:
     def buscar_projeto_por_id(projeto_id: int) -> dict:
         sql = """
             SELECT
-                p.id, p.nome, p.data_inicio, p.data_fim, p.tipo,
-                f.cnpj AS financiador_cnpj, f.nome AS financiador_nome,
-                f.representante AS financiador_representante
+                p.id, p.nome, p.tipo, p.data_inicio, p.data_fim, p.total_participantes,
+                f.cnpj AS financiador_cnpj
             FROM projeto p
             LEFT JOIN financiador f ON p.financiador_cnpj = f.cnpj
             WHERE p.id = %s;
