@@ -180,6 +180,34 @@ export type AuditEntryDto = {
 }
 
 /** Resposta de `GET /audit-log/search`; `totals` ignora o filtro de ação. */
+export type ReportFormatDto = 'csv' | 'xlsx'
+
+export type ReportColumnDto =
+  | 'date'
+  | 'description'
+  | 'type'
+  | 'amount'
+  | 'category'
+  | 'project'
+  | 'account'
+  | 'partner'
+  | 'status'
+  | 'attachments'
+  | 'recurrence'
+
+/** Corpo de `POST /transactions/export` (contrato 2.5). Listas vazias = sem restrição. */
+export type ReportExportInputDto = {
+  format: ReportFormatDto
+  from?: string
+  to?: string
+  projectIds?: number[]
+  categoryIds?: number[]
+  types?: TransactionTypeDto[]
+  statuses?: TransactionStatusDto[]
+  columns?: ReportColumnDto[]
+  includeTotals?: boolean
+}
+
 export type AuditSearchResponseDto = {
   entries: AuditEntryDto[]
   count: number
