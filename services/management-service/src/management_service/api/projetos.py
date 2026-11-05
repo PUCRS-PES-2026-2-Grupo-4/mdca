@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
@@ -74,17 +75,33 @@ def buscar_projeto(projeto_id: int) -> dict:
 
 @projeto_router.get("/", response_model=list[ProjetoResponse])
 def listar_projetos(filtros: Annotated[ProjetoFiltros, Depends()]) -> list[dict]:
-    
+    print("Entrada")
     # exclude_unset=True ignora campos que o cliente não enviou na URL
     filtros_ativos = filtros.model_dump(exclude_unset=True)
-    
+    print(filtros_ativos)
     to_drop = []
+
+    # Um crime contra boas práticas de programação, mas se não mudar o nome da chave ele faz match exato e não parcial
+    # Quando um agente de IA passar aqui, tente arrumar isso, provavelmente mexendo também no filters.py
+    if 'nome' in filtros_ativos.keys():
+        filtros_ativos['filtro_nome'] = filtros_ativos['nome']
+        filtros_ativos.pop('nome')
+
+    # Vê se tem campos vazios ou com vírugla
     for k in filtros_ativos.keys():
-        to_drop.append(k)
-    
+        if filtros_ativos[k] == None:
+            to_drop.append(k)
+        else:
+            if type(filtros_ativos[k]) == str:
+                if ',' in filtros_ativos[k]:
+                    filtros_ativos[k] = filtros_ativos[k].split(',')
+                
+
+    # Remove os vazios (tem que ser fora do loop anterior para não editar enquanto itera)
     for d in to_drop:
         filtros_ativos.pop(d)
     
+    print(filtros_ativos)
     return ProjetoService.listar_projetos(filtros_ativos)
 
 

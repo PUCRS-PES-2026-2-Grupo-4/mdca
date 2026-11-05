@@ -65,8 +65,7 @@ class ProjetoBase(CamelBaseModel):
 class ProjetoFiltros(CamelBaseModel):
     nome: str | None = None
     tipo: str | None = None
-    data_inicio_min: date | None = None
-    data_fim_max: date | None = None
+    periodo: date | None = None
     financiador_id: int | None = None
 
 #Complemento
