@@ -69,6 +69,9 @@ func (s *fakeStore) List(_ context.Context, f Filter) ([]DetailRow, error) {
 		}
 		return rows[i].ID > rows[j].ID
 	})
+	if f.Limit > 0 && len(rows) > f.Limit {
+		rows = rows[:f.Limit]
+	}
 	return rows, nil
 }
 

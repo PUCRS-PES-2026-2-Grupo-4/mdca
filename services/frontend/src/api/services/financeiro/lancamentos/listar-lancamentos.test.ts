@@ -50,6 +50,16 @@ describe('busca de lançamentos (GET /transactions/search)', () => {
     expect((await listarLancamentos()).total).toBe(21)
   })
 
+  it('aceita um período por de/ate no lugar do mês', async () => {
+    const agosto = await listarLancamentos({ de: '2026-08-01', ate: '2026-08-31' })
+    expect(agosto.total).toBe(15)
+
+    const recorte = await listarLancamentos({ de: '2026-08-15', ate: '2026-08-22' })
+    expect(recorte.total).toBeLessThan(agosto.total)
+    expect(recorte.lancamentos.every((lancamento) => lancamento.data >= '2026-08-15')).toBe(true)
+    expect(recorte.lancamentos.every((lancamento) => lancamento.data <= '2026-08-22')).toBe(true)
+  })
+
   it('repassa o erro da API e mantém a lista anterior enquanto a nova não chega', async () => {
     armarFalha({ metodo: 'GET', caminho: '/transactions/search', status: 500, mensagem: 'banco fora do ar' })
 

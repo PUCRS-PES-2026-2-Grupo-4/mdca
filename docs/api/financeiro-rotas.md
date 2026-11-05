@@ -260,7 +260,8 @@ arrays and may be cached aggressively by the frontend.
 ### 1.6 Parceiros, Relatórios
 
 Today these are just the "under construction" screen. The names are reserved, with no contract yet, and
-are **not registered** in the service (see the plan's decisions):
+are **not registered** in the service (see the plan's decisions). The Relatórios export is a write-style
+download route, see 2.5.
 
 - `GET /pages/parceiros`
 - `GET /pages/relatorios`
@@ -406,6 +407,59 @@ The "Exportar .ics" button does nothing today.
 - `GET /transactions/pending/export.ics` → `text/calendar` (download). Accepts the same filters as
   `GET /transactions/pending/search` (1.3), so it exports exactly what the screen shows.
 
+### 2.5 Export report (Relatórios)
+
+Screen: `relatorios`, card "Exportar Relatório" (steps Critérios → Colunas → Formato). The "⬇ Exportar"
+button sends the screen's choices; the response is the file itself.
+
+- `POST /transactions/export` → `200` with the file and
+  `Content-Disposition: attachment; filename="relatorio-<Y-m-d-H-i-s>.<csv|xlsx>"`
+  (e.g. `relatorio-2026-11-04-15-30-12.xlsx`, server clock).
+- `Content-Type`: `text/csv; charset=utf-8` or
+  `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`.
+- Body (every filter optional; an absent or empty list means "no restriction"):
+
+```json
+{
+  "format": "xlsx",
+  "from": "2026-08-01",
+  "to": "2026-08-31",
+  "projectIds": [1, 2],
+  "categoryIds": [3],
+  "types": ["entrada", "saida"],
+  "statuses": ["pago"],
+  "columns": ["date", "description", "type", "amount", "category", "project", "status"],
+  "includeTotals": true
+}
+```
+
+| Field           | Screen                                   | Rule                                                                      |
+| --------------- | ---------------------------------------- | ------------------------------------------------------------------------- |
+| `format`        | Formato                                  | required, `csv` or `xlsx` (PDF is not supported yet → `400`)              |
+| `from`, `to`    | De / Até                                 | `yyyy-mm-dd`, inclusive; `from` ≤ `to`                                    |
+| `projectIds`    | Projetos                                 | positive ids                                                              |
+| `categoryIds`   | Categorias                               | positive ids                                                              |
+| `types`         | Tipo                                     | `entrada`, `saida`, `planejado`                                           |
+| `statuses`      | Status                                   | `pago`, `pendente`, `cancelado`                                           |
+| `columns`       | Colunas (checked ones, in screen order)  | non-empty, no repeats, from `date, description, type, amount, category, project, account, partner, status, attachments, recurrence`; absent → the screen's default (`date, description, type, amount, category, project, status`) |
+| `includeTotals` | "Incluir totais por categoria e projeto" | default `true` (the checkbox starts checked)                               |
+
+- Rows follow the same order as `GET /transactions/search` (date desc, id desc). Headers and enum values
+  use the screen's labels (`Data`, `Descrição`, `Entrada`, `Saída`, `Pago`, …); `recurrence` is the
+  frequency (`Mensal`, …) or `Não`; `attachments` is the file count; `project` falls back to
+  `Projeto <id>` when the management service is down.
+- CSV: UTF-8 with BOM, comma-separated, amounts as decimal strings (`1500.50`), dates `dd/mm/yyyy`;
+  text cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading `'` (formula injection).
+  XLSX (`excelize`): one sheet `Relatório`, amounts as numbers (`#,##0.00`), dates as date cells.
+- With `includeTotals`, two tables follow the rows, each after a blank row: totals by category and by
+  project (grouped by id, sorted by name in pt-BR collation), with `Entradas`, `Saídas`, `Planejado`,
+  `Saldo` (= Entradas − Saídas) and a `Total geral` line. The totals sum every listed status except
+  `cancelado` (listed, but counts for nothing, as everywhere in the service); unlike the Lançamentos
+  cards, pending rows are included — send `statuses: ["pago"]` for realized totals.
+- At most 50 000 transactions per file: a larger result answers `422` ("Refine os filtros").
+- Errors: `400 { "error": … }` for a malformed body (including trailing content) or any rule above;
+  `422` over the row cap.
+
 ---
 
 ## 3. Gaps between the frontend and the current schema
@@ -473,6 +527,7 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `orcamentos/remover-orcamento.ts`               | `DELETE /budgets/{id}`                   |
 | `referencias/listar-*.ts`                       | `GET /categories`, `/accounts`, `/partners`, `/projects` |
 | `pendencias/exportar-pendencias-ics.ts`         | `GET /transactions/pending/export.ics`   |
+| `relatorios/exportar-relatorio.ts`              | `POST /transactions/export`              |
 | `lancamentos/restaurar-lancamento.ts`           | `POST /transactions/{id}/restoration`    |
 | `auditoria/buscar-auditoria.ts`                 | `GET /audit-log/search`                  |
 
