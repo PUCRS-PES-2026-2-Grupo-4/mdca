@@ -32,7 +32,7 @@ services:
     environment:
       <<: *service-environment
       HTTP_PORT: 8080
-      AUTH_SERVICE_URL: http://auth-service:8082
+      AUTH_API_URL: http://auth-service:8082
       MANAGEMENT_SERVICE_URL: http://management-service:8081
     depends_on:
       db:
