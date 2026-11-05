@@ -16,6 +16,8 @@ export async function listarLancamentos(
   const resposta = await api.get<TransactionSearchResponseDto>('/financeiro/transactions/search', {
     query: {
       month: filtros.mes,
+      from: filtros.de,
+      to: filtros.ate,
       search: filtros.busca?.trim(),
       type: filtros.tipos,
       status: filtros.status,

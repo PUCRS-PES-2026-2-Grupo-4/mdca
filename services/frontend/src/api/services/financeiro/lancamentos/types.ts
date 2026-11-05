@@ -69,6 +69,10 @@ export type NovoLancamento = {
 export type FiltrosLancamentos = {
   /** Mês em ISO (aaaa-mm). Sem ele, a listagem traz todos os meses. */
   mes?: string
+  /** Data inicial em ISO (aaaa-mm-dd), inclusiva. Junto com `ate`, tem prioridade sobre `mes`. */
+  de?: string
+  /** Data final em ISO (aaaa-mm-dd), inclusiva. */
+  ate?: string
   /** Texto livre, casado com a descrição. */
   busca?: string
   tipos?: TipoLancamento[]

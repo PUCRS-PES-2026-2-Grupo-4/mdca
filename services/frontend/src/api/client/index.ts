@@ -225,8 +225,8 @@ export const api = {
   },
 
   /**
-   * Baixa uma resposta que não é JSON (ex.: um `.ics`). Por padrão é um `GET`;
-   * com `metodo: 'POST'`, o `corpo` vai como JSON (ex.: os filtros de um relatório).
+   * Baixa uma resposta que não é JSON (ex.: um `.ics` ou um relatório). Por padrão
+   * é um `GET`; com `metodo: 'POST'`, o `corpo` vai como JSON (ex.: os filtros do relatório).
    */
   async baixar(caminho: string, opcoes: OpcoesDeDownload = {}): Promise<ArquivoBaixado> {
     const { metodo = 'GET', corpo, ...resto } = opcoes
