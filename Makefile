@@ -19,6 +19,9 @@
 #   make migrate-management        Apply pending management-service migrations
 #   make migrate-management-down   Roll back the last management-service migration
 #   make migrate-management-status Show management-service migration status
+#   make seed             Populate every service with demo data (auth, financial, management)
+#   make seed-auth        Insert demo users (password: senha123)
+#   make seed-financial   Insert demo financial data (categories, accounts, budgets, transactions)
 #   make seed-management  Populate management-service with example data (dev/test only)
 #   make db-shell         Open psql in the Compose PostgreSQL container
 #   make reset-database   Drop all tables, then run every service's migrations
@@ -28,7 +31,7 @@
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management db-shell dbconsole reset-database swagger-auth clean
+        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed seed-auth seed-financial seed-management db-shell dbconsole reset-database swagger-auth clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -103,6 +106,24 @@ migrate-management-down:
 ## Show management-service migration status
 migrate-management-status:
 	docker compose run --rm management-migrate status
+
+## Populate every service with demo data (development only).
+## auth and financial are idempotent; management uses plain INSERTs and fails on a second run.
+seed: seed-auth seed-financial seed-management
+
+PSQL_SEED = docker compose exec -T db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -1'
+
+## Insert demo users into auth-service (password: senha123)
+seed-auth:
+	docker compose up -d --wait db
+	docker compose run --rm auth-migrate up
+	$(PSQL_SEED) < services/auth-service/seeds/demo_data.sql
+
+## Insert demo financial data (project ids match the management seed)
+seed-financial:
+	docker compose up -d --wait db
+	docker compose run --rm financial-migrate up
+	$(PSQL_SEED) < services/financial-service/seeds/demo_data.sql
 
 ## Populate management-service with example data (development only)
 seed-management:
