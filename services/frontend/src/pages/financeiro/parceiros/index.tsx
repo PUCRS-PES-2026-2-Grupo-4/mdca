@@ -1,10 +1,13 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import './styles.css'
+import { mensagemDeErro } from '../../../api/client/index.ts'
 import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
 import { criarParceiro } from '../../../api/services/financeiro/parceiros/criar-parceiro.ts'
-import type { NovoParceiro, Parceiro } from '../../../api/services/financeiro/parceiros/types.ts'
+import { parceirosDaPaginaQueryOptions } from '../../../api/services/financeiro/parceiros/listar-parceiros.ts'
+import type { Parceiro } from '../../../api/services/financeiro/parceiros/types.ts'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
+import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header'
 import Card from '../../../components/cards/card/index.tsx'
 import DataTable from '../../../components/tables/data-table/index.tsx'
@@ -15,60 +18,38 @@ import { ModalNovaContribuicao } from './modal-nova-contribuicao.tsx'
 
 const iniciais = (nome: string) => nome.trim().slice(0, 2).toUpperCase()
 
-type ParceiroFormData = DadosNovoParceiro
-
-function paraNovoParceiro(data: ParceiroFormData): NovoParceiro {
-  return {
-    nome: data.nome.trim(),
-    tipo: data.tipo,
-    email: data.email.trim(),
-    telefone: data.telefone.trim(),
-    recorrente: false,
-    projetos: '',
-  }
-}
-
-const PARCEIROS: Parceiro[] = [
-  {
-    id: 1,
-    nome: 'Parceiro A',
-    recorrente: true,
-    tipo: 'Empresa',
-    total: 'R$ 15.000',
-    contribuicoes: 1,
-    ultima: '20/08/2026',
-    projetos: 'Reforço Escolar',
-  },
-  {
-    id: 2,
-    nome: 'Igreja São José',
-    recorrente: true,
-    tipo: 'Igreja',
-    total: 'R$ 1.200',
-    contribuicoes: 1,
-    ultima: '05/08/2026',
-    projetos: 'Geral',
-  },
-]
-
 function FinanceiroParceiros() {
   const queryClient = useQueryClient()
   const [contribuicaoAberta, setContribuicaoAberta] = useState(false)
   const [modalAberto, setModalAberto] = useState(false)
   const [selecionadoId, setSelecionadoId] = useState<number>()
-  const selecionado = PARCEIROS.find((p) => p.id === selecionadoId)
   const { showToast } = useToast()
+
+  const {
+    data: parceiros,
+    isPending,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useQuery(parceirosDaPaginaQueryOptions())
+  const lista = parceiros ?? []
+  const selecionado = lista.find((parceiro) => parceiro.id === selecionadoId)
 
   const invalidar = () => invalidarFinanceiro(queryClient)
 
   const criar = useMutation({
-    mutationFn: (data: ParceiroFormData) => criarParceiro(paraNovoParceiro(data)),
+    mutationFn: (data: DadosNovoParceiro) => criarParceiro({ nome: data.nome }),
     onSuccess: async () => {
-      await invalidar()
+      // A página recarrega com o parceiro novo; o lookup dos selects também, para
+      // ele aparecer em "Doador / Parceiro" sem esperar a validade longa do cache.
+      await Promise.all([
+        invalidar(),
+        queryClient.invalidateQueries({ queryKey: ['financeiro', 'referencias', 'parceiros'] }),
+      ])
       setModalAberto(false)
       showToast('Parceiro criado.')
     },
-    onError: () => showToast('Não foi possível criar o parceiro.', 'error'),
   })
 
   const abrirCriacao = () => {
@@ -97,53 +78,64 @@ function FinanceiroParceiros() {
               </button>
             }
           >
-            <DataTable
-              columns={[
-                {
-                  key: 'nome',
-                  header: 'Parceiro',
-                  sortable: true,
-                  render: (p: Parceiro) => (
-                    <div className="flex items-center gap-3">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
-                        {iniciais(p.nome)}
-                      </span>
-                      <div>
-                        <div className="font-medium">{p.nome}</div>
-                        {p.recorrente && (
-                          <div className="text-xs text-success">↻ recorrente</div>
-                        )}
+            {isError ? (
+              <ErrorState
+                title="Não foi possível carregar os parceiros"
+                message={mensagemDeErro(error)}
+                retrying={isFetching}
+                onRetry={() => void refetch()}
+              />
+            ) : (
+              <DataTable
+                columns={[
+                  {
+                    key: 'nome',
+                    header: 'Parceiro',
+                    sortable: true,
+                    render: (p: Parceiro) => (
+                      <div className="flex items-center gap-3">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
+                          {iniciais(p.nome)}
+                        </span>
+                        <div>
+                          <div className="font-medium">{p.nome}</div>
+                          {p.recorrente && (
+                            <div className="text-xs text-success">↻ recorrente</div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ),
-                },
-                { key: 'tipo', header: 'Tipo' },
-                {
-                  key: 'total',
-                  header: 'Total contribuído',
-                  align: 'left',
-                  render: (p: Parceiro) => (
-                    <span className="text-success font-medium">{p.total}</span>
-                  ),
-                },
-                { key: 'contribuicoes', header: 'Contribuições', align: 'left' },
-                { key: 'ultima', header: 'Última', align: 'left' },
-                { key: 'projetos', header: 'Projetos' },
-                {
-                  key: 'acao',
-                  header: '',
-                  render: () => (
-                    <span className="text-success" aria-hidden>
-                      ▷
-                    </span>
-                  ),
-                },
-              ]}
-              rows={PARCEIROS}
-              getRowId={(p) => p.id}
-              onRowClick={(p) => setSelecionadoId(p.id)}
-              zebra
-            />
+                    ),
+                  },
+                  { key: 'tipo', header: 'Tipo' },
+                  {
+                    key: 'total',
+                    header: 'Total contribuído',
+                    align: 'left',
+                    render: (p: Parceiro) => (
+                      <span className="text-success font-medium">{p.total}</span>
+                    ),
+                  },
+                  { key: 'contribuicoes', header: 'Contribuições', align: 'left' },
+                  { key: 'ultima', header: 'Última', align: 'left' },
+                  { key: 'projetos', header: 'Projetos' },
+                  {
+                    key: 'acao',
+                    header: '',
+                    render: () => (
+                      <span className="text-success" aria-hidden>
+                        ▷
+                      </span>
+                    ),
+                  },
+                ]}
+                rows={lista}
+                loading={isPending}
+                getRowId={(p) => p.id}
+                onRowClick={(p) => setSelecionadoId(p.id)}
+                emptyMessage="Nenhum parceiro cadastrado."
+                zebra
+              />
+            )}
           </Card>
 
           {selecionado && (
@@ -159,6 +151,7 @@ function FinanceiroParceiros() {
       {modalAberto && (
         <ModalNovoParceiro
           salvando={criar.isPending}
+          erro={criar.error ? mensagemDeErro(criar.error) : undefined}
           onFechar={() => setModalAberto(false)}
           onSalvar={(dados) => criar.mutate(dados)}
         />
@@ -166,13 +159,8 @@ function FinanceiroParceiros() {
 
       {contribuicaoAberta && selecionado && (
         <ModalNovaContribuicao
-          parceiros={PARCEIROS.map((p) => p.nome)}
-          parceiroInicial={selecionado.nome}
+          parceiro={selecionado}
           onFechar={() => setContribuicaoAberta(false)}
-          onSalvar={() => {
-            setContribuicaoAberta(false)
-            showToast('Contribuição registrada.')
-          }}
         />
       )}
     </div>

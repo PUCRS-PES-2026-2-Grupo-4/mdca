@@ -11,6 +11,7 @@ export type PeriodoDeOrcamento = 'Mensal' | 'Semestral' | 'Anual'
 
 export type LinhaCategoria = { id: number; name: string; kind: 'receita' | 'despesa' }
 export type LinhaReferencia = { id: number; name: string }
+export type LinhaParceiro = LinhaReferencia & { type: string; email: string; phone: string }
 
 export type LinhaRecorrencia = {
   frequency: 'mensal' | 'quinzenal' | 'semanal'
@@ -93,12 +94,42 @@ export const CONTAS: LinhaReferencia[] = [
   { id: 4, name: 'Caixa físico' },
 ]
 
-export const PARCEIROS: LinhaReferencia[] = [
-  { id: 1, name: 'Parceiro A' },
-  { id: 2, name: 'Igreja São José' },
-  { id: 3, name: 'Empresa Beta Ltda' },
-  { id: 4, name: 'Instituto Horizonte' },
-  { id: 5, name: 'Maria Oliveira (PF)' },
+export const PARCEIROS: LinhaParceiro[] = [
+  {
+    id: 1,
+    name: 'Parceiro A',
+    type: 'Empresa',
+    email: 'contato@parceiroa.org.br',
+    phone: '(11) 4002-8922',
+  },
+  {
+    id: 2,
+    name: 'Igreja São José',
+    type: 'Igreja',
+    email: 'secretaria@igrejasaojose.org.br',
+    phone: '(11) 3222-1010',
+  },
+  {
+    id: 3,
+    name: 'Empresa Beta Ltda',
+    type: 'Empresa',
+    email: 'financeiro@empresabeta.com.br',
+    phone: '(11) 3030-4040',
+  },
+  {
+    id: 4,
+    name: 'Instituto Horizonte',
+    type: 'ONG',
+    email: 'contato@institutohorizonte.org.br',
+    phone: '(21) 2525-6060',
+  },
+  {
+    id: 5,
+    name: 'Maria Oliveira (PF)',
+    type: 'Pessoa física',
+    email: 'maria.oliveira@email.com',
+    phone: '(11) 98888-7777',
+  },
 ]
 
 const MENSAL: LinhaRecorrencia = { frequency: 'mensal', end: { mode: 'nunca' } }

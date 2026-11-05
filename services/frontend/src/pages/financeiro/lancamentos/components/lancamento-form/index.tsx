@@ -27,6 +27,8 @@ export type LancamentoFormProps = {
   initial?: Lancamento
   /** Categorias, projetos, contas e parceiros que os selects oferecem. */
   referencias: Referencias
+  /** Parceiro já escolhido ao abrir o formulário (ex.: a partir da tela de Parceiros). */
+  parceiroIdInicial?: number
   /** Data sugerida ao criar: o dia de hoje, ou o início do mês que está aberto. */
   dataPadrao: string
   /** `arquivos` só vem ao criar: são os anexos escolhidos, para enviar depois que o lançamento existir. */
@@ -76,6 +78,7 @@ function estadoInicial(
   initial: Lancamento | undefined,
   dataPadrao: string,
   referencias: Referencias,
+  parceiroIdInicial?: number,
 ): NovoLancamento {
   const tipo = initial?.tipo ?? 'entrada'
 
@@ -87,7 +90,7 @@ function estadoInicial(
     categoriaId: initial?.categoriaId ?? categoriasDoTipo(referencias.categorias, tipo)[0]?.id ?? 0,
     projetoId: initial?.projetoId ?? referencias.projetos[0]?.id ?? 0,
     contaId: initial?.contaId ?? referencias.contas[0]?.id ?? 0,
-    parceiroId: initial?.parceiroId,
+    parceiroId: initial?.parceiroId ?? parceiroIdInicial,
     recorrente: initial?.recorrente ?? false,
     frequencia: initial?.frequencia ?? 'mensal',
     fimRecorrencia: initial?.fimRecorrencia ?? { modo: 'nunca' },
@@ -102,13 +105,16 @@ function estadoInicial(
 function LancamentoForm({
   initial,
   referencias,
+  parceiroIdInicial,
   dataPadrao,
   onSubmit,
   onCancel,
   loading = false,
   error,
 }: LancamentoFormProps) {
-  const [form, setForm] = useState<NovoLancamento>(() => estadoInicial(initial, dataPadrao, referencias))
+  const [form, setForm] = useState<NovoLancamento>(() =>
+    estadoInicial(initial, dataPadrao, referencias, parceiroIdInicial),
+  )
   const [erros, setErros] = useState<{ descricao?: string; valor?: string; data?: string; categoria?: string }>({})
   const anexos = useAnexos(initial)
   const novaCategoria = useNovaCategoria((categoria) => {

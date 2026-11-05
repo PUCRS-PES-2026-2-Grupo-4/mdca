@@ -7,10 +7,14 @@ export type Parceiro = {
   contribuicoes: number
   ultima: string
   projetos: string
-  email?: string
-  telefone?: string
-  contribuicoesPorMes?: { mes: string; valor: number }[]
-  historico?: { data: string; descricao: string; valor: string }[]
+  email: string
+  telefone: string
+  contribuicoesPorMes: { mes: string; valor: number }[]
+  historico: { data: string; descricao: string; valor: string }[]
 }
 
-export type NovoParceiro = Pick<Parceiro, 'nome' | 'tipo' | 'recorrente' | 'projetos' | 'email' | 'telefone'>
+/** O contrato de `POST /partners` (2.3) só aceita o nome. */
+export type NovoParceiro = { nome: string }
+
+/** O que `POST /partners` devolve: o lookup do parceiro criado. */
+export type ParceiroCriado = { id: number; nome: string }

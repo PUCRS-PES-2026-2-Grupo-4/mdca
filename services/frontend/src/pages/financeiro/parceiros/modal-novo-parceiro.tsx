@@ -1,16 +1,11 @@
 import { useState } from 'react'
+import type { NovoParceiro } from '../../../api/services/financeiro/parceiros/types.ts'
 
-const TIPOS_PARCEIRO = ['Empresa', 'Igreja', 'Pessoa física', 'Outro']
-
-export type DadosNovoParceiro = {
-  nome: string
-  tipo: string
-  email: string
-  telefone: string
-}
+export type DadosNovoParceiro = NovoParceiro
 
 type Props = {
   salvando: boolean
+  erro?: string
   onFechar: () => void
   onSalvar: (dados: DadosNovoParceiro) => void
 }
@@ -18,20 +13,17 @@ type Props = {
 const rotulo = 'text-xs font-semibold uppercase tracking-widest text-base-content/50'
 const campo = 'input input-bordered w-full rounded-xl bg-base-300/40'
 
-export function ModalNovoParceiro({ salvando, onFechar, onSalvar }: Props) {
+export function ModalNovoParceiro({ salvando, erro, onFechar, onSalvar }: Props) {
   const [nome, setNome] = useState('')
-  const [tipo, setTipo] = useState(TIPOS_PARCEIRO[0])
-  const [email, setEmail] = useState('')
-  const [telefone, setTelefone] = useState('')
-  const [erro, setErro] = useState<string>()
+  const [erroDoNome, setErroDoNome] = useState<string>()
 
   const salvar = () => {
     if (!nome.trim()) {
-      setErro('Informe o nome do parceiro.')
+      setErroDoNome('Informe o nome do parceiro.')
       return
     }
-    setErro(undefined)
-    onSalvar({ nome, tipo, email, telefone })
+    setErroDoNome(undefined)
+    onSalvar({ nome: nome.trim() })
   }
 
   return (
@@ -47,52 +39,26 @@ export function ModalNovoParceiro({ salvando, onFechar, onSalvar }: Props) {
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             placeholder="Nome do parceiro"
-            className={`${campo} ${erro ? 'input-error' : ''}`}
+            className={`${campo} ${erroDoNome || erro ? 'input-error' : ''}`}
             autoFocus
           />
-          {erro && (
+          {erroDoNome && (
             <p role="alert" className="text-sm text-error">
-              {erro}
+              {erroDoNome}
             </p>
           )}
         </label>
 
-        <label className="block space-y-2">
-          <span className={rotulo}>Tipo</span>
-          <select
-            value={tipo}
-            onChange={(e) => setTipo(e.target.value)}
-            className="select select-bordered w-full rounded-xl bg-base-300/40"
-          >
-            {TIPOS_PARCEIRO.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
+        {/* O backend só recebe o nome; tipo, e-mail e telefone ficam para o cadastro completo. */}
+        <p className="text-sm text-base-content/60">
+          Tipo, e-mail e telefone podem ser completados depois.
+        </p>
 
-        <label className="block space-y-2">
-          <span className={rotulo}>E-mail</span>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="email@exemplo.com"
-            className={campo}
-          />
-        </label>
-
-        <label className="block space-y-2">
-          <span className={rotulo}>Telefone</span>
-          <input
-            type="tel"
-            value={telefone}
-            onChange={(e) => setTelefone(e.target.value)}
-            placeholder="(00) 00000-0000"
-            className={campo}
-          />
-        </label>
+        {erro && (
+          <p role="alert" className="text-sm text-error">
+            {erro}
+          </p>
+        )}
 
         <div className="flex gap-3 pt-2">
           <button

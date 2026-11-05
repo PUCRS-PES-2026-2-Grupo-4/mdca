@@ -259,11 +259,37 @@ arrays and may be cached aggressively by the frontend.
 
 ### 1.6 Parceiros, Relatórios
 
-Today these are just the "under construction" screen. The names are reserved, with no contract yet, and
-are **not registered** in the service (see the plan's decisions):
+`relatorios` is still the "under construction" screen: the name is reserved, with no contract yet, and
+is **not registered** in the service (see the plan's decisions).
 
-- `GET /pages/parceiros`
-- `GET /pages/relatorios`
+`GET /pages/parceiros` is a page route implemented by the mock server while the backend endpoint does
+not exist. It returns every partner with the totals derived from **paid income transactions** linked to
+it (`partnerId`):
+
+```jsonc
+{
+  "partners": [
+    {
+      "id": 1,
+      "name": "Parceiro A",
+      "type": "Empresa",
+      "email": "contato@parceiroa.org.br",
+      "phone": "(11) 4002-8922",
+      "recurring": true,
+      "total": "15000.00",              // paid income linked to the partner
+      "contributions": 1,
+      "lastContribution": "2026-08-20",  // null when there is none
+      "projects": ["Reforço Escolar"],
+      "contributionsByMonth": [          // last 6 months, oldest first
+        { "month": "2026-08", "amount": "15000.00" }
+      ],
+      "history": [                       // newest first
+        { "id": 90, "description": "Doação mensal — Parceiro A", "amount": "15000.00", "date": "2026-08-20" }
+      ]
+    }
+  ]
+}
+```
 
 ### 1.7 Audit log search — `GET /audit-log/search`
 
@@ -398,6 +424,9 @@ for when there is a screen (or for initial seeding):
 | `/categories`  | `GET`, `POST`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`               | exists on `feature/19-…` |
 | `/accounts`    | `GET` (flat lookup); writes stay on `/projects/{projectId}/accounts`  | lookup new; CRUD exists |
 | `/partners`    | `GET`, `POST` (seeding; `409` on duplicate name)                      | new (no table) |
+
+`POST /partners` takes only `{ "name": "…" }` and answers `201` with the created lookup
+(`{ "id": 6, "name": "Novo Parceiro" }`). A blank name is `400`; a duplicate name is `409`.
 
 ### 2.4 Export `.ics` (Pendências)
 
