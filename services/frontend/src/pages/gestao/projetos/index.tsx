@@ -20,7 +20,7 @@ import { projetosQueryOptions } from '../../../api/services/gestao/projetos/list
 import { criarProjeto } from '../../../api/services/gestao/projetos/criar-projetos.ts'
 import { removerProjeto } from '../../../api/services/gestao/projetos/remover-projetos.ts'
 import { atualizarProjeto } from '../../../api/services/gestao/projetos/atualizar-projetos.ts'
-import type { Projeto, NovoProjeto } from '../../../api/services/gestao/projetos/types.ts'
+import type { Projeto, NovoProjeto, FiltrosProjeto } from '../../../api/services/gestao/projetos/types.ts'
 import { financiadoresQueryOptions } from '../../../api/services/gestao/projetos/listar-financiadores.ts'
 //import type { Financiador } from '../../../api/services/gestao/projetos/types.ts'
 
@@ -77,21 +77,21 @@ function obterMesAnoAtual(): string {
   return formatarMesAno(new Date())
 }
 
-// Espera datas no formato DD/MM/AAAA.
-function converterData(valor?: string): Date | null {
-  if (!valor) return null
-  const [dia, mes, ano] = valor.split('/').map(Number)
-  if (!dia || !mes || !ano) return null
-  return new Date(ano, mes - 1, dia)
-}
+// // Espera datas no formato DD/MM/AAAA.
+// function converterData(valor?: string): Date | null {
+//   if (!valor) return null
+//   const [dia, mes, ano] = valor.split('/').map(Number)
+//   if (!dia || !mes || !ano) return null
+//   return new Date(ano, mes - 1, dia)
+// }
 
-// Busca sem diferenciar maiúsculas nem acentos.
-function normalizarTexto(texto: string): string {
-  return texto
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-}
+// // Busca sem diferenciar maiúsculas nem acentos.
+// function normalizarTexto(texto: string): string {
+//   return texto
+//     .normalize('NFD')
+//     .replace(/[\u0300-\u036f]/g, '')
+//     .toLowerCase()
+// }
 
 function GestaoProjetos() {
   // GS: vou ser sincero, isso é cópia do deles e não sei 100% pra que serve
@@ -110,8 +110,16 @@ function GestaoProjetos() {
   const [erros, setErros] = useState<Partial<Record<keyof ProjetoFormState, string>>>({})
   const [projetoParaExcluir, setProjetoParaExcluir] = useState<Projeto | null>(null)
 
+  const filtrosAtuais: FiltrosProjeto =
+  {
+      nome: busca,
+      tipo: filtroTipos,
+      financiadorCnpj: filtroFinanciadores,
+      periodo: periodo
+  }
+
   // GS: usando chamdas do back
-  const { data: projetos = [] } = useQuery(projetosQueryOptions())
+  const { data: projetos = [] } = useQuery(projetosQueryOptions(filtrosAtuais))
   const { data: financiadoresDisponiveis = [] } = useQuery(financiadoresQueryOptions())
   const financiadorOptions = financiadoresDisponiveis.map((financiador) => ({
     value: financiador.cnpj,
@@ -152,9 +160,10 @@ function GestaoProjetos() {
     onError: () => showToast('Erro ao remover projeto'),
   })
 
-  const alternarItem = (valor: string, setLista: (fn: (atual: string[]) => string[]) => void) =>
+  const alternarItem = (valor: string, setLista: (fn: (atual: string[]) => string[]) => void) => {
+    console.log(valor);
     setLista((atual) => (atual.includes(valor) ? atual.filter((item) => item !== valor) : [...atual, valor]))
-
+  }
   const alternarFiltroTipo = (valor: string) => alternarItem(valor, setFiltroTipos)
   const alternarFiltroFinanciador = (valor: string) => alternarItem(valor, setFiltroFinanciadores)
 
@@ -177,28 +186,7 @@ function GestaoProjetos() {
   const totalFiltrosAtivos =
     (busca.trim() ? 1 : 0) + filtroTipos.length + filtroFinanciadores.length + (periodo ? 1 : 0)
 
-  const projetosFiltrados = projetos.filter((projeto) => {
-    const passaBusca =
-      !busca.trim() || normalizarTexto(projeto.nome).includes(normalizarTexto(busca.trim()))
-
-    const passaTipo = filtroTipos.length === 0 || filtroTipos.includes(projeto.tipo)
-
-    const passaFinanciador =
-      filtroFinanciadores.length === 0 ||
-      (projeto.financiadorCnpj !== undefined && filtroFinanciadores.includes(projeto.financiadorCnpj))
-
-    let passaPeriodo = true
-    if (periodo) {
-      const inicioDoMes = periodo
-      const fimDoMes = new Date(periodo.getFullYear(), periodo.getMonth() + 1, 0)
-      const inicio = converterData(projeto.dataInicio)
-      const fim = converterData(projeto.dataFim)
-      // O projeto aparece se estiver ativo em algum dia do mês.
-      passaPeriodo = (inicio === null || inicio <= fimDoMes) && (fim === null || fim >= inicioDoMes)
-    }
-
-    return passaBusca && passaTipo && passaFinanciador && passaPeriodo
-  })
+  const projetosFiltrados = projetos
 
   const abrirModalCriacao = () => {
     setProjetoEmEdicaoId(null)

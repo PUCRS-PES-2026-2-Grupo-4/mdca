@@ -4,7 +4,7 @@ export type Projeto = {
     tipo: string,
     dataInicio: string,
     dataFim?: string,
-    financiadorCnpj: string, // GS: na verdade o back nem retorna o cnpj e sim o nome...
+    financiadorCnpj: string,
     totalParticipantes: number
 }
 
@@ -14,6 +14,13 @@ export type NovoProjeto = {
     dataFim?: string | undefined
     tipo: string
     financiadorCnpj?: string | undefined
+}
+
+export type FiltrosProjeto = {
+    nome?: string
+    periodo?: Date | null
+    tipo?: string[]
+    financiadorCnpj?: string[]
 }
 
 export type Financiador = {
