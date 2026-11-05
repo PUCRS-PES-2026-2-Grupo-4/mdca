@@ -13,6 +13,7 @@ import {
   type LinhaAuditoria,
   type LinhaCategoria,
   type LinhaOrcamento,
+  type LinhaParceiro,
   type LinhaReferencia,
   type LinhaTransacao,
 } from './semente.ts'
@@ -100,7 +101,7 @@ export const db = {
   categorias: criarTabela<LinhaCategoria>(CATEGORIAS),
   projetos: criarTabela<LinhaReferencia>(PROJETOS),
   contas: criarTabela<LinhaReferencia>(CONTAS),
-  parceiros: criarTabela<LinhaReferencia>(PARCEIROS),
+  parceiros: criarTabela<LinhaParceiro>(PARCEIROS),
   transacoes: {
     ...transacoes,
     /** Apaga a transação e os anexos dela. */

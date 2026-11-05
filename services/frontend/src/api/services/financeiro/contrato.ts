@@ -50,6 +50,40 @@ export type CategoryInputDto = { name: string; kind?: CategoryDto['kind'] }
 /** Item das demais rotas de referência (contas, parceiros, projetos). */
 export type LookupDto = { id: number; name: string }
 
+/** Corpo de `POST /partners` (2.3): por enquanto o parceiro é cadastrado só pelo nome. */
+export type PartnerInputDto = { name: string }
+
+/** Contribuição de um parceiro na tela de Parceiros. */
+export type PartnerContributionDto = {
+  id: number
+  description: string
+  /** Valor absoluto em decimal, como no resto do contrato. */
+  amount: string
+  /** ISO aaaa-mm-dd. */
+  date: string
+}
+
+/** Parceiro com os totais e o histórico que a tela de Parceiros mostra. */
+export type PartnerPageItemDto = LookupDto & {
+  type: string
+  email: string
+  phone: string
+  recurring: boolean
+  /** Soma das entradas pagas ligadas ao parceiro. */
+  total: string
+  contributions: number
+  /** Data ISO da contribuição paga mais recente; `null` quando ainda não houve. */
+  lastContribution: string | null
+  projects: string[]
+  /** Últimos seis meses, do mais antigo para o mais novo. */
+  contributionsByMonth: { month: string; amount: string }[]
+  /** Mais recente primeiro. */
+  history: PartnerContributionDto[]
+}
+
+/** Resposta de `GET /pages/parceiros`: a lista com os totais já calculados. */
+export type PartnerPageResponseDto = { partners: PartnerPageItemDto[] }
+
 /** Resposta de `GET /transactions/search`: os itens e as métricas calculadas sobre eles. */
 export type TransactionSearchResponseDto = {
   transactions: TransactionDetailDto[]
