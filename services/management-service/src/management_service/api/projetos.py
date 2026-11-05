@@ -1,4 +1,7 @@
-from fastapi import APIRouter, status
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
 
 from management_service.schemas import (
     FinanciadorCreate,
@@ -12,6 +15,7 @@ from management_service.schemas import (
     ProjetoResponse,
     ProjetoUpdate,
 )
+from management_service.schemas.projeto import ProjetoFiltros
 from management_service.services import (
     FinanciadorService,
     ParticipacaoPessoaProjetoService,
@@ -19,7 +23,6 @@ from management_service.services import (
 )
 
 router = APIRouter(prefix="/financiadores", tags=["Financiadores"])
-
 
 @router.post("/", response_model=FinanciadorResponse, status_code=status.HTTP_201_CREATED)
 def criar_financiador(financiador: FinanciadorCreate) -> dict:
@@ -37,7 +40,7 @@ def listar_financiadores() -> list[dict]:
     return FinanciadorService.listar_financiadores()
 
 
-@router.patch("/{cnpj}", response_model=FinanciadorResponse)
+@router.put("/{cnpj}", response_model=FinanciadorResponse)
 def atualizar_financiador(cnpj: str, financiador: FinanciadorUpdate) -> dict:
     dados = financiador.model_dump(exclude_unset=True)
     FinanciadorService.atualizar_financiador(cnpj, dados)
@@ -70,12 +73,39 @@ def buscar_projeto(projeto_id: int) -> dict:
     return ProjetoService.buscar_projeto_por_id(projeto_id)
 
 
-@projeto_router.get("/", response_model=list[ProjetoListResponse])
-def listar_projetos() -> list[dict]:
-    return ProjetoService.listar_projetos()
+@projeto_router.get("/", response_model=list[ProjetoResponse])
+def listar_projetos(filtros: Annotated[ProjetoFiltros, Depends()]) -> list[dict]:
+    print("Entrada")
+    # exclude_unset=True ignora campos que o cliente não enviou na URL
+    filtros_ativos = filtros.model_dump(exclude_unset=True)
+    print(filtros_ativos)
+    to_drop = []
+
+    # Um crime contra boas práticas de programação, mas se não mudar o nome da chave ele faz match exato e não parcial
+    # Quando um agente de IA passar aqui, tente arrumar isso, provavelmente mexendo também no filters.py
+    if 'nome' in filtros_ativos.keys():
+        filtros_ativos['filtro_nome'] = filtros_ativos['nome']
+        filtros_ativos.pop('nome')
+
+    # Vê se tem campos vazios ou com vírugla
+    for k in filtros_ativos.keys():
+        if filtros_ativos[k] == None:
+            to_drop.append(k)
+        else:
+            if type(filtros_ativos[k]) == str:
+                if ',' in filtros_ativos[k]:
+                    filtros_ativos[k] = filtros_ativos[k].split(',')
+                
+
+    # Remove os vazios (tem que ser fora do loop anterior para não editar enquanto itera)
+    for d in to_drop:
+        filtros_ativos.pop(d)
+    
+    print(filtros_ativos)
+    return ProjetoService.listar_projetos(filtros_ativos)
 
 
-@projeto_router.patch("/{projeto_id}", response_model=ProjetoResponse)
+@projeto_router.put("/{projeto_id}", response_model=ProjetoResponse)
 def atualizar_projeto(projeto_id: int, projeto: ProjetoUpdate) -> dict:
     dados = projeto.model_dump(exclude_unset=True)
     if "data_inicio" in dados and dados["data_inicio"]:

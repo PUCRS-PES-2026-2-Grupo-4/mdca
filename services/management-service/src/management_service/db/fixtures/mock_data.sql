@@ -341,7 +341,7 @@ INSERT INTO financiador (
 -- =========================================================
 
 INSERT INTO projeto (
-    id, nome, data_inicio, data_fim, tipo, financiador_cnpj
+    id, nome, data_inicio, data_fim, tipo, financiador_cnpj, total_participantes
 ) VALUES
 (
     1,
@@ -349,7 +349,8 @@ INSERT INTO projeto (
     CURRENT_DATE - INTERVAL '60 days',
     CURRENT_DATE + INTERVAL '305 days',
     'Projeto',
-    '11.222.333/0001-10'
+    '11.222.333/0001-10',
+    0
 ),
 (
     2,
@@ -357,7 +358,8 @@ INSERT INTO projeto (
     CURRENT_DATE - INTERVAL '45 days',
     CURRENT_DATE + INTERVAL '290 days',
     'Programas',
-    '22.333.444/0001-20'
+    '22.333.444/0001-20',
+    10
 ),
 (
     3,
@@ -365,7 +367,8 @@ INSERT INTO projeto (
     CURRENT_DATE - INTERVAL '30 days',
     CURRENT_DATE + INTERVAL '300 days',
     'Projeto',
-    '33.444.555/0001-30'
+    '33.444.555/0001-30',
+    5
 ),
 (
     4,
@@ -373,7 +376,8 @@ INSERT INTO projeto (
     CURRENT_DATE - INTERVAL '50 days',
     CURRENT_DATE + INTERVAL '275 days',
     'Serviços públicos',
-    '11.222.333/0001-10'
+    '11.222.333/0001-10',
+    28
 );
 
 
