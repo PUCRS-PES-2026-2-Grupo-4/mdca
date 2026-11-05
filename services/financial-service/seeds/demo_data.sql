@@ -109,7 +109,7 @@ FROM (VALUES
     (22, 'Bolsa monitores',                     'saida',     'pago',       7600.00, -1, 28, 6, 2, NULL, 3,            NULL,                 NULL,                        NULL,     NULL,    NULL),
     (23, 'Material escolar — cadernos e lápis', 'saida',     'pago',       1890.00, -2,  8, 10, 2, NULL, 3,           'NF-1234',            NULL,                        NULL,     NULL,    NULL),
     (24, 'Lanche semanal',                      'saida',     'pago',        320.00, -1,  3, 9, 3, NULL, 3,            NULL,                 NULL,                        'semanal', 'data', to_char(CURRENT_DATE + 180, 'YYYY-MM-DD')),
-    (25, 'Lanche semanal',                      'saida',     'pago',        335.00,  0,  3, 9, 3, NULL, 3,            NULL,                 NULL,                        NULL,     NULL,    NULL),
+    (25, 'Lanche semanal',                      'saida',     'pago',        335.00,  0,  1, 9, 3, NULL, 3,            NULL,                 NULL,                        NULL,     NULL,    NULL),
     (26, 'Doação Maria Oliveira',               'entrada',   'pago',        500.00, -2, 14, 1, 2, 5,    NULL,         'Pix',                NULL,                        NULL,     NULL,    NULL),
 
     -- Tecnologia para o Futuro (projeto 3, conta 4)
@@ -131,7 +131,11 @@ FROM (VALUES
     (40, 'Oficineiros de teatro',               'saida',     'pago',       2800.00, -1, 28, 6, 5, NULL, 6,            NULL,                 NULL,                        NULL,     NULL,    NULL),
     (41, 'Aluguel de som para apresentação',    'saida',     'pendente',    750.00,  0, 20, 9, 5, NULL, 6,            NULL,                 NULL,                        NULL,     NULL,    NULL),
     (42, 'Compra de instrumentos',              'saida',     'cancelado',  6200.00, -1,  9, 10, 5, NULL, 6,           NULL,                 'Duplicado por engano.',     NULL,     NULL,    NULL),
-    (43, 'Festival de inverno',                 'planejado', 'pendente',   9000.00,  1, 20, 5, 5, NULL, NULL,         'Estimativa de custo', NULL,                       NULL,     NULL,    NULL)
+    (43, 'Festival de inverno',                 'planejado', 'pendente',   9000.00,  1, 20, 5, 5, NULL, NULL,         'Estimativa de custo', NULL,                       NULL,     NULL,    NULL),
+
+    -- Entradas pagas no início do mês atual (dias 1-2 sempre já passaram)
+    (44, 'Doação Igreja São José',              'entrada',   'pago',       2500.00,  0,  1, 1, 5, 2,    NULL,         NULL,                 NULL,                        NULL,     NULL,    NULL),
+    (45, 'Patrocínio Empresa Beta — parcela',   'entrada',   'pago',       8000.00,  0,  2, 2, 1, 3,    NULL,         NULL,                 NULL,                        NULL,     NULL,    NULL)
 ) AS v(id, description, type, status, amount, m, d, category_id, account_id, partner_id, budget_id, notes, cancel_reason, freq, end_mode, end_value)
 ON CONFLICT DO NOTHING;
 
