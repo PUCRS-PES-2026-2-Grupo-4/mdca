@@ -33,5 +33,5 @@ def filtro_periodo(valor_filtro, instancia:dict) -> bool:
            instancia["data_fim"] >= valor_filtro
 
 def filtro_nome(valor_filtro, instancia:dict) -> bool:
-    if re.search(f".*{valor_filtro}.*",instancia["nome"]): return True
+    if re.search(f".*{valor_filtro}.*",instancia["nome"],re.IGNORECASE): return True
     return False
