@@ -11,6 +11,8 @@ from management_service.schemas.projeto import ParticipacaoProjetoResponse, Part
 
 StatusEducando = Literal["ativo", "inativo"]
 
+StatusEducando = Literal["ativo", "inativo"]
+
 
 class EducandoBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)

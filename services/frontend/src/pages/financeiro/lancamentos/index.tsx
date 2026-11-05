@@ -524,7 +524,10 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
           acao && (
             <>
               <strong>{acao.lancamento.descricao}</strong> — {formatarMoeda(acao.lancamento.valor)}.
-              <br />O motivo fica registrado na auditoria.
+              <br />
+              {acao.tipo === 'excluir'
+                ? 'O registro sai da lista, mas fica guardado na auditoria, de onde pode ser restaurado.'
+                : 'O motivo fica registrado na auditoria.'}
             </>
           )
         }

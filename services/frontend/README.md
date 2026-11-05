@@ -44,6 +44,7 @@ frontend/
     │   └── services/         # APIs do backend separadas por domínio
     │       ├── auth/
     │       ├── financeiro/
+    │       │   ├── auditoria/    # log de quem fez o quê nos lançamentos (buscar-auditoria.ts)
     │       │   ├── lancamentos/
     │       │   │   └── criar-lancamento.ts
     │       │   ├── orcamentos/
@@ -86,6 +87,7 @@ frontend/
     │   ├── relogio.ts        # o "hoje" do mock
     │   ├── falhas.ts         # erros forçados, para testar estados de erro
     │   ├── serializar.ts     # linhas do banco → formatos do contrato
+    │   ├── auditoria.ts      # registra cada escrita num lançamento no log de auditoria
     │   ├── calculos/         # as contas que o backend faz (métricas, projeções…)
     │   └── handlers/         # rotas do contrato, um arquivo por recurso
     │
@@ -246,6 +248,9 @@ de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexe
   o número ser o mesmo com o backend de verdade.
 - **`db.ts` e `semente.ts`**: banco em memória, com ids numéricos e dinheiro em centavos,
   como o backend guarda. Vive só na aba: **recarregar a página volta para a semente**.
+- **`auditoria.ts`**: toda escrita num lançamento (criar, editar, cancelar, reativar, excluir,
+  restaurar, pagar) grava um registro com o usuário do access token. Excluir **não apaga**:
+  o lançamento sai das leituras e pode ser restaurado na tela Auditoria.
 - **`usuarios.ts` e `handlers/auth.ts`**: login, refresh, logout e `/me` do mock. Os
   usuários da semente são `admin@mdca.org`, `financeiro@mdca.org` e `projetos@mdca.org`,
   todos com a senha `mdca1234` (só existe no mock). No navegador, o financeiro do mock

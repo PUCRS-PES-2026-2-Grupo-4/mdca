@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/auth"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/config"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/database"
 	httpserver "github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/http"
@@ -30,7 +31,13 @@ func main() {
 		log.Fatalf("connect to database: %v", err)
 	}
 
-	server := &http.Server{Addr: ":" + cfg.HTTPPort, Handler: httpserver.NewRouter(db, cfg.ManagementServiceURL), ReadHeaderTimeout: 5 * time.Second}
+  authClient := auth.NewClient(cfg.AuthServiceURL, cfg.AuthServiceTime)
+
+  server := &http.Server{
+    Addr:              ":" + cfg.HTTPPort,
+    Handler:           httpserver.NewRouter(db, authClient, cfg.ManagementServiceURL),
+    ReadHeaderTimeout: 5 * time.Second,
+  }
 	go func() {
 		log.Printf("financial-service listening on :%s", cfg.HTTPPort)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
