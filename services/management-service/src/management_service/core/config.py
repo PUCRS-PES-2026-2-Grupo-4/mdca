@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     app_host: str = "0.0.0.0"
     app_port: int = 8081
     log_level: str = "INFO"
+    app_env: str = "development"
 
 
 settings = Settings()

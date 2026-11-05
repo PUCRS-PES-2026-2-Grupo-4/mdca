@@ -1,5 +1,12 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { getRouteApi, useRouter } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
+import { ApiError, mensagemDeErro } from '../../api/client/index.ts'
+import { entrar } from '../../api/services/auth/entrar.ts'
+import { modulosPermitidos, moduloDoCaminho } from '../../api/services/auth/modulos.ts'
+import { usuarioQueryOptions } from '../../api/services/auth/obter-usuario.ts'
+import { sair } from '../../api/services/auth/sair.ts'
+import type { Modulo } from '../../api/services/auth/types.ts'
 import Logo from '../../components/brand/logo/index.tsx'
 import Button from '../../components/buttons/button/index.tsx'
 import Card from '../../components/cards/card/index.tsx'
@@ -9,17 +16,61 @@ import MoneyIcon from '../../components/icons/money-icon/index.tsx'
 import TextField from '../../components/inputs/text-field/index.tsx'
 import ThemeToggle from '../../components/toggles/theme-toggle/index.tsx'
 import { useTheme } from '../../lib/use-theme.ts'
+import { INICIO_DO_MODULO } from '../exigir-sessao.ts'
 import './styles.css'
 
-type Modulo = 'gestao' | 'financeiro'
+const rota = getRouteApi('/login')
+
+const NOME_DO_MODULO: Record<Modulo, string> = {
+  financeiro: 'Gestão Financeira',
+  gestao: 'Gestão de Projetos',
+}
+
+/** Erro de quem entrou com a senha certa mas não tem papel para o módulo escolhido. */
+class SemAcessoAoModulo extends Error {}
 
 function Login() {
-  const navigate = useNavigate()
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const search = rota.useSearch()
   const [theme, setTheme] = useTheme()
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [modulo, setModulo] = useState<Modulo | null>(null)
   const [erro, setErro] = useState('')
+
+  const acesso = useMutation({
+    mutationFn: async (escolhido: Modulo) => {
+      await entrar({ email, senha })
+      // Pode haver dados de outro usuário no cache, de uma sessão anterior nesta aba.
+      queryClient.clear()
+
+      const usuario = await queryClient.fetchQuery(usuarioQueryOptions())
+      if (!modulosPermitidos(usuario.papeis).includes(escolhido)) {
+        await sair()
+        throw new SemAcessoAoModulo(`Seu usuário não tem acesso ao módulo ${NOME_DO_MODULO[escolhido]}.`)
+      }
+
+      return escolhido
+    },
+    onSuccess: (escolhido) => {
+      // Só volta para a URL de origem se ela for do módulo escolhido; senão, início do módulo.
+      const origem = search.redirect
+      const destino = origem && moduloDoCaminho(origem) === escolhido ? origem : INICIO_DO_MODULO[escolhido]
+
+      router.history.push(destino)
+    },
+    onError: (falha) => {
+      if (falha instanceof SemAcessoAoModulo) return setErro(falha.message)
+      // O auth-service responde 400 quando o e-mail não tem formato válido: para quem digita, dá no mesmo.
+      if (falha instanceof ApiError && (falha.status === 400 || falha.status === 401)) {
+        return setErro('Credenciais inválidas.')
+      }
+      // 5xx no login é o auth-service (ou o proxy até ele) fora do ar.
+      if (falha instanceof ApiError && falha.status >= 500) return setErro('Não foi possível falar com o servidor.')
+      setErro(mensagemDeErro(falha))
+    },
+  })
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -34,9 +85,10 @@ function Login() {
     }
 
     setErro('')
-    navigate({ to: modulo === 'gestao' ? '/gestao/visao-geral' : '/financeiro/visao-geral' })
+    acesso.mutate(modulo)
   }
 
+  const aviso = erro || (search.sessao === 'expirada' && !acesso.isPending ? 'Sua sessão expirou. Entre de novo.' : '')
   const corDoBotao = modulo === 'gestao' ? 'primary' : modulo === 'financeiro' ? 'secondary' : 'default'
 
   return (
@@ -99,13 +151,19 @@ function Login() {
               </div>
             </fieldset>
 
-            {erro && (
+            {aviso && (
               <p role="alert" className="mb-4 text-center text-xs text-error">
-                {erro}
+                {aviso}
               </p>
             )}
 
-            <Button type="submit" color={corDoBotao} block className="uppercase tracking-[0.14em]">
+            <Button
+              type="submit"
+              color={corDoBotao}
+              block
+              loading={acesso.isPending}
+              className="uppercase tracking-[0.14em]"
+            >
               Acessar
             </Button>
 

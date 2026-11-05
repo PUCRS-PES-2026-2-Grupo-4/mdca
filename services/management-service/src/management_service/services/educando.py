@@ -33,16 +33,21 @@ class EducandoService:
 
         sql_educando = """
             INSERT INTO educando (
-                cpf, situacao_socioeconomica, num_pessoas_familia, renda_familiar,
+                cpf, status, data_ingresso, observacoes,
+                situacao_socioeconomica, num_pessoas_familia, renda_familiar,
                 programa_transferencia, tipo_moradia, motivo_ingresso
             ) VALUES (
-                %(cpf)s, %(situacao_socioeconomica)s, %(num_pessoas_familia)s, %(renda_familiar)s,
+                %(cpf)s, %(status)s, %(data_ingresso)s, %(observacoes)s,
+                %(situacao_socioeconomica)s, %(num_pessoas_familia)s, %(renda_familiar)s,
                 %(programa_transferencia)s, %(tipo_moradia)s, %(motivo_ingresso)s
             );
         """
 
         dados_educando_comp = {
             "cpf": cpf,
+            "status": dados_educando.get("status", "ativo"),
+            "data_ingresso": dados_educando.get("data_ingresso"),
+            "observacoes": dados_educando.get("observacoes"),
             "situacao_socioeconomica": dados_educando.get("situacao_socioeconomica"),
             "num_pessoas_familia": dados_educando.get("num_pessoas_familia"),
             "renda_familiar": dados_educando.get("renda_familiar"),
@@ -67,7 +72,8 @@ class EducandoService:
     def buscar_educando_por_cpf(cpf: str) -> dict:
         sql = """
             SELECT
-                e.cpf, p.nome, p.nascimento, p.raca, p.sexo, p.celular, p.email,
+                e.cpf, e.status, e.data_ingresso, e.observacoes,
+                p.nome, p.nascimento, p.raca, p.sexo, p.celular, p.email,
                 p.endereco_cep, p.endereco_bairro, p.endereco_numero,
                 p.nome_mae, p.nome_pai, p.escolaridade_instituicao,
                 e.situacao_socioeconomica, e.num_pessoas_familia, e.renda_familiar,
@@ -90,8 +96,8 @@ class EducandoService:
     def listar_educandos() -> list[dict]:
         sql = """
             SELECT
-                e.cpf, p.nome, p.nascimento, e.situacao_socioeconomica,
-                e.renda_familiar, e.programa_transferencia
+                e.cpf, p.nome, p.nascimento, e.status, e.data_ingresso,
+                e.situacao_socioeconomica, e.renda_familiar, e.programa_transferencia
             FROM educando e
             INNER JOIN pessoa p ON e.cpf = p.cpf
             ORDER BY p.nome ASC;
@@ -137,7 +143,6 @@ class EducandoService:
 
         try:
             with get_cursor() as cur:
-                cur.execute("DELETE FROM educando_doenca_cronica WHERE educando_cpf = %s;", (cpf,))
                 cur.execute("DELETE FROM responsabilidade WHERE educando_cpf = %s;", (cpf,))
                 cur.execute("DELETE FROM educando WHERE cpf = %s;", (cpf,))
                 cur.execute("DELETE FROM pessoa WHERE cpf = %s;", (cpf,))
@@ -283,86 +288,4 @@ class ResponsabilidadeService:
         with get_cursor() as cur:
             cur.execute(sql, (educando_cpf, responsavel_cpf))
         logger.info("responsabilidade_removida", educando_cpf=educando_cpf, responsavel_cpf=responsavel_cpf)
-        return True
-
-
-class DoencaCronicaService:
-    @staticmethod
-    def adicionar_doenca_cronica(
-        educando_cpf: str, nome_doenca: str, medicamento_continuo: str | None, observacoes: str | None
-    ) -> int:
-        sql = """
-            INSERT INTO educando_doenca_cronica (
-                educando_cpf, nome_doenca, medicamento_continuo, observacoes
-            ) VALUES (
-                %s, %s, %s, %s
-            ) RETURNING id;
-        """
-        try:
-            with get_cursor() as cur:
-                cur.execute(sql, (educando_cpf, nome_doenca, medicamento_continuo, observacoes))
-                row = cur.fetchone()
-                if not row:
-                    raise DatabaseError("Erro ao obter ID da doença crônica inserida")
-                doenca_id = int(row["id"])
-            logger.info("doenca_cronica_adicionada", educando_cpf=educando_cpf, doenca_id=doenca_id)
-            return doenca_id
-        except ForeignKeyViolation as e:
-            raise NotFoundError("Educando", educando_cpf) from e
-        except Exception as e:
-            logger.error("erro_adicionar_doenca_cronica", educando_cpf=educando_cpf, error=str(e))
-            raise DatabaseError("Erro ao adicionar doença crônica", e) from e
-
-    @staticmethod
-    def buscar_doenca_cronica(doenca_id: int) -> dict:
-        sql = """
-            SELECT id, educando_cpf, nome_doenca, medicamento_continuo, observacoes
-            FROM educando_doenca_cronica
-            WHERE id = %s;
-        """
-        with get_cursor(commit=False) as cur:
-            cur.execute(sql, (doenca_id,))
-            res = cur.fetchone()
-
-        if not res:
-            raise NotFoundError("Doença crônica", str(doenca_id))
-
-        return dict(res)
-
-    @staticmethod
-    def listar_doencas_cronicas(educando_cpf: str) -> list[dict]:
-        sql = """
-            SELECT id, educando_cpf, nome_doenca, medicamento_continuo, observacoes
-            FROM educando_doenca_cronica
-            WHERE educando_cpf = %s;
-        """
-        with get_cursor(commit=False) as cur:
-            cur.execute(sql, (educando_cpf,))
-            res = cur.fetchall()
-        return [dict(r) for r in res]
-
-    @staticmethod
-    def atualizar_doenca_cronica(doenca_id: int, dados_doenca: dict) -> bool:
-        DoencaCronicaService.buscar_doenca_cronica(doenca_id)
-
-        campos = [f"{k} = %({k})s" for k in dados_doenca]
-        if not campos:
-            return False
-
-        sql = f"UPDATE educando_doenca_cronica SET {', '.join(campos)} WHERE id = %(id_target)s;"
-        try:
-            with get_cursor() as cur:
-                cur.execute(sql, {**dados_doenca, "id_target": doenca_id})
-            logger.info("doenca_cronica_atualizada", doenca_id=doenca_id)
-            return True
-        except Exception as e:
-            logger.error("erro_atualizar_doenca_cronica", doenca_id=doenca_id, error=str(e))
-            raise DatabaseError("Erro ao atualizar doença crônica", e) from e
-
-    @staticmethod
-    def deletar_doenca_cronica(doenca_id: int) -> bool:
-        sql = "DELETE FROM educando_doenca_cronica WHERE id = %s;"
-        with get_cursor() as cur:
-            cur.execute(sql, (doenca_id,))
-        logger.info("doenca_cronica_deletada", doenca_id=doenca_id)
         return True

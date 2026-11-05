@@ -1,5 +1,6 @@
 import { Outlet } from '@tanstack/react-router';
 import { Sidebar } from '../../components/layout/sidebar';
+import { useSessao } from '../usar-sessao.ts';
 
 /*icons can be easily added to the sidebar items by importing them and adding them to the items array*/
 const financeiroItems = [
@@ -13,9 +14,17 @@ const financeiroItems = [
 ];
 
 export function FinanceiroLayout() {
+  const { usuario, podeTrocarDeModulo, encerrar } = useSessao();
+
   return (
     <div className="flex min-h-screen bg-base-100">
-      <Sidebar items={financeiroItems} basePath="/financeiro" />
+      <Sidebar
+        items={financeiroItems}
+        basePath="/financeiro"
+        user={usuario && { name: usuario.nome, email: usuario.email }}
+        canSwitchModule={podeTrocarDeModulo}
+        onLogout={encerrar}
+      />
       
       <main className="flex-1 overflow-x-hidden">
         <Outlet />

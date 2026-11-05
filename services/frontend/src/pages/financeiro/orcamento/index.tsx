@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { mensagemDeErro } from '../../../api/client/index.ts'
-import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
+import { invalidarOrcamentos } from '../../../api/services/financeiro/invalidar.ts'
 import { atualizarOrcamento } from '../../../api/services/financeiro/orcamentos/atualizar-orcamento.ts'
 import { criarOrcamento } from '../../../api/services/financeiro/orcamentos/criar-orcamento.ts'
 import { orcamentosQueryOptions } from '../../../api/services/financeiro/orcamentos/listar-orcamentos.ts'
@@ -47,7 +47,7 @@ export default function FinanceiroOrcamento() {
   const projetos = projetosQuery.data
 
   // A Visão Geral mostra o uso dos orçamentos; o resumo dela também precisa ser recarregado.
-  const invalidar = () => invalidarFinanceiro(queryClient)
+  const invalidar = () => invalidarOrcamentos(queryClient)
 
   const criar = useMutation({
     mutationFn: (data: BudgetFormData) => criarOrcamento(paraNovoOrcamento(data)),

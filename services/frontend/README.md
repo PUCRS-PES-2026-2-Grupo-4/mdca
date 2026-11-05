@@ -18,6 +18,7 @@ Aplicação web do MDCA, construída com **React + TypeScript + Vite**.
 npm install
 npm run dev        # servidor de desenvolvimento, falando com o backend real (proxy do Vite)
 npm run dev:mock   # o mesmo, com o mock server no lugar do backend (veja `mocks/`)
+npm run dev:auth   # mock server no financeiro, login no auth-service de verdade (veja "Autenticação")
 npm run build      # checagem de tipos + build de produção
 npm run lint
 npm run test       # testes unitários (Vitest)
@@ -43,6 +44,7 @@ frontend/
     │   └── services/         # APIs do backend separadas por domínio
     │       ├── auth/
     │       ├── financeiro/
+    │       │   ├── auditoria/    # log de quem fez o quê nos lançamentos (buscar-auditoria.ts)
     │       │   ├── lancamentos/
     │       │   │   └── criar-lancamento.ts
     │       │   ├── orcamentos/
@@ -72,7 +74,8 @@ frontend/
     │       ├── visao-geral/
     │       ├── projetos/
     │       ├── educandos/
-    │       └── equipe/
+    │       ├── equipe/
+    │       └── atividades/
     │
     ├── lib/                  # funções puras compartilhadas (formatação, datas, regras)
     │
@@ -84,6 +87,7 @@ frontend/
     │   ├── relogio.ts        # o "hoje" do mock
     │   ├── falhas.ts         # erros forçados, para testar estados de erro
     │   ├── serializar.ts     # linhas do banco → formatos do contrato
+    │   ├── auditoria.ts      # registra cada escrita num lançamento no log de auditoria
     │   ├── calculos/         # as contas que o backend faz (métricas, projeções…)
     │   └── handlers/         # rotas do contrato, um arquivo por recurso
     │
@@ -144,6 +148,11 @@ const lista = await api.get<TransactionSearchDto>('/financeiro/transactions/sear
 await api.post('/financeiro/transactions', dados)
 ```
 
+- **Autenticação** (`sessao.ts`): com sessão aberta, toda requisição leva
+  `Authorization: Bearer <access token>`. Num `401`, o cliente troca o refresh token por um
+  access token novo (`POST /auth/refresh`) e repete a requisição uma vez; se a troca for
+  recusada, a sessão é encerrada e o app volta para o login. Services e telas não lidam com
+  token: veja "Autenticação", abaixo.
 - **Erros:** toda falha vira um `ApiError`, com `status` e a mensagem que o backend mandou em
   `{ "error": "…" }`. `status` 0 significa que a requisição nem chegou ao servidor. Para o
   texto da tela, use `mensagemDeErro(erro)`.
@@ -180,15 +189,45 @@ api/services/financeiro/lancamentos/
 
 ---
 
+#### Autenticação
+
+O login fala com o `auth-service` (`services/auth-service`, Swagger em `/swagger/index.html`)
+pelo prefixo `/api/auth`, que o proxy do Vite encaminha para `http://localhost:8082/api/v1`
+(mude com `AUTH_API_URL`). O serviço não tem CORS: o navegador só fala com ele pelo proxy.
+
+- **`api/services/auth/`**: `entrar`, `sair` e `obterUsuario` (`GET /me`), mais
+  `modulosPermitidos`, que traduz o papel em módulo: `finance` → Financeiro, `management` →
+  Projetos, `admin` → os dois.
+- **Sessão**: os dois tokens ficam no `localStorage` (`mdca:sessao`). Só `api/client` e
+  `api/services/auth` gravam lá.
+- **Guarda de rotas** (`pages/exigir-sessao.ts`): é o `beforeLoad` das rotas de layout de
+  `/financeiro` e `/gestao`. Sem sessão, vai para `/login?redirect=<url pedida>`; sem papel
+  para o módulo, vai para o módulo que o usuário tem. Tela nova dentro de um módulo já nasce
+  protegida; não repita a checagem na página.
+- **Quem está logado**: os layouts usam `useSessao()` (`pages/usar-sessao.ts`), que entrega
+  o usuário e o `encerrar` para a sidebar.
+
+Para testar contra o serviço de verdade, com o financeiro ainda no mock:
+
+```bash
+docker compose up -d --build db auth-migrate auth-service   # na raiz do repositório
+npm run dev:auth
+```
+
+A migração cria o primeiro administrador (`ADMIN_EMAIL` / `ADMIN_PASSWORD`, com os padrões
+de `services/auth-service/internal/platform/config/config.go`).
+
 ### `mocks/` — mock server
 
 Enquanto o backend não fica pronto, o frontend roda contra um **mock server** feito com
 [MSW](https://mswjs.io): um service worker intercepta as requisições para `/api/financeiro/*`
-e responde seguindo o contrato de `docs/api/financeiro-rotas.md`. O resto do app (páginas,
+e `/api/auth/*` e responde seguindo o contrato de `docs/api/financeiro-rotas.md` e o Swagger
+do auth-service. O resto do app (páginas,
 TanStack Query, `api/client`, `api/services`) roda igual a produção: só muda quem responde.
 
 ```bash
 npm run dev:mock                # liga o mock no servidor de desenvolvimento
+npm run dev:auth                # mock só no financeiro: /api/auth/* vai ao auth-service
 npm run build                   # build de produção: hoje sai COM o mock (veja abaixo)
 VITE_API_MOCK=0 npm run build   # build de produção sem o mock, falando com o backend real
 ```
@@ -209,6 +248,14 @@ de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexe
   o número ser o mesmo com o backend de verdade.
 - **`db.ts` e `semente.ts`**: banco em memória, com ids numéricos e dinheiro em centavos,
   como o backend guarda. Vive só na aba: **recarregar a página volta para a semente**.
+- **`auditoria.ts`**: toda escrita num lançamento (criar, editar, cancelar, reativar, excluir,
+  restaurar, pagar) grava um registro com o usuário do access token. Excluir **não apaga**:
+  o lançamento sai das leituras e pode ser restaurado na tela Auditoria.
+- **`usuarios.ts` e `handlers/auth.ts`**: login, refresh, logout e `/me` do mock. Os
+  usuários da semente são `admin@mdca.org`, `financeiro@mdca.org` e `projetos@mdca.org`,
+  todos com a senha `mdca1234` (só existe no mock). No navegador, o financeiro do mock
+  **exige o access token** (`handlers/exigir-token.ts`) e responde `401` quando ele vence,
+  como um backend protegido; nos testes essa exigência fica desligada.
 - **`relogio.ts`**: o mock roda com a data fixa de `2026-08-25`, para as telas e os testes
   serem previsíveis. As telas leem essa data pela API (`GET /today` e o `today` das
   respostas), nunca do relógio do navegador nem direto deste arquivo.
@@ -232,7 +279,7 @@ Regras:
   `mocks/`: conhecem o mock apenas pelo HTTP, como conheceriam o backend. O ESLint barra
   esse import (`no-restricted-imports`); as exceções são o `main.tsx` e os testes, que usam
   `mocks/falhas.ts` para armar erros.
-- `db.ts`, `semente.ts`, `relogio.ts` e `falhas.ts` **não importam `msw`**: só `browser.ts`,
+- `db.ts`, `semente.ts`, `relogio.ts`, `usuarios.ts` e `falhas.ts` **não importam `msw`**: só `browser.ts`,
   `node.ts` e `handlers/` importam.
 - Ao atualizar o `msw`, rode `npx msw init public --save` para regerar o
   `public/mockServiceWorker.js` na mesma versão.
@@ -264,7 +311,7 @@ da rota raiz e cria o router. A rota raiz fica em `src/root-route.tsx`, e não n
 | URL | Tela |
 |-----|------|
 | `/` | redireciona para `/login` |
-| `/login` | `pages/login` |
+| `/login` | `pages/login` — aceita `?redirect=<url do app>` (para onde voltar depois de entrar); quem já está logado é levado ao seu módulo |
 | `/componentes` | `pages/componentes` — vitrine dos componentes |
 | `/financeiro` | redireciona para `/financeiro/visao-geral` |
 | `/financeiro/visao-geral` | `pages/financeiro/visao-geral` |
@@ -277,6 +324,7 @@ da rota raiz e cria o router. A rota raiz fica em `src/root-route.tsx`, e não n
 | `/gestao` | redireciona para `/gestao/visao-geral` |
 | `/gestao/visao-geral` | `pages/gestao/visao-geral` |
 | `/gestao/projetos` | `pages/gestao/projetos` |
+| `/gestao/atividades` | `pages/gestao/atividades` |
 | `/gestao/educandos` | `pages/gestao/educandos` |
 | `/gestao/equipe` | `pages/gestao/equipe` |
 

@@ -2,15 +2,21 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from management_service.schemas.pessoa import PessoaCreate, PessoaUpdate
 
+StatusEducando = Literal["ativo", "inativo"]
+
 
 class EducandoBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    status: StatusEducando = "ativo"
+    data_ingresso: date | None = None
+    observacoes: str | None = None
     situacao_socioeconomica: str | None = Field(None, max_length=40)
     num_pessoas_familia: int | None = None
     renda_familiar: Decimal | None = Field(None, ge=0)
@@ -49,6 +55,9 @@ class EducandoResponse(BaseModel):
     nome_mae: str | None = None
     nome_pai: str | None = None
     escolaridade_instituicao: str | None = None
+    status: StatusEducando
+    data_ingresso: date | None = None
+    observacoes: str | None = None
     situacao_socioeconomica: str | None = None
     num_pessoas_familia: int | None = None
     renda_familiar: Decimal | None = None
@@ -63,6 +72,8 @@ class EducandoListResponse(BaseModel):
     cpf: str
     nome: str
     nascimento: date | None = None
+    status: StatusEducando
+    data_ingresso: date | None = None
     situacao_socioeconomica: str | None = None
     renda_familiar: Decimal | None = None
     programa_transferencia: str | None = None
@@ -127,32 +138,3 @@ class ResponsabilidadeResponse(BaseModel):
     vinculo: str
     profissao: str | None = None
     telefone_trabalho: str | None = None
-
-
-class DoencaCronicaBase(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    nome_doenca: str = Field(..., max_length=100)
-    medicamento_continuo: str | None = Field(None, max_length=255)
-    observacoes: str | None = None
-
-
-class DoencaCronicaCreate(DoencaCronicaBase):
-    educando_cpf: str = Field(..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
-
-
-class DoencaCronicaUpdate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    medicamento_continuo: str | None = Field(None, max_length=255)
-    observacoes: str | None = None
-
-
-class DoencaCronicaResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    educando_cpf: str
-    nome_doenca: str
-    medicamento_continuo: str | None = None
-    observacoes: str | None = None

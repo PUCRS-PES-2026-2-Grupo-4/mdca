@@ -1,6 +1,9 @@
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+TipoFuncionario = Literal["clt", "pj", "voluntario"]
 
 
 class PessoaBase(BaseModel):
@@ -74,6 +77,7 @@ class PessoaListResponse(BaseModel):
 class FuncionarioBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    tipo: TipoFuncionario | None = None
     cnpj: str | None = Field(None, max_length=18)
     ctps: str | None = Field(None, max_length=30)
 
@@ -116,6 +120,7 @@ class FuncionarioResponse(BaseModel):
     escolaridade_nivel: str | None = None
     escolaridade_instituicao: str | None = None
     escolaridade_curso: str | None = None
+    tipo: TipoFuncionario | None = None
     cnpj: str | None = None
     ctps: str | None = None
 
@@ -129,5 +134,6 @@ class FuncionarioListResponse(BaseModel):
     celular: str | None = None
     escolaridade_nivel: str | None = None
     escolaridade_curso: str | None = None
+    tipo: TipoFuncionario | None = None
     ctps: str | None = None
     cnpj: str | None = None

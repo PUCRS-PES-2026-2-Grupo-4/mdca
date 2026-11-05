@@ -1,201 +1,559 @@
 package transaction
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/date"
 )
 
-const dateLayout = "2006-01-02"
-
-// amountPattern matches a positive NUMERIC(14, 2) value, e.g. "1500" or "1500.50".
-var amountPattern = regexp.MustCompile(`^\d{1,12}(\.\d{1,2})?$`)
-
-// Input is the request body accepted when creating or updating a transaction.
-type Input struct {
-	AccountID           int64  `json:"accountId" binding:"required,gt=0"`
-	PairedTransactionID *int64 `json:"pairedTransactionId" binding:"omitempty,gt=0"`
-	Status              string `json:"status" binding:"required,oneof=pago pendente cancelado"`
-	Amount              string `json:"amount" binding:"required"`
-	Date                string `json:"date" binding:"required"`
-	Type                string `json:"type" binding:"required,oneof=entrada saida planejado"`
-	Notes               string `json:"notes"`
-	CategoryID          int64  `json:"categoryId" binding:"required,gt=0"`
-	BudgetID            *int64 `json:"budgetId" binding:"omitempty,gt=0"`
+// ProjectResolver validates projectId inputs and supplies the display names
+// of every project in one call. It is satisfied by *management.Resolver.
+type ProjectResolver interface {
+	Exists(ctx context.Context, id int64) (bool, error)
+	Names(ctx context.Context) map[int64]string
 }
+
+// errNotPending is the payment race: another request paid or cancelled the
+// row between the check and the transaction.
+var errNotPending = errors.New("lançamento não está pendente")
 
 type Handler struct {
-	store Store
+	store    Store
+	projects ProjectResolver
 }
 
-func NewHandler(store Store) *Handler {
-	return &Handler{store: store}
+// NewHandler wires the transaction routes. projects validates projectId
+// inputs and decorates responses with project names.
+func NewHandler(store Store, projects ProjectResolver) *Handler {
+	return &Handler{store: store, projects: projects}
 }
 
+// RegisterRoutes mounts every /transactions route. The static siblings
+// (search, pending/…) are registered before /:id — gin supports both
+// (internal/platform/http/router_test.go).
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	g := rg.Group("/transactions")
+	g.GET("/search", h.search)
+	g.GET("/pending/search", h.pendingSearch)
+	g.GET("/pending/export.ics", h.exportICS)
 	g.GET("", h.list)
 	g.POST("", h.create)
 	g.GET("/:id", h.get)
 	g.PUT("/:id", h.update)
 	g.DELETE("/:id", h.delete)
+	g.POST("/:id/cancellation", h.cancel)
+	g.DELETE("/:id/cancellation", h.reactivate)
+	g.POST("/:id/payment", h.payment)
 }
 
+// list is GET /transactions: the plain array route, enriched with the same
+// detail shape the search returns.
+// @Summary Lista lançamentos
+// @Tags transactions
+// @Produce json
+// @Param accountId query int false "Filtrar por conta" minimum(1)
+// @Param categoryId query int false "Filtrar por categoria" minimum(1)
+// @Param budgetId query int false "Filtrar por orçamento" minimum(1)
+// @Param type query string false "Tipo" Enums(entrada,saida,planejado)
+// @Param status query string false "Status" Enums(pago,pendente,cancelado)
+// @Param from query string false "Data inicial (AAAA-MM-DD)"
+// @Param to query string false "Data final (AAAA-MM-DD)"
+// @Success 200 {array} Transaction
+// @Failure 400 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/transactions [get]
 func (h *Handler) list(c *gin.Context) {
-	f, ok := parseFilter(c)
+	filter, _, ok := parseFilter(c)
 	if !ok {
 		return
 	}
-	transactions, err := h.store.List(c.Request.Context(), f)
+	rows, err := h.store.List(c.Request.Context(), filter)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, transactions)
+	details, err := h.details(c.Request.Context(), rows)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, details)
 }
 
+// get is GET /transactions/{id}.
+// @Summary Busca um lançamento
+// @Tags transactions
+// @Produce json
+// @Param id path int true "ID do lançamento" minimum(1)
+// @Success 200 {object} Transaction
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/transactions/{id} [get]
 func (h *Handler) get(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
 		return
 	}
-	t, err := h.store.Get(c.Request.Context(), id)
+	row, err := h.store.Get(c.Request.Context(), id)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, t)
-}
-
-func (h *Handler) create(c *gin.Context) {
-	t, ok := bindInput(c)
-	if !ok {
-		return
-	}
-	if err := h.store.Create(c.Request.Context(), t); err != nil {
+	details, err := h.details(c.Request.Context(), []DetailRow{*row})
+	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, t)
+	c.JSON(http.StatusOK, details[0])
 }
 
+// create is POST /transactions → 201 + TransactionDetail (contract 2.1).
+// @Summary Cria um lançamento
+// @Tags transactions
+// @Accept json
+// @Produce json
+// @Param body body Input true "Dados da requisição"
+// @Success 201 {object} Transaction
+// @Failure 400 {object} ErrorResponse
+// @Failure 422 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/transactions [post]
+func (h *Handler) create(c *gin.Context) {
+	in, ok := h.readInput(c)
+	if !ok {
+		return
+	}
+	transaction := &Transaction{}
+	in.applyTo(transaction)
+	if err := h.store.Create(c.Request.Context(), transaction); err != nil {
+		writeError(c, err)
+		return
+	}
+	h.writeDetail(c, http.StatusCreated, transaction.ID)
+}
+
+// update is PUT /transactions/{id}. The mock checks the row before the
+// body: unknown id is a 404 even when the payload is malformed, and a
+// cancelled row is a 409 no matter what.
+// @Summary Substitui um lançamento
+// @Tags transactions
+// @Accept json
+// @Produce json
+// @Param id path int true "ID do lançamento" minimum(1)
+// @Param body body Input true "Dados da requisição"
+// @Success 200 {object} Transaction
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 422 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/transactions/{id} [put]
 func (h *Handler) update(c *gin.Context) {
+	ctx := c.Request.Context()
 	id, ok := parseID(c)
 	if !ok {
 		return
 	}
-	t, ok := bindInput(c)
+	existing, err := h.store.Get(ctx, id)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	if existing.Status == finance.StatusCancelado {
+		c.JSON(http.StatusConflict, gin.H{"error": msgTxCancelledEdit})
+		return
+	}
+	in, ok := h.readInput(c)
 	if !ok {
 		return
 	}
-	if t.PairedTransactionID != nil && *t.PairedTransactionID == id {
+	updated := existing.Transaction
+	in.applyTo(&updated)
+	updated.ID = id
+	if updated.PairedTransactionID != nil && *updated.PairedTransactionID == id {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "um lançamento não pode ser par dele mesmo"})
 		return
 	}
-	t.ID = id
-	if err := h.store.Update(c.Request.Context(), t); err != nil {
+	if err := h.store.Update(ctx, &updated); err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, t)
+	h.writeDetail(c, http.StatusOK, id)
 }
 
+// delete is DELETE /transactions/{id}?reason= — the reason is required but
+// only validated, never persisted (plan decision: no audit_log table).
+// @Summary Exclui um lançamento
+// @Tags transactions
+// @Produce json
+// @Param id path int true "ID do lançamento" minimum(1)
+// @Success 204 "Sem conteúdo"
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/transactions/{id} [delete]
 func (h *Handler) delete(c *gin.Context) {
+	ctx := c.Request.Context()
 	id, ok := parseID(c)
 	if !ok {
 		return
 	}
-	if err := h.store.Delete(c.Request.Context(), id); err != nil {
+	if _, err := h.store.Get(ctx, id); err != nil {
+		writeError(c, err)
+		return
+	}
+	if _, ok := motivoObrigatorio(c.Query("reason")); !ok {
+		writeBadRequest(c, msgDeleteReasonReq)
+		return
+	}
+	if err := h.store.Delete(ctx, id); err != nil {
 		writeError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-func bindInput(c *gin.Context) (*Transaction, bool) {
-	var in Input
-	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return nil, false
+// cancel is POST /transactions/{id}/cancellation → status cancelado plus
+// the stored reason (contract 2.1).
+func (h *Handler) cancel(c *gin.Context) {
+	ctx := c.Request.Context()
+	id, ok := parseID(c)
+	if !ok {
+		return
 	}
-	if !amountPattern.MatchString(in.Amount) || strings.Trim(in.Amount, "0.") == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "valor inválido: use um número positivo com até 2 casas decimais"})
-		return nil, false
-	}
-	date, err := time.Parse(dateLayout, in.Date)
+	row, err := h.store.Get(ctx, id)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "data inválida: use o formato aaaa-mm-dd"})
-		return nil, false
+		writeError(c, err)
+		return
 	}
-	return &Transaction{
-		AccountID:           in.AccountID,
-		PairedTransactionID: in.PairedTransactionID,
-		Status:              in.Status,
-		Amount:              in.Amount,
-		Date:                date,
-		Type:                in.Type,
-		Notes:               strings.TrimSpace(in.Notes),
-		CategoryID:          in.CategoryID,
-		BudgetID:            in.BudgetID,
-	}, true
+	if row.Status == finance.StatusCancelado {
+		c.JSON(http.StatusConflict, gin.H{"error": msgCancelAlready})
+		return
+	}
+	reason, ok := motivoObrigatorio(bodyStringField(c, "reason"))
+	if !ok {
+		writeBadRequest(c, msgDeleteReasonReq)
+		return
+	}
+	updated := row.Transaction
+	updated.Status = finance.StatusCancelado
+	updated.CancelReason = &reason
+	if err := h.store.Update(ctx, &updated); err != nil {
+		writeError(c, err)
+		return
+	}
+	h.writeDetail(c, http.StatusOK, id)
 }
 
-func parseFilter(c *gin.Context) (Filter, bool) {
-	var f Filter
-	ids := map[string]*int64{"accountId": &f.AccountID, "categoryId": &f.CategoryID, "budgetId": &f.BudgetID}
-	for key, dst := range ids {
-		raw := c.Query(key)
-		if raw == "" {
-			continue
-		}
-		id, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || id <= 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": key + " inválido"})
-			return f, false
-		}
-		*dst = id
+// reactivate is DELETE /transactions/{id}/cancellation: back to pendente
+// with the reason cleared (contract 2.1).
+func (h *Handler) reactivate(c *gin.Context) {
+	ctx := c.Request.Context()
+	id, ok := parseID(c)
+	if !ok {
+		return
 	}
-	dates := map[string]**time.Time{"from": &f.From, "to": &f.To}
-	for key, dst := range dates {
-		raw := c.Query(key)
-		if raw == "" {
-			continue
-		}
-		d, err := time.Parse(dateLayout, raw)
+	row, err := h.store.Get(ctx, id)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	if row.Status != finance.StatusCancelado {
+		c.JSON(http.StatusConflict, gin.H{"error": msgReactivateNot})
+		return
+	}
+	updated := row.Transaction
+	updated.Status = finance.StatusPendente
+	updated.CancelReason = nil
+	if err := h.store.Update(ctx, &updated); err != nil {
+		writeError(c, err)
+		return
+	}
+	h.writeDetail(c, http.StatusOK, id)
+}
+
+// payment is POST /transactions/{id}/payment (contract 2.1): it does not
+// flip the status — a paid transaction is born from the pending item, which
+// either advances to its next occurrence or is consumed (with its
+// attachments re-pointed). The whole read-modify-write runs inside one
+// store-level transaction.
+func (h *Handler) payment(c *gin.Context) {
+	ctx := c.Request.Context()
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	pending, err := h.store.Get(ctx, id)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	if pending.Status != finance.StatusPendente {
+		c.JSON(http.StatusConflict, gin.H{"error": msgPayOnlyPending})
+		return
+	}
+	paidDate, ok := paymentDate(c)
+	if !ok {
+		return
+	}
+
+	var paidID int64
+	var advanced bool
+	err = h.store.Transaction(ctx, func(store Store) error {
+		locked, err := store.GetForUpdate(ctx, id)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": key + " inválido: use o formato aaaa-mm-dd"})
-			return f, false
+			return err
 		}
-		*dst = &d
+		if locked.Status != finance.StatusPendente {
+			return errNotPending
+		}
+		paid := locked.Transaction
+		paid.ID = 0
+		paid.Status = finance.StatusPago
+		paid.Date = paidDate
+		if paid.Type == finance.TypePlanejado {
+			paid.Type = finance.TypeSaida
+		}
+		paid.CancelReason = nil
+		if err := store.Create(ctx, &paid); err != nil {
+			return err
+		}
+		paidID = paid.ID
+
+		next, found := finance.ProximaOcorrencia(toTxRow(locked.Transaction))
+		if !found {
+			// Consumed: the files of the pending item belong to the
+			// transaction that replaces it.
+			if err := store.ReassignAttachments(ctx, locked.ID, paid.ID); err != nil {
+				return err
+			}
+			return store.Delete(ctx, locked.ID)
+		}
+		nextDate, err := date.Parse(next.Date)
+		if err != nil {
+			return err
+		}
+		advanced = true
+		locked.Date = nextDate
+		setRecurrence(&locked.Transaction, next.Recurrence)
+		return store.Update(ctx, &locked.Transaction)
+	})
+	if err != nil {
+		writeError(c, err)
+		return
 	}
-	f.Type = c.Query("type")
-	f.Status = c.Query("status")
-	return f, true
+
+	paidRow, err := h.store.Get(ctx, paidID)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	details, err := h.details(ctx, []DetailRow{*paidRow})
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	response := finance.PaymentResponseDTO{Transaction: details[0]}
+	if advanced {
+		remaining, err := h.store.Get(ctx, id)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		remainingDetails, err := h.details(ctx, []DetailRow{*remaining})
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		response.Pending = &remainingDetails[0]
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+// writeDetail reloads the row (so joins, attachments and project names are
+// in place) and answers with a TransactionDetail.
+func (h *Handler) writeDetail(c *gin.Context, status int, id int64) {
+	row, err := h.store.Get(c.Request.Context(), id)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	details, err := h.details(c.Request.Context(), []DetailRow{*row})
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(status, details[0])
+}
+
+// details turns joined rows into the TransactionDetail list (contract 1.2):
+// project names in one call, attachments in one query.
+func (h *Handler) details(ctx context.Context, rows []DetailRow) ([]finance.TransactionDetailDTO, error) {
+	transactionIDs := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		transactionIDs = append(transactionIDs, row.ID)
+	}
+	attachments, err := h.store.Attachments(ctx, transactionIDs)
+	if err != nil {
+		return nil, err
+	}
+	names := h.projectNames(ctx, projectIDsOf(rows))
+	details := make([]finance.TransactionDetailDTO, len(rows))
+	for i, row := range rows {
+		details[i] = detailOf(row, attachments[row.ID], names[row.ProjectID])
+	}
+	return details, nil
+}
+
+// summaries turns joined rows into the TransactionSummary list used by the
+// Pendências groups and, through details, by every detail response.
+func (h *Handler) summaries(ctx context.Context, rows []DetailRow) []finance.TransactionSummaryDTO {
+	names := h.projectNames(ctx, projectIDsOf(rows))
+	summaries := make([]finance.TransactionSummaryDTO, len(rows))
+	for i, row := range rows {
+		summaries[i] = summaryOf(row, names[row.ProjectID])
+	}
+	return summaries
+}
+
+// projectNames resolves every distinct project id of a response ("" on
+// management outage — plan decision).
+func (h *Handler) projectNames(ctx context.Context, projectIDs []int64) map[int64]string {
+	names := make(map[int64]string, len(projectIDs))
+	if len(projectIDs) == 0 {
+		return names
+	}
+	resolved := h.projects.Names(ctx)
+	for _, id := range projectIDs {
+		names[id] = resolved[id]
+	}
+	return names
+}
+
+func projectIDsOf(rows []DetailRow) []int64 {
+	seen := make(map[int64]bool, len(rows))
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		if !seen[row.ProjectID] {
+			seen[row.ProjectID] = true
+			ids = append(ids, row.ProjectID)
+		}
+	}
+	return ids
+}
+
+func detailOf(row DetailRow, attachments []finance.AttachmentDTO, projectName string) finance.TransactionDetailDTO {
+	if attachments == nil {
+		attachments = []finance.AttachmentDTO{}
+	}
+	var partnerName *string
+	if row.PartnerID != nil {
+		name := ""
+		if row.PartnerName != nil {
+			name = *row.PartnerName
+		}
+		partnerName = &name
+	}
+	return finance.TransactionDetailDTO{
+		TransactionSummaryDTO: summaryOf(row, projectName),
+		PartnerID:             row.PartnerID,
+		PartnerName:           partnerName,
+		Notes:                 row.Notes,
+		Attachments:           attachments,
+		Recurrence:            recurrenceDTO(row.ToRecurrence()),
+	}
+}
+
+func summaryOf(row DetailRow, projectName string) finance.TransactionSummaryDTO {
+	return finance.TransactionSummaryDTO{
+		ID:           row.ID,
+		Description:  row.Description,
+		Type:         row.Type,
+		Status:       row.Status,
+		Amount:       formatAmount(row.Amount),
+		Date:         row.Date.String(),
+		CategoryID:   row.CategoryID,
+		CategoryName: row.CategoryName,
+		ProjectID:    row.ProjectID,
+		ProjectName:  projectName,
+		AccountID:    row.AccountID,
+		AccountName:  row.AccountName,
+		Recurring:    row.ToRecurrence() != nil,
+		CancelReason: row.CancelReason,
+	}
+}
+
+func recurrenceDTO(recurrence *finance.Recurrence) *finance.RecurrenceDTO {
+	if recurrence == nil {
+		return nil
+	}
+	return &finance.RecurrenceDTO{
+		Frequency: recurrence.Frequency,
+		End: finance.RecurrenceEndDTO{
+			Mode:  recurrence.EndMode,
+			Value: recurrence.EndValue,
+		},
+	}
+}
+
+// formatAmount normalises a stored amount to the two-place decimal string
+// the contract mandates ("250" → "250.00").
+func formatAmount(value string) string {
+	cents, err := finance.ParseCents(value)
+	if err != nil {
+		return value
+	}
+	return finance.FormatCents(cents)
 }
 
 func parseID(c *gin.Context) (int64, bool) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "id inválido"})
+		writeBadRequest(c, "id inválido")
 		return 0, false
 	}
 	return id, true
 }
 
+// writeBadRequest answers with the {"error": "..."} envelope at 400. The
+// messages are the mock's catalogue because the frontend surfaces them.
+func writeBadRequest(c *gin.Context, message string) {
+	c.JSON(http.StatusBadRequest, gin.H{"error": message})
+}
+
+func writeUnprocessable(c *gin.Context, label string, id int64) {
+	c.JSON(http.StatusUnprocessableEntity, gin.H{"error": fmt.Sprintf("%s %d não existe.", label, id)})
+}
+
+func writeAccountOutsideProject(c *gin.Context, accountID, projectID int64) {
+	c.JSON(http.StatusUnprocessableEntity, gin.H{"error": fmt.Sprintf("Conta %d não pertence ao projeto %d.", accountID, projectID)})
+}
+
 func writeError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgTxNotFound})
+	case errors.Is(err, errNotPending):
+		c.JSON(http.StatusConflict, gin.H{"error": msgPayOnlyPending})
 	case errors.Is(err, ErrInvalidReference):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 	default:
 		log.Printf("transaction: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno do servidor"})
 	}
+}
+
+// trimSearch prepares the free-text query: trimmed first, then normalised,
+// matching the mock's normalizar(parametros.get('search')).
+func trimSearch(raw string) string {
+	return finance.Normalizar(strings.TrimSpace(raw))
 }

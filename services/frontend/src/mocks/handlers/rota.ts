@@ -10,6 +10,13 @@ export function rota(caminho: string): string {
   return `*${PREFIXO}${caminho}`
 }
 
+const PREFIXO_DE_AUTH = '/api/auth'
+
+/** Caminho de uma rota do auth-service (`services/auth-service/docs/swagger.yaml`), como o MSW casa. */
+export function rotaDeAuth(caminho: string): string {
+  return `*${PREFIXO_DE_AUTH}${caminho}`
+}
+
 /** Caminho da requisição relativo à base do financeiro, sem query string. */
 export function caminhoDe(request: Request): string {
   const { pathname } = new URL(request.url)

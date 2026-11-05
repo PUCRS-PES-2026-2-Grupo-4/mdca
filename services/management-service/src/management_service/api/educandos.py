@@ -1,9 +1,6 @@
 from fastapi import APIRouter, status
 
 from management_service.schemas import (
-    DoencaCronicaCreate,
-    DoencaCronicaResponse,
-    DoencaCronicaUpdate,
     EducandoCreate,
     EducandoListResponse,
     EducandoResponse,
@@ -16,7 +13,6 @@ from management_service.schemas import (
     ResponsavelUpdate,
 )
 from management_service.services import (
-    DoencaCronicaService,
     EducandoService,
     ResponsabilidadeService,
     ResponsavelService,
@@ -113,34 +109,3 @@ def listar_responsaveis_do_educando(educando_cpf: str) -> list[dict]:
 @responsabilidade_router.delete("/{educando_cpf}/{responsavel_cpf}", status_code=status.HTTP_204_NO_CONTENT)
 def desvincular_responsavel(educando_cpf: str, responsavel_cpf: str) -> None:
     ResponsabilidadeService.desvincular_responsavel(educando_cpf, responsavel_cpf)
-
-
-# Doenças Crônicas
-doenca_router = APIRouter(prefix="/doencas-cronicas", tags=["Doenças Crônicas"])
-
-
-@doenca_router.post("/", response_model=DoencaCronicaResponse, status_code=status.HTTP_201_CREATED)
-def adicionar_doenca_cronica(doenca: DoencaCronicaCreate) -> dict:
-    doenca_id = DoencaCronicaService.adicionar_doenca_cronica(
-        doenca.educando_cpf,
-        doenca.nome_doenca,
-        doenca.medicamento_continuo,
-        doenca.observacoes
-    )
-    return DoencaCronicaService.buscar_doenca_cronica(doenca_id)
-
-
-@doenca_router.get("/educando/{educando_cpf}", response_model=list[DoencaCronicaResponse])
-def listar_doencas_cronicas(educando_cpf: str) -> list[dict]:
-    return DoencaCronicaService.listar_doencas_cronicas(educando_cpf)
-
-
-@doenca_router.patch("/{doenca_id}", response_model=DoencaCronicaResponse)
-def atualizar_doenca_cronica(doenca_id: int, doenca: DoencaCronicaUpdate) -> dict:
-    DoencaCronicaService.atualizar_doenca_cronica(doenca_id, doenca.model_dump(exclude_unset=True))
-    return DoencaCronicaService.buscar_doenca_cronica(doenca_id)
-
-
-@doenca_router.delete("/{doenca_id}", status_code=status.HTTP_204_NO_CONTENT)
-def deletar_doenca_cronica(doenca_id: int) -> None:
-    DoencaCronicaService.deletar_doenca_cronica(doenca_id)
