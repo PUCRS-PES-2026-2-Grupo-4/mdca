@@ -1,94 +1,60 @@
+"""Campos de `pessoa`, comuns a educando e funcionário."""
+
 from datetime import date
-from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import EmailStr, Field
 
-TipoFuncionario = Literal["clt", "pj", "voluntario"]
+from management_service.schemas.base import CamelModel
 
 
-class PessoaBase(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class PessoaInput(CamelModel):
+    """Campos editáveis de `pessoa`. O CPF fica de fora: vem no corpo do POST ou no caminho do PUT."""
 
-    cpf: str = Field(..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
+    nome: str = Field(..., min_length=1, max_length=100)
     nascimento: date | None = None
-    raca: str | None = Field(None, max_length=50)
-    estadoCivil: str | None = Field(None, max_length=50)
-    nome: str = Field(..., max_length=100)
     sexo: str | None = Field(None, max_length=20)
-    telefoneFixo: str | None = Field(None, max_length=20)
+    raca: str | None = Field(None, max_length=50)
+    estado_civil: str | None = Field(None, max_length=50)
+    telefone_fixo: str | None = Field(None, max_length=20)
     celular: str | None = Field(None, max_length=20)
     email: EmailStr | None = None
-    identidadeRg: str | None = Field(None, max_length=20)
-    identidadeEmissao: date | None = None
-    identidadeOrgao: str | None = Field(None, max_length=20)
+    identidade_rg: str | None = Field(None, max_length=20)
+    identidade_emissao: date | None = None
+    identidade_orgao: str | None = Field(None, max_length=20)
     pis: str | None = Field(None, max_length=20)
-    enderecoCep: str | None = Field(None, max_length=10)
-    enderecoBairro: str | None = Field(None, max_length=100)
-    enderecoNumero: str | None = Field(None, max_length=10)
-    nomePai: str | None = Field(None, max_length=100)
-    nomeMae: str | None = Field(None, max_length=100)
+    endereco_cep: str | None = Field(None, max_length=10)
+    endereco_bairro: str | None = Field(None, max_length=100)
+    endereco_numero: str | None = Field(None, max_length=10)
+    nome_pai: str | None = Field(None, max_length=100)
+    nome_mae: str | None = Field(None, max_length=100)
     escolaridade_nivel: str | None = Field(None, max_length=50)
-    escolaridadeInstituicao: str | None = Field(None, max_length=100)
-    escolaridadeCurso: str | None = Field(None, max_length=100)
+    escolaridade_instituicao: str | None = Field(None, max_length=100)
+    escolaridade_curso: str | None = Field(None, max_length=100)
 
 
-class PessoaCreate(PessoaBase):
-    pass
+# Colunas de `pessoa` além do CPF, na ordem do contrato.
+PESSOA_COLUNAS: tuple[str, ...] = tuple(PessoaInput.model_fields)
 
 
-class PessoaUpdate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    nascimento: date | None = None
-    raca: str | None = Field(None, max_length=50)
-    estadoCivil: str | None = Field(None, max_length=50)
-    nome: str | None = Field(None, max_length=100)
-    sexo: str | None = Field(None, max_length=20)
-    telefoneFixo: str | None = Field(None, max_length=20)
-    celular: str | None = Field(None, max_length=20)
-    email: EmailStr | None = None
-    identidadeRg: str | None = Field(None, max_length=20)
-    identidadeEmissao: date | None = None
-    identidadeOrgao: str | None = Field(None, max_length=20)
-    pis: str | None = Field(None, max_length=20)
-    enderecoCep: str | None = Field(None, max_length=10)
-    enderecoBairro: str | None = Field(None, max_length=100)
-    enderecoNumero: str | None = Field(None, max_length=10)
-    nomePai: str | None = Field(None, max_length=100)
-    nomeMae: str | None = Field(None, max_length=100)
-    escolaridadeNivel: str | None = Field(None, max_length=50)
-    escolaridadeInstituicao: str | None = Field(None, max_length=100)
-    escolaridadeCurso: str | None = Field(None, max_length=100)
-
-
-class PessoaResponse(PessoaBase):
-    
-    nascimento: date | None = None
-    raca: str 
-    estadoCivil: str 
-    nome: str 
-    sexo: str 
-    telefoneFixo: str 
-    celular: str 
-    email: EmailStr | None = None
-    identidadeRg: str 
-    identidadeEmissao: date | None = None
-    identidadeOrgao: str 
-    pis: str 
-    enderecoCep: str 
-    enderecoBairro: str 
-    enderecoNumero: str 
-    nomePai: str 
-    nomeMae: str 
-    escolaridadeNivel: str 
-    escolaridadeInstituicao: str 
-    escolaridadeCurso: str 
-
-
-class PessoaListResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class PessoaResponse(CamelModel):
     cpf: str
     nome: str
-    email: EmailStr | None = None
+    nascimento: date | None = None
+    sexo: str | None = None
+    raca: str | None = None
+    estado_civil: str | None = None
+    telefone_fixo: str | None = None
     celular: str | None = None
+    email: str | None = None
+    identidade_rg: str | None = None
+    identidade_emissao: date | None = None
+    identidade_orgao: str | None = None
+    pis: str | None = None
+    endereco_cep: str | None = None
+    endereco_bairro: str | None = None
+    endereco_numero: str | None = None
+    nome_pai: str | None = None
+    nome_mae: str | None = None
+    escolaridade_nivel: str | None = None
+    escolaridade_instituicao: str | None = None
+    escolaridade_curso: str | None = None

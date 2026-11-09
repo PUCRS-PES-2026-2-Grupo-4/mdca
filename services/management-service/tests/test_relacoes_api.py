@@ -1,4 +1,4 @@
-"""Rotas de relacionamento: devem devolver a relação persistida (e não uma mensagem)."""
+"""Rotas de relacionamento: devem devolver a relação persistida (e não uma mensagem), em camelCase."""
 
 from unittest.mock import MagicMock, patch
 
@@ -6,8 +6,8 @@ from fastapi.testclient import TestClient
 
 from management_service.core.exceptions import ConflictError, NotFoundError
 
-EDUCANDO_CPF = "123.456.789-00"
-RESPONSAVEL_CPF = "987.654.321-00"
+EDUCANDO_CPF = "12345678900"
+RESPONSAVEL_CPF = "98765432100"
 
 
 class TestResponsabilidadesAPI:
@@ -28,8 +28,8 @@ class TestResponsabilidadesAPI:
         })
 
         assert response.status_code == 201
-        assert response.json()["educando_cpf"] == EDUCANDO_CPF
-        assert response.json()["responsavel_nome"] == "Maria Silva"
+        assert response.json()["educandoCpf"] == EDUCANDO_CPF
+        assert response.json()["responsavelNome"] == "Maria Silva"
         mock_vincular.assert_called_once_with(EDUCANDO_CPF, RESPONSAVEL_CPF, "Mãe")
         mock_buscar.assert_called_once_with(EDUCANDO_CPF, RESPONSAVEL_CPF)
 
@@ -42,7 +42,7 @@ class TestResponsabilidadesAPI:
         })
 
         assert response.status_code == 409
-        assert response.json()["error"]["code"] == "CONFLICT"
+        assert isinstance(response.json()["error"], str)
 
 
 class TestParticipacoesProjetoAPI:
@@ -56,7 +56,7 @@ class TestParticipacoesProjetoAPI:
         response = client.post("/participacoes-projeto/", json={"pessoa_cpf": EDUCANDO_CPF, "projeto_id": 1})
 
         assert response.status_code == 201
-        assert response.json()["projeto_id"] == 1
+        assert response.json()["projetoId"] == 1
         assert response.json()["cpf"] == EDUCANDO_CPF
         mock_buscar.assert_called_once_with(EDUCANDO_CPF, 1)
 
@@ -88,7 +88,13 @@ class TestParticipacoesAtividadeAPI:
         })
 
         assert response.status_code == 201
-        assert response.json() == self.PARTICIPACAO
+        assert response.json() == {
+            "atividadeId": 3,
+            "atividadeTitulo": "Oficina",
+            "pessoaCpf": EDUCANDO_CPF,
+            "pessoaNome": "Bruno",
+            "presenca": True,
+        }
 
     @patch("management_service.api.atividades.ParticipacaoPessoaAtividadeService.buscar_participacao")
     @patch("management_service.api.atividades.ParticipacaoPessoaAtividadeService.marcar_presenca_atividade")
