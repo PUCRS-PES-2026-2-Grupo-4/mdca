@@ -2,10 +2,7 @@ import './styles.css'
 import { useQuery } from '@tanstack/react-query'
 import Card from '../../../components/cards/card/index.tsx'
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
-import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
-import { useTheme } from '../../../lib/use-theme.ts'
-import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import { mensagemDeErro } from '../../../api/client/index.ts'
 import { projetosQueryOptions } from '../../../api/services/gestao/projetos/listar-projetos.ts'
 import { educandosQueryOptions } from '../../../api/services/gestao/educandos/listar-educandos.ts'
@@ -37,7 +34,6 @@ function obterMesAnoAtual(): string {
 }
 
 function GestaoVisaoGeral() {
-  const [theme, setTheme] = useTheme()
   const projetosQuery = useQuery(projetosQueryOptions())
   const educandosQuery = useQuery(educandosQueryOptions())
   const equipeQuery = useQuery(equipeQueryOptions())
@@ -75,11 +71,6 @@ function GestaoVisaoGeral() {
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
       <header className="flex items-start justify-between">
         <PageHeader title="Visão geral" subtitle={obterMesAnoAtual()} />
-        <ActionBar rightContent={
-          <>
-          <ThemeToggle theme={theme} onChange={setTheme} />
-          </>
-        } />
       </header>
 
       {consultaComErro ? (

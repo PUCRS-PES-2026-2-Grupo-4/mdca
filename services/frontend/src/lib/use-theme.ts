@@ -14,6 +14,14 @@ function lerTemaSalvo(): Theme {
 }
 
 /**
+ * Aplica o tema salvo antes do primeiro render. O toggle só existe na sidebar,
+ * então telas sem ela (ex.: login) dependem disto para respeitar a escolha.
+ */
+export function aplicarTemaSalvo(): void {
+  document.documentElement.dataset.theme = lerTemaSalvo()
+}
+
+/**
  * Dono do tema da aplicação: guarda a escolha, aplica no `data-theme` do
  * documento (é o que o daisyUI lê) e devolve o par para o `ThemeToggle`,
  * que é controlado.

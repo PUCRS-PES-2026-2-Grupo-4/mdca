@@ -13,9 +13,7 @@ import StatusBadge, { type StatusBadgeColor } from '../../../components/badges/s
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
 import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
-import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
-import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
 import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
 import { mensagemDeErro } from '../../../api/client/index.ts'
@@ -84,7 +82,6 @@ function GestaoEquipe() {
   const { showToast } = useToast()
   const [filtroTipos, setFiltroTipos] = useState<TipoFuncionario[]>([])
   const [filtroProjetos, setFiltroProjetos] = useState<string[]>([])
-  const [theme, setTheme] = useTheme()
   const [modalAberto, setModalAberto] = useState(false)
   // O membro em edição inteiro: o PUT substitui tudo, então os campos fora do formulário saem dele.
   const [membroEmEdicao, setMembroEmEdicao] = useState<Funcionario | null>(null)
@@ -323,7 +320,6 @@ function GestaoEquipe() {
         }
         rightContent={
           <>
-          <ThemeToggle theme={theme} onChange={setTheme} />
           <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
             + Cadastrar
           </Button>

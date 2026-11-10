@@ -13,8 +13,6 @@ import DataTable, { type DataTableColumn } from '../../../components/tables/data
 import StatusBadge, { type StatusBadgeColor } from '../../../components/badges/status-badge/index.tsx'
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
-import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
-import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
@@ -136,7 +134,6 @@ function GestaoEducandos() {
   const [busca, setBusca] = useState('')
   const [filtroFaixas, setFiltroFaixas] = useState<string[]>([])
   const [filtroStatus, setFiltroStatus] = useState<string[]>([])
-  const [theme, setTheme] = useTheme()
   const [modalAberto, setModalAberto] = useState(false)
   // O educando em edição inteiro: o PUT substitui tudo, então os campos fora do formulário saem dele.
   const [educandoEmEdicao, setEducandoEmEdicao] = useState<Educando | null>(null)
@@ -416,7 +413,6 @@ function GestaoEducandos() {
         }
         rightContent={
           <>
-            <ThemeToggle theme={theme} onChange={setTheme} />
             <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
               + Cadastrar
             </Button>

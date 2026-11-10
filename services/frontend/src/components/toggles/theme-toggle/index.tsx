@@ -17,7 +17,7 @@ function ThemeToggle({ theme, onChange }: ThemeToggleProps) {
   }
 
   return (
-    <label className="swap swap-rotate btn btn-ghost btn-circle" aria-label="Alternar tema">
+    <label className="swap swap-rotate btn btn-ghost btn-square" aria-label="Alternar tema" title="Alternar tema">
       <input
         type="checkbox"
         className="theme-controller"
