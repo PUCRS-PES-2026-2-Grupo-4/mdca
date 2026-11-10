@@ -8,6 +8,7 @@ import { orcamentos } from './orcamentos.ts'
 import { paginas } from './paginas.ts'
 import { pendencias } from './pendencias.ts'
 import { referencias } from './referencias.ts'
+import { relatorios } from './relatorios.ts'
 import { transacoes } from './transacoes.ts'
 import { caminhoDe, erro, rota } from './rota.ts'
 
@@ -45,6 +46,7 @@ export function montarHandlers(opcoes: OpcoesDosHandlers = {}): RequestHandler[]
     ...referencias,
     ...paginas,
     ...pendencias,
+    ...relatorios,
     ...transacoes,
     ...anexos,
     ...orcamentos,
