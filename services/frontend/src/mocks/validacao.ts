@@ -1,4 +1,4 @@
-import type { BudgetInputDto, CategoryInputDto, TransactionInputDto } from '../api/services/financeiro/contrato.ts'
+import type { BudgetInputDto, CategoryInputDto, PartnerInputDto, TransactionInputDto } from '../api/services/financeiro/contrato.ts'
 import { db } from './db.ts'
 import type {
   LinhaCategoria,
@@ -152,4 +152,15 @@ export function validarCategoryInput(entrada: unknown): Omit<LinhaCategoria, 'id
   }
 
   return { name, kind: corpo.kind ?? 'despesa' }
+}
+
+/** Confere o corpo de `POST /partners` (2.3): por enquanto só o nome. */
+export function validarPartnerInput(entrada: unknown): { name: string } {
+  if (typeof entrada !== 'object' || entrada === null) throw new EntradaInvalida(400, 'Corpo inválido.')
+  const corpo = entrada as Record<string, unknown> & Partial<PartnerInputDto>
+
+  const name = typeof corpo.name === 'string' ? corpo.name.trim() : ''
+  if (!name) throw new EntradaInvalida(400, 'o nome do parceiro é obrigatório')
+
+  return { name }
 }

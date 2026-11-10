@@ -48,7 +48,11 @@ export const referencias = [
   http.get(rota('/partners'), async () => {
     await delay()
 
-    return HttpResponse.json(db.parceiros.listar())
+    // O lookup do contrato (1.5) é só `{ id, name }`; os dados da tela de Parceiros
+    // vêm de `GET /pages/parceiros`.
+    return HttpResponse.json(
+      db.parceiros.listar().map(({ id, name }) => ({ id, name })),
+    )
   }),
 
   // No backend os projetos vivem no management-service; o financial-service resolve os nomes.
