@@ -212,21 +212,12 @@ INSERT INTO educando (
 -- =========================================================
 -- 4. RESPONSÁVEIS
 -- =========================================================
+-- Um responsável por educando: é o que a tela de Educandos edita.
 
 INSERT INTO responsavel (
     cpf, nome, rg, profissao, tipo_trabalho,
     local_trabalho, telefone_trabalho, escolaridade
 ) VALUES
-(
-    '10110110101',
-    'Marcos Santos',
-    '1122334455',
-    'Motorista',
-    'Assalariado',
-    'Transportadora Sul Ltda.',
-    '(51) 3333-2001',
-    'Ensino Médio Completo'
-),
 (
     '20220220202',
     'Juliana Santos',
@@ -236,16 +227,6 @@ INSERT INTO responsavel (
     'Serviços Gerais Porto Alegre',
     '(51) 3333-2002',
     'Ensino Médio Completo'
-),
-(
-    '30330330303',
-    'Paulo Costa',
-    '3344556677',
-    'Pedreiro',
-    'Autônomo',
-    'Trabalho autônomo',
-    '(51) 3333-2003',
-    'Ensino Fundamental Completo'
 ),
 (
     '40440440404',
@@ -258,16 +239,6 @@ INSERT INTO responsavel (
     'Ensino Médio Completo'
 ),
 (
-    '50550550505',
-    'André Lima',
-    '5566778899',
-    'Eletricista',
-    'Autônomo',
-    'Trabalho autônomo',
-    '(51) 3333-2005',
-    'Ensino Médio Completo'
-),
-(
     '60660660606',
     'Patrícia Rodrigues',
     '6677889900',
@@ -276,16 +247,6 @@ INSERT INTO responsavel (
     'Restaurante Comunitário',
     '(51) 3333-2006',
     'Ensino Fundamental Completo'
-),
-(
-    '70770770707',
-    'Ricardo Rocha',
-    '7788990011',
-    'Comerciante',
-    'Autônomo',
-    'Comércio local',
-    '(51) 3333-2007',
-    'Ensino Médio Completo'
 ),
 (
     '80880880808',
@@ -437,6 +398,7 @@ INSERT INTO atividade (
 -- =========================================================
 -- 8. PARTICIPAÇÃO PESSOA / ATIVIDADE
 -- =========================================================
+-- Só educandos participam de atividades, e só das do próprio projeto: a equipe fica de fora.
 
 INSERT INTO participacao_pessoa_atividade (
     pessoa_cpf, atividade_id, presenca
@@ -463,13 +425,7 @@ INSERT INTO participacao_pessoa_atividade (
 ('99999999999', 3, FALSE),
 ('99999999999', 4, TRUE),
 ('99999999999', 7, TRUE),
-('99999999999', 8, TRUE),
-
--- Funcionários
-('11111111111', 1, TRUE),
-('22222222222', 3, TRUE),
-('55555555555', 5, TRUE),
-('66666666666', 7, TRUE);
+('99999999999', 8, TRUE);
 
 
 -- =========================================================
@@ -511,18 +467,8 @@ INSERT INTO responsabilidade (
 ) VALUES
 (
     '33333333333',
-    '10110110101',
-    'Pai'
-),
-(
-    '33333333333',
     '20220220202',
     'Mãe'
-),
-(
-    '44444444444',
-    '30330330303',
-    'Pai'
 ),
 (
     '44444444444',
@@ -531,18 +477,8 @@ INSERT INTO responsabilidade (
 ),
 (
     '77777777777',
-    '50550550505',
-    'Pai'
-),
-(
-    '77777777777',
     '60660660606',
     'Mãe'
-),
-(
-    '99999999999',
-    '70770770707',
-    'Pai'
 ),
 (
     '99999999999',

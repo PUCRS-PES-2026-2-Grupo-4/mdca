@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import Card from '../../../components/cards/card/index.tsx'
@@ -7,60 +8,30 @@ import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import Select from '../../../components/inputs/select/index.tsx'
 import TextField from '../../../components/inputs/text-field/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
+import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
 import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
+import { ChevronIcon } from '../../../components/icons/chevron-icon/index.tsx'
 import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
 import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import SearchField from '../../../components/inputs/search-field/index.tsx'
-
-// Modelagem pelo create_tables.sql:
-// - `atividade` tem `id`, `titulo`, `data_hora` e `projeto_id` — o vínculo
-//   com `projeto` NÃO é obrigatório (FK pode ser nula), então uma atividade
-//   pode existir sem projeto (avulsa). `projetoId` é opcional aqui.
-// - `participantes` é uma contagem derivada de
-//   `participacao_pessoa_atividade` (não é coluna de `atividade`), por isso
-//   só aparece na tabela, não é editável no formulário — mesmo padrão usado
-//   para `educandos` em Projetos e `projetos vinculados` em Equipe.
-type Atividade = {
-  id: number
-  titulo: string
-  dataHora: string
-  projetoId?: number
-  participantes: number
-}
-
-type ProjetoOpcao = { id: number; nome: string }
-
-// Mock local dos projetos existentes, só para o seletor "Projeto".
-const projetosDisponiveis: ProjetoOpcao[] = [
-  { id: 1, nome: 'Reforço Escolar' },
-  { id: 2, nome: 'Futsal Comunitário' },
-  { id: 3, nome: 'Oficina de Teatro' },
-  { id: 4, nome: 'Inclusão Digital' },
-  { id: 5, nome: 'Saúde em Movimento' },
-]
-
-const projetoOptions = projetosDisponiveis.map((projeto) => ({ value: String(projeto.id), label: projeto.nome }))
-
-function obterNomeProjeto(projetoId?: number): string | undefined {
-  if (projetoId === undefined) return undefined
-  return projetosDisponiveis.find((projeto) => projeto.id === projetoId)?.nome
-}
+import { useToast } from '../../../components/feedback/toast/toast-context.ts'
+import { mensagemDeErro } from '../../../api/client/index.ts'
+import { atividadesQueryOptions } from '../../../api/services/gestao/atividades/listar-atividades.ts'
+import { criarAtividade } from '../../../api/services/gestao/atividades/criar-atividades.ts'
+import { atualizarAtividade } from '../../../api/services/gestao/atividades/atualizar-atividades.ts'
+import { removerAtividade } from '../../../api/services/gestao/atividades/remover-atividades.ts'
+import type { Atividade, NovaAtividade } from '../../../api/services/gestao/atividades/types.ts'
+import { projetosQueryOptions } from '../../../api/services/gestao/projetos/listar-projetos.ts'
+import { invalidarGestao } from '../../../api/services/gestao/invalidar.ts'
+import { dataHoraBrParaIso, isoParaDataHoraBr } from '../../../lib/format.ts'
+import ParticipantesDaAtividade from './components/participantes/index.tsx'
 
 // Placeholder visual único pra célula sem valor (mesmo padrão de Projetos).
-function celulaOuPlaceholder(valor?: string) {
+function celulaOuPlaceholder(valor?: string | null) {
   return valor ? valor : <span className="text-base-content/40">—</span>
 }
-
-// Mock local só para a tela funcionar antes de existir
-const atividadesIniciais: Atividade[] = [
-  { id: 1, titulo: 'Aula de reforço - Matemática', dataHora: '10/03/2026 14:00', projetoId: 1, participantes: 12 },
-  { id: 2, titulo: 'Treino de futsal', dataHora: '15/01/2026 16:00', projetoId: 2, participantes: 18 },
-  { id: 3, titulo: 'Ensaio da peça', dataHora: '05/09/2026 10:00', projetoId: 3, participantes: 8 },
-  { id: 4, titulo: 'Reunião geral da equipe', dataHora: '20/02/2026 09:00', participantes: 6 },
-  { id: 5, titulo: 'Aula de informática básica', dataHora: '10/02/2026 15:00', projetoId: 4, participantes: 5 },
-]
 
 type AtividadeFormState = {
   titulo: string
@@ -79,7 +50,7 @@ const formVazio: AtividadeFormState = {
 function normalizarTexto(texto: string): string {
   return texto
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .trim()
 }
@@ -90,19 +61,67 @@ function obterMesAnoAtual(): string {
 }
 
 function GestaoAtividades() {
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
   const [theme, setTheme] = useTheme()
-  const [atividades, setAtividades] = useState<Atividade[]>(atividadesIniciais)
   const [modalAberto, setModalAberto] = useState(false)
   const [atividadeEmEdicaoId, setAtividadeEmEdicaoId] = useState<number | null>(null)
   const [form, setForm] = useState<AtividadeFormState>(formVazio)
   const [erros, setErros] = useState<Partial<Record<keyof AtividadeFormState, string>>>({})
   const [atividadeParaExcluir, setAtividadeParaExcluir] = useState<Atividade | null>(null)
   const [busca, setBusca] = useState('')
+  // Atividades com a lista de participantes aberta.
+  const [abertas, setAbertas] = useState<Set<number>>(() => new Set())
+
+  const atividadesQuery = useQuery(atividadesQueryOptions())
+  const atividades = atividadesQuery.data ?? []
+  const { data: projetos = [] } = useQuery(projetosQueryOptions())
+  const projetoOptions = projetos.map((projeto) => ({ value: String(projeto.id), label: projeto.nome }))
+
+  const fecharModal = () => setModalAberto(false)
+  const avisarErro = (padrao: string) => (erro: unknown) => showToast(mensagemDeErro(erro, padrao), 'error')
+
+  const criar = useMutation({
+    mutationFn: (dados: NovaAtividade) => criarAtividade(dados),
+    onSuccess: async () => {
+      await invalidarGestao(queryClient)
+      fecharModal()
+      showToast('Atividade criada.')
+    },
+    onError: avisarErro('Erro ao criar atividade.'),
+  })
+
+  const atualizar = useMutation({
+    mutationFn: ({ id, dados }: { id: number; dados: NovaAtividade }) => atualizarAtividade(id, dados),
+    onSuccess: async () => {
+      await invalidarGestao(queryClient)
+      fecharModal()
+      showToast('Atividade atualizada.')
+    },
+    onError: avisarErro('Erro ao atualizar atividade.'),
+  })
+
+  const remover = useMutation({
+    mutationFn: (id: number) => removerAtividade(id),
+    onSuccess: async () => {
+      await invalidarGestao(queryClient)
+      showToast('Atividade removida.')
+    },
+    onError: avisarErro('Erro ao remover atividade.'),
+  })
 
   const termoBusca = normalizarTexto(busca)
   const atividadesFiltradas = termoBusca
     ? atividades.filter((atividade) => normalizarTexto(atividade.titulo).includes(termoBusca))
     : atividades
+
+  const alternarAberta = (id: number) =>
+    setAbertas((atual) => {
+      const proximas = new Set(atual)
+      if (proximas.has(id)) proximas.delete(id)
+      else proximas.add(id)
+      return proximas
+    })
 
   const abrirModalCriacao = () => {
     setAtividadeEmEdicaoId(null)
@@ -115,23 +134,19 @@ function GestaoAtividades() {
     setAtividadeEmEdicaoId(atividade.id)
     setForm({
       titulo: atividade.titulo,
-      dataHora: atividade.dataHora,
-      projetoId: atividade.projetoId !== undefined ? String(atividade.projetoId) : '',
+      dataHora: isoParaDataHoraBr(atividade.dataHora),
+      projetoId: atividade.projetoId !== null ? String(atividade.projetoId) : '',
     })
     setErros({})
     setModalAberto(true)
   }
-
-  const fecharModal = () => setModalAberto(false)
 
   const abrirModalExclusao = (atividade: Atividade) => setAtividadeParaExcluir(atividade)
   const fecharModalExclusao = () => setAtividadeParaExcluir(null)
 
   const confirmarExclusao = () => {
     if (!atividadeParaExcluir) return
-    //trocar pelo DELETE de api/services/gestao/atividades quando existir.
-    setAtividades((atual) => atual.filter((item) => item.id !== atividadeParaExcluir.id))
-    setAtividadeParaExcluir(null)
+    remover.mutate(atividadeParaExcluir.id, { onSettled: () => setAtividadeParaExcluir(null) })
   }
 
   function atualizarCampo<K extends keyof AtividadeFormState>(campo: K) {
@@ -145,6 +160,7 @@ function GestaoAtividades() {
     const novosErros: Partial<Record<keyof AtividadeFormState, string>> = {}
     if (!form.titulo.trim()) novosErros.titulo = 'Informe o título da atividade.'
     if (!form.dataHora.trim()) novosErros.dataHora = 'Informe a data e hora.'
+    else if (!dataHoraBrParaIso(form.dataHora)) novosErros.dataHora = 'Use o formato DD/MM/AAAA HH:MM.'
     setErros(novosErros)
     return Object.keys(novosErros).length === 0
   }
@@ -153,45 +169,55 @@ function GestaoAtividades() {
     event.preventDefault()
     if (!validar()) return
 
-    const dadosDoFormulario = {
+    const dadosDoFormulario: NovaAtividade = {
       titulo: form.titulo.trim(),
-      dataHora: form.dataHora.trim(),
-      projetoId: form.projetoId ? Number(form.projetoId) : undefined,
+      dataHora: dataHoraBrParaIso(form.dataHora),
+      projetoId: form.projetoId ? Number(form.projetoId) : null,
     }
 
     if (atividadeEmEdicaoId !== null) {
-      //trocar pelo PUT/PATCH de api/services/gestao/atividades quando existir.
-      setAtividades((atual) =>
-        atual.map((atividade) =>
-          atividade.id === atividadeEmEdicaoId ? { ...atividade, ...dadosDoFormulario } : atividade,
-        ),
-      )
+      atualizar.mutate({ id: atividadeEmEdicaoId, dados: dadosDoFormulario })
     } else {
-      //trocar pelo POST de api/services/gestao/atividades quando existir.
-      const novaAtividade: Atividade = {
-        id: Math.max(0, ...atividades.map((atividade) => atividade.id)) + 1,
-        participantes: 0,
-        ...dadosDoFormulario,
-      }
-      setAtividades((atual) => [novaAtividade, ...atual])
+      criar.mutate(dadosDoFormulario)
     }
-
-    setModalAberto(false)
   }
 
   const columns: DataTableColumn<Atividade>[] = [
+    {
+      key: 'expandir',
+      header: '',
+      width: '48px',
+      render: (row) => {
+        const aberta = abertas.has(row.id)
+
+        return (
+          <IconButton
+            icon={<ChevronIcon className={`h-4 w-4 transition-transform ${aberta ? 'rotate-90' : ''}`} />}
+            label={`${aberta ? 'Ocultar' : 'Mostrar'} participantes de ${row.titulo}`}
+            size="sm"
+            aria-expanded={aberta}
+            onClick={() => alternarAberta(row.id)}
+          />
+        )
+      },
+    },
     {
       key: 'titulo',
       header: 'Título',
       render: (row) => <span className="font-semibold">{row.titulo}</span>,
     },
-    { key: 'dataHora', header: 'Data e hora' },
+    { key: 'dataHora', header: 'Data e hora', render: (row) => isoParaDataHoraBr(row.dataHora) },
     {
       key: 'projeto',
       header: 'Projeto',
-      render: (row) => celulaOuPlaceholder(obterNomeProjeto(row.projetoId)),
+      render: (row) => celulaOuPlaceholder(row.projetoNome),
     },
-    { key: 'participantes', header: 'Participantes', align: 'center' },
+    {
+      key: 'presenca',
+      header: 'Presença',
+      align: 'center',
+      render: (row) => `${row.totalPresentes}/${row.totalParticipantes}`,
+    },
     {
       key: 'acoes',
       header: '',
@@ -217,7 +243,7 @@ function GestaoAtividades() {
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
       <header>
-        <PageHeader title="Atividades" subtitle={obterMesAnoAtual()} />     
+        <PageHeader title="Atividades" subtitle={obterMesAnoAtual()} />
         <ActionBar leftContent={ // Inserir os filtros no leftContent dessa ActionBar
             <SearchField
               value={busca}
@@ -236,30 +262,41 @@ function GestaoAtividades() {
           }/>
       </header>
 
-      <Card
-        title={<span className="text-sm font-semibold uppercase tracking-wide">Todas as atividades</span>}
-        actions={<span className="text-sm text-base-content/60">{atividadesFiltradas.length} atividades</span>}
-      >
-        <DataTable
-          columns={columns}
-          rows={atividadesFiltradas}
-          getRowId={(row) => row.id}
-          emptyMessage={
-            termoBusca ? 'Nenhuma atividade encontrada para essa busca.' : 'Nenhuma atividade cadastrada ainda.'
-          }
-          emptyAction={
-            termoBusca ? (
-              <Button variant="outline" size="sm" onClick={() => setBusca('')}>
-                Limpar busca
-              </Button>
-            ) : (
-              <Button color="primary" size="sm" onClick={abrirModalCriacao}>
-                + Nova Atividade
-              </Button>
-            )
-          }
+      {atividadesQuery.isError ? (
+        <ErrorState
+          title="Não foi possível carregar as atividades"
+          message={mensagemDeErro(atividadesQuery.error)}
+          retrying={atividadesQuery.isFetching}
+          onRetry={() => void atividadesQuery.refetch()}
         />
-      </Card>
+      ) : (
+        <Card
+          title={<span className="text-sm font-semibold uppercase tracking-wide">Todas as atividades</span>}
+          actions={<span className="text-sm text-base-content/60">{atividadesFiltradas.length} atividades</span>}
+        >
+          <DataTable
+            columns={columns}
+            rows={atividadesFiltradas}
+            getRowId={(row) => row.id}
+            renderExpandedRow={(row) => (abertas.has(row.id) ? <ParticipantesDaAtividade atividadeId={row.id} projetoId={row.projetoId} /> : null)}
+            loading={atividadesQuery.isPending}
+            emptyMessage={
+              termoBusca ? 'Nenhuma atividade encontrada para essa busca.' : 'Nenhuma atividade cadastrada ainda.'
+            }
+            emptyAction={
+              termoBusca ? (
+                <Button variant="outline" size="sm" onClick={() => setBusca('')}>
+                  Limpar busca
+                </Button>
+              ) : (
+                <Button color="primary" size="sm" onClick={abrirModalCriacao}>
+                  + Nova Atividade
+                </Button>
+              )
+            }
+          />
+        </Card>
+      )}
 
       <Modal
         isOpen={modalAberto}
@@ -285,15 +322,19 @@ function GestaoAtividades() {
             />
             <Select
               label="Projeto"
-              placeholder="Nenhum (atividade avulsa)"
-              options={projetoOptions}
+              options={[{ value: '', label: 'Nenhum (atividade avulsa)' }, ...projetoOptions]}
               value={form.projetoId}
               onChange={atualizarCampo('projetoId')}
             />
           </div>
 
           <div className="mt-2 flex gap-3">
-            <Button type="submit" color="primary" className="flex-1">
+            <Button
+              type="submit"
+              color="primary"
+              className="flex-1"
+              loading={criar.isPending || atualizar.isPending}
+            >
               Salvar
             </Button>
             <Button type="button" variant="outline" className="flex-1" onClick={fecharModal}>
@@ -315,7 +356,12 @@ function GestaoAtividades() {
             <Button type="button" variant="ghost" onClick={fecharModalExclusao}>
               Cancelar
             </Button>
-            <Button type="button" className="btn-error text-error-content" onClick={confirmarExclusao}>
+            <Button
+              type="button"
+              className="btn-error text-error-content"
+              loading={remover.isPending}
+              onClick={confirmarExclusao}
+            >
               Sim, excluir
             </Button>
           </div>

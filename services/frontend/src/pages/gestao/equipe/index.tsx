@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import Card from '../../../components/cards/card/index.tsx'
@@ -9,120 +10,61 @@ import Select from '../../../components/inputs/select/index.tsx'
 import TextField from '../../../components/inputs/text-field/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
 import StatusBadge, { type StatusBadgeColor } from '../../../components/badges/status-badge/index.tsx'
+import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
 import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
 import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
 import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
+import { useToast } from '../../../components/feedback/toast/toast-context.ts'
+import { mensagemDeErro } from '../../../api/client/index.ts'
+import { equipeQueryOptions } from '../../../api/services/gestao/equipe/listar-equipe.ts'
+import { criarFuncionario } from '../../../api/services/gestao/equipe/criar-equipe.ts'
+import { atualizarFuncionario, paraEntrada } from '../../../api/services/gestao/equipe/atualizar-equipe.ts'
+import { removerFuncionario } from '../../../api/services/gestao/equipe/remover-equipe.ts'
+import type {
+  AtualizarFuncionario,
+  Funcionario,
+  TipoFuncionario,
+} from '../../../api/services/gestao/equipe/types.ts'
+import { projetosQueryOptions } from '../../../api/services/gestao/projetos/listar-projetos.ts'
+import { invalidarGestao } from '../../../api/services/gestao/invalidar.ts'
+import { formatarCpf } from '../../../lib/format.ts'
 
-type TipoMembro = 'funcionario' | 'voluntario'
-
-type Membro = {
-  cpf: string
-  nome: string
-  email: string
-  telefone: string
-  tipo: TipoMembro
-  cnpj?: string
-  ctps?: string
-  projetosVinculados: string[]
-}
-
-const tipoConfig: Record<TipoMembro, { label: string; color: StatusBadgeColor }> = {
-  funcionario: { label: 'Funcionário', color: 'info' },
+const tipoConfig: Record<TipoFuncionario, { label: string; color: StatusBadgeColor }> = {
+  clt: { label: 'CLT', color: 'info' },
+  pj: { label: 'PJ', color: 'info' },
   voluntario: { label: 'Voluntário', color: 'warning' },
 }
 
 const tipoOptions = Object.entries(tipoConfig).map(([value, { label }]) => ({ value, label }))
 
-// Mock local dos projetos existentes, só para preencher "Projetos vinculados".
-const projetosDisponiveis = [
-  { value: 'Reforço Escolar', label: 'Reforço Escolar' },
-  { value: 'Futsal Comunitário', label: 'Futsal Comunitário' },
-  { value: 'Oficina de Teatro', label: 'Oficina de Teatro' },
-  { value: 'Inclusão Digital', label: 'Inclusão Digital' },
-  { value: 'Saúde em Movimento', label: 'Saúde em Movimento' },
-]
-
-// Mock local só para a tela funcionar antes de existir
-const membrosIniciais: Membro[] = [
-  {
-    cpf: '111.111.111-11',
-    nome: 'Ana Ferreira',
-    email: 'ana@ong.org',
-    telefone: '(11) 91111-0001',
-    tipo: 'funcionario',
-    cnpj: '11.111.111/0001-11',
-    ctps: '1111111',
-    projetosVinculados: ['Reforço Escolar', 'Inclusão Digital'],
-  },
-  {
-    cpf: '222.222.222-22',
-    nome: 'Diana Souza',
-    email: 'diana@email.com',
-    telefone: '(11) 91111-0002',
-    tipo: 'voluntario',
-    projetosVinculados: ['Oficina de Teatro', 'Saúde em Movimento'],
-  },
-  {
-    cpf: '333.333.333-33',
-    nome: 'Carlos Mendes',
-    email: 'carlos@ong.org',
-    telefone: '(11) 91111-0003',
-    tipo: 'funcionario',
-    cnpj: '33.333.333/0001-33',
-    ctps: '3333333',
-    projetosVinculados: ['Futsal Comunitário'],
-  },
-  {
-    cpf: '444.444.444-44',
-    nome: 'Fernanda Costa',
-    email: 'fer@email.com',
-    telefone: '(11) 91111-0004',
-    tipo: 'voluntario',
-    projetosVinculados: ['Saúde em Movimento', 'Reforço Escolar'],
-  },
-  {
-    cpf: '555.555.555-55',
-    nome: 'Eduardo Lima',
-    email: 'edu@ong.org',
-    telefone: '(11) 91111-0005',
-    tipo: 'funcionario',
-    cnpj: '55.555.555/0001-55',
-    ctps: '5555555',
-    projetosVinculados: ['Inclusão Digital'],
-  },
-  {
-    cpf: '666.666.666-66',
-    nome: 'Gabriel Nunes',
-    email: 'gab@email.com',
-    telefone: '(11) 91111-0006',
-    tipo: 'voluntario',
-    projetosVinculados: ['Reforço Escolar'],
-  },
-]
+// Placeholder visual único pra célula sem valor (mesmo padrão de Projetos).
+function celulaOuPlaceholder(valor?: string | null) {
+  return valor ? valor : <span className="text-base-content/40">—</span>
+}
 
 type MembroFormState = {
   cpf: string
   nome: string
   email: string
-  telefone: string
-  tipo: TipoMembro
+  celular: string
+  tipo: TipoFuncionario
   cnpj: string
   ctps: string
-  projetosVinculados: string[]
+  projetoIds: string[]
 }
 
 const formVazio: MembroFormState = {
   cpf: '',
   nome: '',
   email: '',
-  telefone: '',
-  tipo: 'funcionario',
+  celular: '',
+  tipo: 'clt',
   cnpj: '',
   ctps: '',
-  projetosVinculados: [],
+  projetoIds: [],
 }
 
 function obterMesAnoAtual(): string {
@@ -138,53 +80,88 @@ function obterIniciais(nome: string): string {
 }
 
 function GestaoEquipe() {
-  const [filtroTipos, setFiltroTipos] = useState<TipoMembro[]>([])
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
+  const [filtroTipos, setFiltroTipos] = useState<TipoFuncionario[]>([])
   const [filtroProjetos, setFiltroProjetos] = useState<string[]>([])
   const [theme, setTheme] = useTheme()
-  const [membros, setMembros] = useState<Membro[]>(membrosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
-  const [cpfEmEdicao, setCpfEmEdicao] = useState<string | null>(null)
+  // O membro em edição inteiro: o PUT substitui tudo, então os campos fora do formulário saem dele.
+  const [membroEmEdicao, setMembroEmEdicao] = useState<Funcionario | null>(null)
   const [form, setForm] = useState<MembroFormState>(formVazio)
   const [erros, setErros] = useState<Partial<Record<keyof MembroFormState, string>>>({})
-  const [membroParaExcluir, setMembroParaExcluir] = useState<Membro | null>(null)
+  const [membroParaExcluir, setMembroParaExcluir] = useState<Funcionario | null>(null)
+
+  const equipeQuery = useQuery(equipeQueryOptions())
+  const membros = equipeQuery.data ?? []
+  const { data: projetos = [] } = useQuery(projetosQueryOptions())
+  const projetoOptions = projetos.map((projeto) => ({ value: String(projeto.id), label: projeto.nome }))
+
+  const fecharModal = () => setModalAberto(false)
+  const avisarErro = (padrao: string) => (erro: unknown) => showToast(mensagemDeErro(erro, padrao), 'error')
+
+  const criar = useMutation({
+    mutationFn: criarFuncionario,
+    onSuccess: async () => {
+      await invalidarGestao(queryClient)
+      fecharModal()
+      showToast('Membro cadastrado.')
+    },
+    onError: avisarErro('Erro ao cadastrar membro.'),
+  })
+
+  const atualizar = useMutation({
+    mutationFn: ({ cpf, dados }: { cpf: string; dados: AtualizarFuncionario }) => atualizarFuncionario(cpf, dados),
+    onSuccess: async () => {
+      await invalidarGestao(queryClient)
+      fecharModal()
+      showToast('Membro atualizado.')
+    },
+    onError: avisarErro('Erro ao atualizar membro.'),
+  })
+
+  const remover = useMutation({
+    mutationFn: removerFuncionario,
+    onSuccess: async () => {
+      await invalidarGestao(queryClient)
+      showToast('Membro removido.')
+    },
+    onError: avisarErro('Erro ao remover membro.'),
+  })
 
   const abrirModalCriacao = () => {
-    setCpfEmEdicao(null)
+    setMembroEmEdicao(null)
     setForm(formVazio)
     setErros({})
     setModalAberto(true)
   }
 
-  const abrirModalEdicao = (membro: Membro) => {
-    setCpfEmEdicao(membro.cpf)
+  const abrirModalEdicao = (membro: Funcionario) => {
+    setMembroEmEdicao(membro)
     setForm({
-      cpf: membro.cpf,
+      cpf: formatarCpf(membro.cpf),
       nome: membro.nome,
-      email: membro.email,
-      telefone: membro.telefone,
-      tipo: membro.tipo,
+      email: membro.email ?? '',
+      celular: membro.celular ?? '',
+      tipo: membro.tipo ?? 'clt',
       cnpj: membro.cnpj ?? '',
       ctps: membro.ctps ?? '',
-      projetosVinculados: membro.projetosVinculados,
+      projetoIds: membro.projetos.map((projeto) => String(projeto.id)),
     })
     setErros({})
     setModalAberto(true)
   }
 
-  const fecharModal = () => setModalAberto(false)
-
-  const abrirModalExclusao = (membro: Membro) => setMembroParaExcluir(membro)
+  const abrirModalExclusao = (membro: Funcionario) => setMembroParaExcluir(membro)
   const fecharModalExclusao = () => setMembroParaExcluir(null)
 
   const confirmarExclusao = () => {
     if (!membroParaExcluir) return
-    // trocar pelo DELETE de api/services/gestao/equipe quando existir.
-    setMembros((atual) => atual.filter((item) => item.cpf !== membroParaExcluir.cpf))
-    setMembroParaExcluir(null)
+    remover.mutate(membroParaExcluir.cpf, { onSettled: () => setMembroParaExcluir(null) })
   }
 
   const alternarFiltroTipo = (valor: string) => {
-    const tipo = valor as TipoMembro
+    const tipo = valor as TipoFuncionario
     setFiltroTipos((atual) =>
       atual.includes(tipo) ? atual.filter((item) => item !== tipo) : [...atual, tipo],
     )
@@ -212,13 +189,13 @@ function GestaoEquipe() {
 
   const alternarProjetoVinculado = (projeto: string) => {
   setForm((atual) => {
-    const selecionado = atual.projetosVinculados.includes(projeto)
+    const selecionado = atual.projetoIds.includes(projeto)
 
     return {
       ...atual,
-      projetosVinculados: selecionado
-        ? atual.projetosVinculados.filter((item) => item !== projeto)
-        : [...atual.projetosVinculados, projeto],
+      projetoIds: selecionado
+        ? atual.projetoIds.filter((item) => item !== projeto)
+        : [...atual.projetoIds, projeto],
     }
   })
 }
@@ -227,6 +204,7 @@ function GestaoEquipe() {
     const novosErros: Partial<Record<keyof MembroFormState, string>> = {}
     if (!form.nome.trim()) novosErros.nome = 'Informe o nome completo.'
     if (!form.cpf.trim()) novosErros.cpf = 'Informe o CPF.'
+    else if (form.cpf.replace(/\D/g, '').length !== 11) novosErros.cpf = 'O CPF deve ter 11 dígitos.'
     setErros(novosErros)
     return Object.keys(novosErros).length === 0
   }
@@ -235,37 +213,34 @@ function GestaoEquipe() {
     event.preventDefault()
     if (!validar()) return
 
-    const dadosDoFormulario: Membro = {
-      cpf: form.cpf.trim(),
+    const remunerado = form.tipo !== 'voluntario'
+    const dadosDoFormulario: AtualizarFuncionario = {
+      ...(membroEmEdicao ? paraEntrada(membroEmEdicao) : {}),
       nome: form.nome.trim(),
-      email: form.email.trim(),
-      telefone: form.telefone.trim(),
+      email: form.email.trim() || null,
+      celular: form.celular.trim() || null,
       tipo: form.tipo,
-      cnpj: form.tipo === 'funcionario' ? form.cnpj.trim() || undefined : undefined,
-      ctps: form.tipo === 'funcionario' ? form.ctps.trim() || undefined : undefined,
-      projetosVinculados: form.projetosVinculados,
+      cnpj: remunerado ? form.cnpj.trim() || null : null,
+      ctps: remunerado ? form.ctps.trim() || null : null,
+      projetoIds: form.projetoIds.map(Number),
     }
 
-    if (cpfEmEdicao !== null) {
-      // TODO: trocar pelo PUT/PATCH de api/services/gestao/equipe quando existir.
-      setMembros((atual) => atual.map((membro) => (membro.cpf === cpfEmEdicao ? dadosDoFormulario : membro)))
+    if (membroEmEdicao !== null) {
+      atualizar.mutate({ cpf: membroEmEdicao.cpf, dados: dadosDoFormulario })
     } else {
-      // TODO: trocar pelo POST de api/services/gestao/equipe quando existir.
-      setMembros((atual) => [dadosDoFormulario, ...atual])
+      criar.mutate({ ...dadosDoFormulario, cpf: form.cpf.trim() })
     }
-
-    setModalAberto(false)
   }
- 
+
   const membrosFiltrados = membros.filter((membro) => {
-    const passaTipo = filtroTipos.length === 0 || filtroTipos.includes(membro.tipo)
+    const passaTipo = filtroTipos.length === 0 || (membro.tipo !== null && filtroTipos.includes(membro.tipo))
     const passaProjeto =
       filtroProjetos.length === 0 ||
-      membro.projetosVinculados.some((projeto) => filtroProjetos.includes(projeto))
+      membro.projetos.some((projeto) => filtroProjetos.includes(String(projeto.id)))
     return passaTipo && passaProjeto
   })
 
-  const columns: DataTableColumn<Membro>[] = [
+  const columns: DataTableColumn<Funcionario>[] = [
     {
       key: 'nome',
       header: 'Nome',
@@ -278,19 +253,24 @@ function GestaoEquipe() {
         </div>
       ),
     },
-    { key: 'cpf', header: 'CPF' },
+    { key: 'cpf', header: 'CPF', render: (row) => formatarCpf(row.cpf) },
     {
       key: 'tipo',
       header: 'Tipo',
-      render: (row) => <StatusBadge label={tipoConfig[row.tipo].label} color={tipoConfig[row.tipo].color} />,
+      render: (row) =>
+        row.tipo ? (
+          <StatusBadge label={tipoConfig[row.tipo].label} color={tipoConfig[row.tipo].color} />
+        ) : (
+          celulaOuPlaceholder(null)
+        ),
     },
-    { key: 'email', header: 'E-mail' },
-    { key: 'telefone', header: 'Telefone' },
+    { key: 'email', header: 'E-mail', render: (row) => celulaOuPlaceholder(row.email) },
+    { key: 'celular', header: 'Telefone', render: (row) => celulaOuPlaceholder(row.celular) },
     {
       key: 'projetos',
       header: 'Projetos',
       align: 'center',
-      render: (row) => row.projetosVinculados.length,
+      render: (row) => row.projetos.length,
     },
     {
       key: 'acoes',
@@ -329,7 +309,7 @@ function GestaoEquipe() {
               />
               <FilterMenu
                 label="Projetos"
-                options={projetosDisponiveis}
+                options={projetoOptions}
                 selected={filtroProjetos}
                 onToggle={alternarFiltroProjeto}
               />
@@ -351,38 +331,47 @@ function GestaoEquipe() {
         }/>
       </div>
 
-
-      <Card
-        title={<span className="text-sm font-semibold uppercase tracking-wide">Funcionários e voluntários</span>}
-        actions={<span className="text-sm text-base-content/60">{membrosFiltrados.length} membros</span>}
-      >
-        <DataTable
-          columns={columns}
-          rows={membrosFiltrados}
-          getRowId={(row) => row.cpf}
-          emptyMessage={
-            temFiltroAtivo
-              ? 'Nenhum membro encontrado com esses filtros.'
-              : 'Nenhum membro cadastrado ainda.'
-          }
-          emptyAction={
-            temFiltroAtivo ? (
-              <Button size="sm" variant="outline" onClick={limparFiltros}>
-                Limpar filtros
-              </Button>
-            ) : (
-              <Button color="primary" size="sm" onClick={abrirModalCriacao}>
-                + Cadastrar
-              </Button>
-            )
-          }
+      {equipeQuery.isError ? (
+        <ErrorState
+          title="Não foi possível carregar a equipe"
+          message={mensagemDeErro(equipeQuery.error)}
+          retrying={equipeQuery.isFetching}
+          onRetry={() => void equipeQuery.refetch()}
         />
-      </Card>
+      ) : (
+        <Card
+          title={<span className="text-sm font-semibold uppercase tracking-wide">Funcionários e voluntários</span>}
+          actions={<span className="text-sm text-base-content/60">{membrosFiltrados.length} membros</span>}
+        >
+          <DataTable
+            columns={columns}
+            rows={membrosFiltrados}
+            getRowId={(row) => row.cpf}
+            loading={equipeQuery.isPending}
+            emptyMessage={
+              temFiltroAtivo
+                ? 'Nenhum membro encontrado com esses filtros.'
+                : 'Nenhum membro cadastrado ainda.'
+            }
+            emptyAction={
+              temFiltroAtivo ? (
+                <Button size="sm" variant="outline" onClick={limparFiltros}>
+                  Limpar filtros
+                </Button>
+              ) : (
+                <Button color="primary" size="sm" onClick={abrirModalCriacao}>
+                  + Cadastrar
+                </Button>
+              )
+            }
+          />
+        </Card>
+      )}
 
       <Modal
         isOpen={modalAberto}
         onClose={fecharModal}
-        title={cpfEmEdicao === null ? 'Cadastrar Membro' : 'Editar Membro'}
+        title={membroEmEdicao === null ? 'Cadastrar Membro' : 'Editar Membro'}
       >
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -399,7 +388,7 @@ function GestaoEquipe() {
               value={form.cpf}
               onChange={atualizarCampo('cpf')}
               error={erros.cpf}
-              disabled={cpfEmEdicao !== null}
+              disabled={membroEmEdicao !== null}
             />
           </div>
 
@@ -414,14 +403,14 @@ function GestaoEquipe() {
             <TextField
               label="Telefone"
               placeholder="(00) 00000-0000"
-              value={form.telefone}
-              onChange={atualizarCampo('telefone')}
+              value={form.celular}
+              onChange={atualizarCampo('celular')}
             />
           </div>
 
           <Select label="Tipo" options={tipoOptions} value={form.tipo} onChange={atualizarCampo('tipo')} />
 
-          {form.tipo === 'funcionario' && (
+          {form.tipo !== 'voluntario' && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <TextField
                 label="CNPJ"
@@ -440,13 +429,18 @@ function GestaoEquipe() {
 
           <ChipGroup
             label="Projetos vinculados"
-            options={projetosDisponiveis}
-            selected={form.projetosVinculados}
+            options={projetoOptions}
+            selected={form.projetoIds}
             onToggle={alternarProjetoVinculado}
           />
 
           <div className="mt-2 flex gap-3">
-            <Button type="submit" color="primary" className="flex-1">
+            <Button
+              type="submit"
+              color="primary"
+              className="flex-1"
+              loading={criar.isPending || atualizar.isPending}
+            >
               Salvar
             </Button>
             <Button type="button" variant="outline" className="flex-1" onClick={fecharModal}>
@@ -467,7 +461,12 @@ function GestaoEquipe() {
             <Button type="button" variant="ghost" onClick={fecharModalExclusao}>
               Cancelar
             </Button>
-            <Button type="button" className="btn-error text-error-content" onClick={confirmarExclusao}>
+            <Button
+              type="button"
+              className="btn-error text-error-content"
+              loading={remover.isPending}
+              onClick={confirmarExclusao}
+            >
               Sim, excluir
             </Button>
           </div>

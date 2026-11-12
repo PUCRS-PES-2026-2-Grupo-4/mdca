@@ -4,21 +4,51 @@ import { servidor } from '../../../mocks/node.ts'
 import { criarAtividade } from './atividades/criar-atividades.ts'
 import { atualizarAtividade } from './atividades/atualizar-atividades.ts'
 import { lerAtividades } from './atividades/listar-atividades.ts'
+import { lerParticipantes, participantesQueryOptions } from './atividades/listar-participantes.ts'
+import { adicionarParticipante } from './atividades/adicionar-participante.ts'
+import { marcarPresenca } from './atividades/marcar-presenca.ts'
+import { removerParticipante } from './atividades/remover-participante.ts'
 import { criarEducando } from './educandos/criar-educandos.ts'
-import { atualizarEducando } from './educandos/atualizar-educandos.ts'
+import { atualizarEducando, paraEntrada as educandoParaEntrada } from './educandos/atualizar-educandos.ts'
 import { removerEducando } from './educandos/remover-educandos.ts'
 import { criarFuncionario } from './equipe/criar-equipe.ts'
-import { atualizarFuncionario } from './equipe/atualizar-equipe.ts'
+import { atualizarFuncionario, paraEntrada as funcionarioParaEntrada } from './equipe/atualizar-equipe.ts'
 import { lerEquipe } from './equipe/listar-equipe.ts'
 import { criarProjeto } from './projetos/criar-projetos.ts'
 import { atualizarProjeto } from './projetos/atualizar-projetos.ts'
 import { lerProjetos, projetosQueryOptions } from './projetos/listar-projetos.ts'
 import { removerProjeto } from './projetos/remover-projetos.ts'
+import type { PessoaFields } from './pessoa.ts'
+
+/** Pessoa lida com todos os campos preenchidos, para ver que o PUT não perde nenhum. */
+const pessoa: PessoaFields = {
+  cpf: '11122233344',
+  nome: 'Maria',
+  nascimento: '2013-04-18',
+  sexo: 'F',
+  raca: 'Parda',
+  estadoCivil: 'Solteira',
+  telefoneFixo: null,
+  celular: '51999998888',
+  email: 'maria@exemplo.com',
+  identidadeRg: '123',
+  identidadeEmissao: '2020-01-10',
+  identidadeOrgao: 'SSP/RS',
+  pis: null,
+  enderecoCep: '90000000',
+  enderecoBairro: 'Centro',
+  enderecoNumero: '100',
+  nomePai: null,
+  nomeMae: 'Joana',
+  escolaridadeNivel: 'Fundamental',
+  escolaridadeInstituicao: 'E.M. Exemplo',
+  escolaridadeCurso: null,
+}
 
 type Recebida = { metodo: string; caminho: string; query: string; corpo: unknown }
 
 /** Responde `resposta` em `caminho` (relativo a /api/gestao) e guarda o que o service mandou. */
-function responder(metodo: 'get' | 'post' | 'put' | 'delete', caminho: string, resposta: unknown, status = 200) {
+function responder(metodo: 'get' | 'post' | 'put' | 'patch' | 'delete', caminho: string, resposta: unknown, status = 200) {
   const recebidas: Recebida[] = []
   servidor.use(
     http[metodo](`*/api/gestao${caminho}`, async ({ request }) => {
@@ -160,5 +190,77 @@ describe('educandos', () => {
 
     expect(atualizada[0].metodo).toBe('PUT')
     expect(removida[0].metodo).toBe('DELETE')
+  })
+})
+
+describe('paraEntrada', () => {
+  it('educando: leva todos os campos lidos para o PUT, sem o CPF e com os projetos como ids', () => {
+    const responsavel = {
+      cpf: '55566677788', nome: 'Joana', rg: '9', profissao: 'Diarista', tipoTrabalho: null,
+      localTrabalho: null, telefoneTrabalho: null, escolaridade: null, vinculo: 'Mãe',
+    }
+    const entrada = educandoParaEntrada({
+      ...pessoa,
+      status: 'ativo',
+      dataIngresso: '2026-03-10',
+      observacoes: 'Asma',
+      situacaoSocioeconomica: 'Baixa renda',
+      numPessoasFamilia: 4,
+      rendaFamiliar: '1850.50',
+      programaTransferencia: null,
+      tipoMoradia: 'Alugada',
+      motivoIngresso: null,
+      responsaveis: [responsavel],
+      projetos: [{ id: 3, nome: 'Reforço' }, { id: 5, nome: 'Teatro' }],
+    })
+
+    expect(entrada).not.toHaveProperty('cpf')
+    expect(entrada).not.toHaveProperty('projetos')
+    expect(entrada).toMatchObject({ sexo: 'F', identidadeRg: '123', rendaFamiliar: '1850.50', projetoIds: [3, 5] })
+    expect(entrada.responsaveis).toEqual([responsavel])
+  })
+
+  it('funcionário: leva todos os campos lidos para o PUT, sem o CPF e com os projetos como ids', () => {
+    const entrada = funcionarioParaEntrada({ ...pessoa, tipo: 'clt', cnpj: null, ctps: '0001', projetos: [{ id: 2, nome: 'P' }] })
+
+    expect(entrada).not.toHaveProperty('cpf')
+    expect(entrada).toMatchObject({ raca: 'Parda', enderecoCep: '90000000', tipo: 'clt', ctps: '0001', projetoIds: [2] })
+  })
+})
+
+describe('participantes de atividade', () => {
+  it('lista pela atividade, sob a chave da gestão', async () => {
+    const recebidas = responder('get', '/participacoes-atividade/atividade/4', [])
+
+    await lerParticipantes(4)
+
+    expect(recebidas).toHaveLength(1)
+    expect(participantesQueryOptions(4).queryKey).toEqual(['gestao', 'atividades', 4, 'participantes'])
+  })
+
+  it('adiciona com POST, sem presença', async () => {
+    const recebidas = responder('post', '/participacoes-atividade/', { pessoaCpf: '11122233344' }, 201)
+
+    await adicionarParticipante(4, '11122233344')
+
+    expect(recebidas[0].corpo).toEqual({ pessoaCpf: '11122233344', atividadeId: 4 })
+  })
+
+  it('marca presença e ausência com PATCH na query string', async () => {
+    const recebidas = responder('patch', '/participacoes-atividade/11122233344/4', { presenca: false })
+
+    await marcarPresenca(4, '11122233344', true)
+    await marcarPresenca(4, '11122233344', false)
+
+    expect(recebidas.map((recebida) => recebida.query)).toEqual(['?presenca=true', '?presenca=false'])
+    expect(recebidas[0].metodo).toBe('PATCH')
+  })
+
+  it('remove com DELETE', async () => {
+    const recebidas = responder('delete', '/participacoes-atividade/11122233344/4', null, 204)
+
+    await removerParticipante(4, '11122233344')
+
+    expect(recebidas[0].metodo).toBe('DELETE')
   })
 })

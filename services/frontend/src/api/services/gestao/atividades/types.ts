@@ -19,3 +19,13 @@ export type NovaAtividade = {
   /** Omitido ou `null`: atividade avulsa. */
   projetoId?: number | null
 }
+
+/** Pessoa inscrita numa atividade (`participacao_pessoa_atividade`). */
+export type ParticipanteAtividade = {
+  atividadeId: number
+  atividadeTitulo: string
+  pessoaCpf: string
+  pessoaNome: string
+  /** Começa `false` (ausente) ao inscrever. */
+  presenca: boolean
+}

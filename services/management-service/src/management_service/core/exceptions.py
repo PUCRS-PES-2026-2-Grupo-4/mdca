@@ -47,6 +47,13 @@ class ReferenciaInvalidaError(ManagementServiceError):
         )
 
 
+class ParticipacaoNaoPermitidaError(ManagementServiceError):
+    """A pessoa existe, mas a regra não deixa ela participar da atividade. Vira 422."""
+
+    def __init__(self, message: str):
+        super().__init__(message=message, code="NOT_ALLOWED")
+
+
 class DatabaseError(ManagementServiceError):
     def __init__(self, message: str, original_error: Exception | None = None):
         super().__init__(

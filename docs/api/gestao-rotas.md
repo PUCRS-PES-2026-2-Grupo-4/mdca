@@ -37,7 +37,7 @@
   | 400 | invalid body or query (missing field, wrong type, `dataFim` before `dataInicio`, CPF with the wrong length…) |
   | 404 | item or route not found |
   | 409 | duplicate (CPF already in that role, CNPJ already registered) or conflict (funder with projects) |
-  | 422 | the body points to something that does not exist (funder, project) |
+  | 422 | the body points to something that does not exist (funder, project), or a rule does not allow it (only educandos of the activity's project take part in it) |
   | 500 | unexpected error; the message is generic and never carries database details |
 
 - **Enum values:**
@@ -59,7 +59,7 @@
 | equipe / funcionário                | `pessoa` + `funcionario` (route `/funcionarios`)                |
 | responsável / parentesco            | `responsavel` + `responsabilidade.vinculo`                      |
 | participante de projeto             | `participacao_pessoa_projeto`                                   |
-| participante de atividade / presença | `participacao_pessoa_atividade` (`presenca` boolean, null = not recorded) |
+| participante de atividade / presença | `participacao_pessoa_atividade` (`presenca` boolean, starts `false`) |
 
 ### Person fields (shared by Educando and Funcionário)
 
@@ -348,21 +348,42 @@ Rules:
 - `responsaveis` are identified by `cpf`. Each `responsavel` row is created or **replaced** with the data
   sent (send all of a known guardian's fields, or the omitted ones become `null`), and the link is written
   with `vinculo`. A guardian missing from the list loses the link; the `responsavel` row stays.
+- **One guardian per educando.** The Educandos screen shows and edits a single guardian and always sends a
+  one-item `responsaveis`, so saving an educando that had more leaves only that one linked. The API itself still
+  accepts a longer list; it does not reject it.
 - `DELETE` removes the role and the guardian links (guardian rows stay). See "One person, two roles".
 
 ---
 
 ## 6. Auxiliary routes
 
-Not used by the screens (they write links inside the items above). Kept for maintenance and for an
-attendance screen later. Same conventions (camelCase, digits-only CPF, error format).
+The Atividades screen uses `/participacoes-atividade` for its participant list (expand an activity: add,
+remove, mark presence). The others are not used by the screens (they write links inside the items above) and
+are kept for maintenance. Same conventions (camelCase, digits-only CPF, error format).
+
+`ParticipanteAtividade` (item of `GET /participacoes-atividade/atividade/{id}`, ordered by `pessoaNome`):
+`{ atividadeId, atividadeTitulo, pessoaCpf, pessoaNome, presenca }`. Being a participant is having the row;
+`presenca` is `true` (present) or `false` (absent), never `null`.
+
+Who can be added to an activity (checked by the `POST`):
+
+- **Only educandos.** Staff cannot take part in activities. A person who is both educando and funcionário counts
+  as an educando.
+- **From the activity's project.** If the activity has a project, the educando must be in it
+  (`participacao_pessoa_projeto`). A standalone ("avulsa") activity accepts any educando.
+- Inactive educandos are accepted by the API; the screen does not offer them.
+- The rule is checked **only when adding**. Moving the activity to another project, or taking the educando out
+  of the project, does not change existing participations or their presence.
+
+Errors: rule not met → `422`; unknown activity → `404`; same person twice → `409`. A new participant starts
+with `presenca = false` (absent).
 
 | Resource                    | Routes                                                                                     |
 | --------------------------- | ------------------------------------------------------------------------------------------ |
 | `/responsaveis`             | `GET /`, `GET /{cpf}`, `POST /` (`409` if duplicate), `PATCH /{cpf}` (only the fields sent), `DELETE /{cpf}` |
 | `/responsabilidades`        | `POST /` `{ educandoCpf, responsavelCpf, vinculo }`, `GET /educando/{cpf}`, `DELETE /{educandoCpf}/{responsavelCpf}` |
 | `/participacoes-projeto`    | `POST /` `{ pessoaCpf, projetoId }`, `GET /projeto/{id}`, `DELETE /{cpf}/{projetoId}`       |
-| `/participacoes-atividade`  | `POST /` `{ pessoaCpf, atividadeId, presenca }` (`presenca` default `null`), `GET /atividade/{id}`, `PATCH /{cpf}/{atividadeId}?presenca=true`, `DELETE /{cpf}/{atividadeId}` |
+| `/participacoes-atividade`  | `POST /` `{ pessoaCpf, atividadeId, presenca }` (`presenca` default `false`; only educandos of the activity's project, see above), `GET /atividade/{id}`, `PATCH /{cpf}/{atividadeId}?presenca=true`, `DELETE /{cpf}/{atividadeId}` |
 
 ---
 
@@ -402,7 +423,6 @@ updating this contract first.
 4. **Soft delete / audit.** Deletes are hard; no `deleted_at` and no audit log.
 5. **Guardian in `pessoa`.** `responsavel` has its own `nome` and `rg`; a guardian who is also staff is
    duplicated.
-6. **Who can take part in an activity.** Today any registered person (auxiliary route).
 
 ## 10. Screen field map
 
@@ -413,12 +433,13 @@ Where a screen label is not the field name:
 | Educandos   | Contato                        | `celular` (the educando's own phone)                                 |
 | Educandos   | Idade                          | computed from `nascimento`                                           |
 | Educandos   | Ingresso                       | `dataIngresso`                                                       |
-| Educandos   | Responsável / Parentesco       | `responsaveis[].nome` / `responsaveis[].vinculo`                     |
+| Educandos   | Responsável / Parentesco       | `responsaveis[0].nome` / `responsaveis[0].vinculo` (one per educando, see §5) |
 | Educandos   | Projeto                        | `projetos` (read) / `projetoIds` (write)                             |
 | Equipe      | Telefone                       | `celular`                                                            |
 | Equipe      | Tipo                           | `tipo` (`clt`, `pj`, `voluntario`)                                   |
 | Equipe      | Projetos vinculados            | `projetos` (read) / `projetoIds` (write)                             |
 | Projetos    | Educ.                          | `totalParticipantes`                                                 |
+| Atividades  | Presença                       | `totalPresentes`/`totalParticipantes`                                |
 | Visão geral | Projetos ativos / em planejamento / concluídos | `situacao` `em_andamento` / `nao_iniciado` / `encerrado` |
 | Visão geral | Categoria                      | project `tipo`                                                       |
 | Visão geral | Educandos inativos             | educandos with `status = inativo`                                    |
@@ -449,6 +470,12 @@ Files under `src/api/services/gestao/`. Every write invalidates the whole `['ges
 | `educandos/criar-educandos.ts`         | `POST /educandos/`                |
 | `educandos/atualizar-educandos.ts`     | `PUT /educandos/{cpf}`            |
 | `educandos/remover-educandos.ts`       | `DELETE /educandos/{cpf}`         |
+| `atividades/listar-participantes.ts`   | `GET /participacoes-atividade/atividade/{id}` |
+| `atividades/adicionar-participante.ts` | `POST /participacoes-atividade/`  |
+| `atividades/marcar-presenca.ts`        | `PATCH /participacoes-atividade/{cpf}/{id}?presenca=` |
+| `atividades/remover-participante.ts`   | `DELETE /participacoes-atividade/{cpf}/{id}` |
 
-Only the Projetos screen uses these today; Visão geral, Educandos, Equipe and Atividades still render mock
-data and will switch to the files above.
+All gestão screens use these. Visão geral reads the `projetos`, `educandos` and `funcionarios` lists and
+computes its numbers from them (§10). The Educandos and Equipe forms edit only some fields, so the PUT body
+starts from the item as read (`paraEntrada` in `atualizar-educandos.ts` / `atualizar-equipe.ts`) and the
+fields the screen does not show keep their values.

@@ -59,6 +59,7 @@ STATUS_POR_CODIGO = {
     "NOT_FOUND": 404,
     "CONFLICT": 409,
     "INVALID_REFERENCE": 422,
+    "NOT_ALLOWED": 422,
 }
 MENSAGEM_ERRO_INTERNO = "Erro interno do servidor."
 

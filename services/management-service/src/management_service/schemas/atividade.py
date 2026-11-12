@@ -45,7 +45,7 @@ class AtividadeResponse(CamelModel):
 class ParticipacaoPessoaAtividadeCreate(CamelModel):
     pessoa_cpf: Cpf
     atividade_id: int
-    presenca: bool | None = None
+    presenca: bool = False
 
 
 class ParticipacaoPessoaAtividadeResponse(CamelModel):
@@ -53,4 +53,4 @@ class ParticipacaoPessoaAtividadeResponse(CamelModel):
     atividade_titulo: str
     pessoa_cpf: str
     pessoa_nome: str
-    presenca: bool | None = None
+    presenca: bool

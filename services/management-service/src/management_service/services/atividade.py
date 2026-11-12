@@ -2,7 +2,12 @@ from typing import Any
 
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
-from management_service.core.exceptions import ConflictError, NotFoundError, ReferenciaInvalidaError
+from management_service.core.exceptions import (
+    ConflictError,
+    NotFoundError,
+    ParticipacaoNaoPermitidaError,
+    ReferenciaInvalidaError,
+)
 from management_service.core.logging import get_logger
 from management_service.db.connection import get_cursor
 
@@ -103,11 +108,38 @@ class ParticipacaoPessoaAtividadeService:
         INNER JOIN pessoa p ON ppa.pessoa_cpf = p.cpf
     """
 
+    # Quem pode entrar: só educandos e, se a atividade tem projeto, só os desse projeto.
+    # Vale na inscrição; trocar o projeto depois não mexe em quem já participa.
+    _PODE_PARTICIPAR = """
+        SELECT
+            a.projeto_id,
+            EXISTS (SELECT 1 FROM educando e WHERE e.cpf = %(cpf)s) AS educando,
+            a.projeto_id IS NULL OR EXISTS (
+                SELECT 1 FROM participacao_pessoa_projeto pp
+                WHERE pp.pessoa_cpf = %(cpf)s AND pp.projeto_id = a.projeto_id
+            ) AS no_projeto
+        FROM atividade a
+        WHERE a.id = %(atividade_id)s;
+    """
+
     @staticmethod
-    def registrar_participante_atividade(pessoa_cpf: str, atividade_id: int, presenca: bool | None = None) -> None:
+    def registrar_participante_atividade(pessoa_cpf: str, atividade_id: int, presenca: bool = False) -> None:
         identificador = f"{pessoa_cpf} / atividade {atividade_id}"
         try:
             with get_cursor() as cur:
+                cur.execute(
+                    ParticipacaoPessoaAtividadeService._PODE_PARTICIPAR,
+                    {"cpf": pessoa_cpf, "atividade_id": atividade_id},
+                )
+                regra = cur.fetchone()
+                if not regra:
+                    raise NotFoundError("Atividade", str(atividade_id))
+                if not regra["educando"]:
+                    raise ParticipacaoNaoPermitidaError(f"Só educandos participam de atividades: {pessoa_cpf}")
+                if not regra["no_projeto"]:
+                    raise ParticipacaoNaoPermitidaError(
+                        f"Educando {pessoa_cpf} não participa do projeto {regra['projeto_id']} da atividade."
+                    )
                 cur.execute(
                     "INSERT INTO participacao_pessoa_atividade (pessoa_cpf, atividade_id, presenca) VALUES (%s, %s, %s);",
                     (pessoa_cpf, atividade_id, presenca),
@@ -129,7 +161,7 @@ class ParticipacaoPessoaAtividadeService:
         return dict(linha)
 
     @staticmethod
-    def marcar_presenca_atividade(pessoa_cpf: str, atividade_id: int, presenca: bool = True) -> None:
+    def marcar_presenca_atividade(pessoa_cpf: str, atividade_id: int, presenca: bool) -> None:
         with get_cursor() as cur:
             cur.execute(
                 "UPDATE participacao_pessoa_atividade SET presenca = %s WHERE pessoa_cpf = %s AND atividade_id = %s;",

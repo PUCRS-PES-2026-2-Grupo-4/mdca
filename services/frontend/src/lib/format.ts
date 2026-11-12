@@ -38,6 +38,32 @@ export function brParaIso(data: string): string {
   return `${ano}-${mes.padStart(2, '0')}-${dia.padStart(2, '0')}`
 }
 
+/** Data e hora local (dd/mm/aaaa hh:mm) para ISO 8601 em UTC. Texto inválido vira ''. */
+export function dataHoraBrParaIso(texto: string): string {
+  const partes = texto.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})$/)
+  if (!partes) return ''
+  const [dia, mes, ano, hora, minuto] = partes.slice(1).map(Number)
+  const data = new Date(ano, mes - 1, dia, hora, minuto)
+  // Rejeita datas que o Date "conserta" sozinho, como 31/02.
+  if (data.getDate() !== dia || data.getMonth() !== mes - 1 || hora > 23) return ''
+
+  return data.toISOString()
+}
+
+/** ISO 8601 para data e hora local (dd/mm/aaaa hh:mm). */
+export function isoParaDataHoraBr(iso: string): string {
+  const data = new Date(iso)
+  if (Number.isNaN(data.getTime())) return ''
+  const doisDigitos = (valor: number) => String(valor).padStart(2, '0')
+
+  return `${doisDigitos(data.getDate())}/${doisDigitos(data.getMonth() + 1)}/${data.getFullYear()} ${doisDigitos(data.getHours())}:${doisDigitos(data.getMinutes())}`
+}
+
+/** CPF só com dígitos para 000.000.000-00. Outro tamanho volta como veio. */
+export function formatarCpf(cpf: string): string {
+  return /^\d{11}$/.test(cpf) ? cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : cpf
+}
+
 /** Nome do mês e ano de uma data ISO. Ex.: "2026-08-25" -> "Agosto 2026". */
 export function mesPorExtenso(iso: string, locale = LOCALE_PADRAO): string {
   const data = new Date(`${iso}T00:00:00`)

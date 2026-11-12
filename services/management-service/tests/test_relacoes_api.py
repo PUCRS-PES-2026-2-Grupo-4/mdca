@@ -4,7 +4,11 @@ from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
-from management_service.core.exceptions import ConflictError, NotFoundError
+from management_service.core.exceptions import (
+    ConflictError,
+    NotFoundError,
+    ParticipacaoNaoPermitidaError,
+)
 
 EDUCANDO_CPF = "12345678900"
 RESPONSAVEL_CPF = "98765432100"
@@ -95,6 +99,25 @@ class TestParticipacoesAtividadeAPI:
             "pessoaNome": "Bruno",
             "presenca": True,
         }
+
+    @patch("management_service.api.atividades.ParticipacaoPessoaAtividadeService.buscar_participacao")
+    @patch("management_service.api.atividades.ParticipacaoPessoaAtividadeService.registrar_participante_atividade")
+    def test_registrar_sem_presenca_entra_ausente(self, mock_registrar: MagicMock, mock_buscar: MagicMock, client: TestClient) -> None:
+        mock_buscar.return_value = {**self.PARTICIPACAO, "presenca": False}
+
+        response = client.post("/participacoes-atividade/", json={"pessoaCpf": EDUCANDO_CPF, "atividadeId": 3})
+
+        assert response.status_code == 201
+        mock_registrar.assert_called_once_with(EDUCANDO_CPF, 3, False)
+
+    @patch("management_service.api.atividades.ParticipacaoPessoaAtividadeService.registrar_participante_atividade")
+    def test_registrar_nao_permitido_retorna_422(self, mock_registrar: MagicMock, client: TestClient) -> None:
+        mock_registrar.side_effect = ParticipacaoNaoPermitidaError("Só educandos participam de atividades: 1")
+
+        response = client.post("/participacoes-atividade/", json={"pessoaCpf": EDUCANDO_CPF, "atividadeId": 3})
+
+        assert response.status_code == 422
+        assert response.json() == {"error": "Só educandos participam de atividades: 1"}
 
     @patch("management_service.api.atividades.ParticipacaoPessoaAtividadeService.buscar_participacao")
     @patch("management_service.api.atividades.ParticipacaoPessoaAtividadeService.marcar_presenca_atividade")
