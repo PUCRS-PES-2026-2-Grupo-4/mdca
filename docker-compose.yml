@@ -77,7 +77,8 @@ services:
     ports:
       - "8081:8081"
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8081/health"]
+      # A imagem Python (slim) traz curl, não wget.
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/health"]
       interval: 10s
       timeout: 3s
       retries: 5

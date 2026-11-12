@@ -1,85 +1,32 @@
-from datetime import date
+"""Funcionários (tela Equipe)."""
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from typing import Literal
 
-from management_service.schemas.pessoa import PessoaCreate, PessoaUpdate, PessoaResponse
-from management_service.schemas.projeto import ParticipacaoProjetoResponse
+from pydantic import Field
 
-class FuncionarioBase(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+from management_service.schemas.base import Cnpj, Cpf, ProjetoRef
+from management_service.schemas.pessoa import PessoaInput, PessoaResponse
 
-    cnpj: str | None = Field(None, max_length=18)
+TipoFuncionario = Literal["clt", "pj", "voluntario"]
+
+
+class FuncionarioInput(PessoaInput):
+    """Corpo do PUT (o CPF vem no caminho)."""
+
+    tipo: TipoFuncionario | None = None
+    cnpj: Cnpj | None = None
     ctps: str | None = Field(None, max_length=30)
+    projeto_ids: list[int] = Field(default_factory=list)
 
-class FuncionarioResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
 
-    cpf: str
-    nome: str
-    nascimento: date | None = None
-    raca: str | None = None
-    estadoCivil: str | None = None
-    sexo: str | None = None
-    telefoneFixo: str | None = None
-    celular: str | None = None
-    email: EmailStr | None = None
-    identidadeRg: str | None = None
-    identidadeEmissao: date | None = None
-    identidadeOrgao: str | None = None
-    pis: str | None = None
-    enderecoCep: str | None = None
-    enderecoBairro: str | None = None
-    enderecoNumero: str | None = None
-    nomePai: str | None = None
-    nomeMae: str | None = None
-    escolaridade_nivel: str | None = None
-    escolaridadeInstituicao: str | None = None
-    escolaridadeCurso: str | None = None
+class FuncionarioCreate(FuncionarioInput):
+    """Corpo do POST."""
+
+    cpf: Cpf
+
+
+class FuncionarioResponse(PessoaResponse):
+    tipo: str | None = None
     cnpj: str | None = None
     ctps: str | None = None
-
-class FuncionarioListResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    cpf: str
-    nome: str
-    email: EmailStr | None = None
-    celular: str | None = None
-    escolaridadeNivel: str | None = None
-    escolaridadeCurso: str | None = None
-    ctps: str | None = None
-    cnpj: str | None = None
-
-#Complemento
-class FuncionarioSummary(PessoaResponse):
-    cnpj: str | None = None
-    ctps: str |None = None
-    projetos: list[ParticipacaoProjetoResponse]
-
-#Complemento
-class EquipeMetrics(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    semProjeto: int
-    clt: int
-    pj: int
-
-#GET /equipe/search
-class EquipeListResponse(BaseModel):
-    equipe: list[FuncionarioSummary]
-    count: int
-    page: int
-    pageSize: int
-    metrics: EquipeMetrics
-
-#Complemento
-class FuncionarioImput(PessoaCreate):
-    model_config = ConfigDict(from_attributes=True)
-
-    cnpj: str | None = Field(None, max_length=18)
-    ctps: str | None = Field(None, max_length=30)
-
-class FuncionarioCreate(FuncionarioImput):
-    pass
-
-class FuncionarioUpdate(FuncionarioImput):
-    pass
+    projetos: list[ProjetoRef] = Field(default_factory=list)

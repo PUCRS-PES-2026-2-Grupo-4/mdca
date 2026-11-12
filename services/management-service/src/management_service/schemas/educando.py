@@ -1,159 +1,116 @@
-from __future__ import annotations
+"""Educandos, responsáveis e o vínculo entre eles."""
 
 from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import Field
 
-from management_service.schemas.pessoa import PessoaCreate,PessoaResponse
-from management_service.schemas.projeto import ParticipacaoProjetoResponse, ParticipacaoProjetoImput
-
-StatusEducando = Literal["ativo", "inativo"]
+from management_service.schemas.base import CamelModel, Cpf, ProjetoRef
+from management_service.schemas.pessoa import PessoaInput, PessoaResponse
 
 StatusEducando = Literal["ativo", "inativo"]
 
 
-class EducandoBase(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class ResponsavelCampos(CamelModel):
+    nome: str = Field(..., min_length=1, max_length=100)
+    rg: str | None = Field(None, max_length=20)
+    profissao: str | None = Field(None, max_length=100)
+    tipo_trabalho: str | None = Field(None, max_length=100)
+    local_trabalho: str | None = Field(None, max_length=100)
+    telefone_trabalho: str | None = Field(None, max_length=20)
+    escolaridade: str | None = Field(None, max_length=100)
 
+
+# Colunas de `responsavel` além do CPF.
+RESPONSAVEL_COLUNAS: tuple[str, ...] = tuple(ResponsavelCampos.model_fields)
+
+
+class ResponsavelDoEducando(ResponsavelCampos):
+    """Responsável dentro do `EducandoInput`: os dados dele e o vínculo com o educando."""
+
+    cpf: Cpf
+    vinculo: str | None = Field(None, max_length=50)
+
+
+class EducandoInput(PessoaInput):
+    """Corpo do PUT (o CPF vem no caminho)."""
+
+    nascimento: date
     status: StatusEducando = "ativo"
-    dataIngresso: date | None = None
+    data_ingresso: date | None = None
     observacoes: str | None = None
-    situacaoSocioeconomica: str | None = Field(None, max_length=40)
-    numPessoasFamilia: int | None = None
-    rendaFamiliar: Decimal | None = Field(None, ge=0)
-    programaTransferencia: str | None = Field(None, max_length=100)
-    tipoMoradia: str | None = Field(None, max_length=50)
-    motivoIngresso: str | None = Field(None, max_length=255)
-
-#Complemento
-class EducandoImput(PessoaCreate):
-    model_config = ConfigDict(from_attributes=True)
-
-    situacaoSocioeconomica: str | None = Field(None, max_length=40)
-    numPessoaFamilia: int | None = None
-    rendaFamiliar: Decimal | None = Field(None, ge=0)
-    programaTransferencia: str | None = Field(None, max_length=100)
-    tipoMoradia: str | None = Field(None, max_length=50)
-    motivoIngresso: str | None = Field(None, max_length=255)
-    responsaveis: list[ResponsavelBase]
-    projetos: list[ParticipacaoProjetoImput]
+    situacao_socioeconomica: str | None = Field(None, max_length=40)
+    num_pessoas_familia: int | None = Field(None, ge=0)
+    renda_familiar: Decimal | None = Field(None, ge=0, max_digits=10, decimal_places=2)
+    programa_transferencia: str | None = Field(None, max_length=100)
+    tipo_moradia: str | None = Field(None, max_length=50)
+    motivo_ingresso: str | None = Field(None, max_length=255)
+    responsaveis: list[ResponsavelDoEducando] = Field(default_factory=list)
+    projeto_ids: list[int] = Field(default_factory=list)
 
 
-#POST /educandos/{cpf}
-class EducandoCreate(EducandoImput):
-    model_config = ConfigDict(from_attributes=True)
-    
-#PUT /educandos/{cpf}
-class EducandoUpdate(EducandoImput):
-    model_config = ConfigDict(from_attributes=True)
+class EducandoCreate(EducandoInput):
+    """Corpo do POST."""
+
+    cpf: Cpf
 
 
-#Complemento
-class EducandoSummary(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class ResponsavelResponse(CamelModel):
     cpf: str
     nome: str
-    celular: str | None = None
-    enderecoBairo: str
-    nascimento: date | None = None
-    situacaoSocioeconomica: str | None = None
-    totalProjetos: int
-
-#GET /educandos/{cpf}
-class EducandoResponse(PessoaResponse):
-    model_config = ConfigDict(from_attributes=True)
-
-    situacaoSocioeconomica: str
-    numPessoaFamilia: int
-    rendaFamiliar: Decimal
-    programaTransferencia: str
-    tipoMoradia: str
-    motivoIngresso: str
-    responsaveis: list[ResponsavelListResponse]
-    projetos: list[ParticipacaoProjetoResponse]
-
-#Complemento
-class EducandoMetricsResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    semProjeto: int
-    idadeMedia: Decimal
-
-#GET /educandos/search
-class EducandoListResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    educandos: list[EducandoSummary]
-    count: int
-    page: int
-    pageSize: int
-    metrics: EducandoMetricsResponse
-
-class ResponsavelBase(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    cpf: str = Field(..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
-    nome: str = Field(..., max_length=100)
-    rg: str | None = Field(None, max_length=20)
-    profissao: str | None = Field(None, max_length=100)
-    tipoTrabalho: str | None = Field(None, max_length=100)
-    localTrabalho: str | None = Field(None, max_length=100)
-    telefoneTrabalho: str | None = Field(None, max_length=20)
-    escolaridade: str | None = Field(None, max_length=100)
-    vinculo: str | None = Field(None, max_length=40)
-
-
-class ResponsavelCreate(ResponsavelBase):
-    pass
-
-
-class ResponsavelUpdate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    nome: str | None = Field(None, max_length=100)
-    rg: str | None = Field(None, max_length=20)
-    profissao: str | None = Field(None, max_length=100)
-    tipoTrabalho: str | None = Field(None, max_length=100)
-    localTrabalho: str | None = Field(None, max_length=100)
-    telefoneTrabalho: str | None = Field(None, max_length=20)
-    escolaridade: str | None = Field(None, max_length=100)
-
-
-class ResponsavelResponse(ResponsavelBase):
-    pass
-
-
-class ResponsavelListResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    cpf: str
-    nome: str
-    rg: str
+    rg: str | None = None
     profissao: str | None = None
-    tipoTrabalho: str
-    localTrabalho: str
-    telefoneTrabalho: str | None = None
-    escolaridade: str
-    vinculo: str
+    tipo_trabalho: str | None = None
+    local_trabalho: str | None = None
+    telefone_trabalho: str | None = None
+    escolaridade: str | None = None
+    vinculo: str | None = None
 
 
-class ResponsabilidadeCreate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class EducandoResponse(PessoaResponse):
+    status: str
+    data_ingresso: date | None = None
+    observacoes: str | None = None
+    situacao_socioeconomica: str | None = None
+    num_pessoas_familia: int | None = None
+    renda_familiar: Decimal | None = None
+    programa_transferencia: str | None = None
+    tipo_moradia: str | None = None
+    motivo_ingresso: str | None = None
+    responsaveis: list[ResponsavelResponse] = Field(default_factory=list)
+    projetos: list[ProjetoRef] = Field(default_factory=list)
 
-    educandoCpf: str = Field(..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
-    responsavelCpf: str = Field(..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
+
+# ---- Rotas auxiliares (/responsaveis, /responsabilidades) ----
+
+
+class ResponsavelCreate(ResponsavelCampos):
+    cpf: Cpf
+
+
+class ResponsavelUpdate(CamelModel):
+    """PATCH: só os campos enviados mudam."""
+
+    nome: str | None = Field(None, min_length=1, max_length=100)
+    rg: str | None = Field(None, max_length=20)
+    profissao: str | None = Field(None, max_length=100)
+    tipo_trabalho: str | None = Field(None, max_length=100)
+    local_trabalho: str | None = Field(None, max_length=100)
+    telefone_trabalho: str | None = Field(None, max_length=20)
+    escolaridade: str | None = Field(None, max_length=100)
+
+
+class ResponsabilidadeCreate(CamelModel):
+    educando_cpf: Cpf
+    responsavel_cpf: Cpf
     vinculo: str = Field(..., max_length=50)
 
 
-class ResponsabilidadeResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    educandoCpf: str
-    responsavelCpf: str
-    responsavelNome: str
-    vinculo: str
+class ResponsabilidadeResponse(CamelModel):
+    educando_cpf: str
+    responsavel_cpf: str
+    responsavel_nome: str
+    vinculo: str | None = None
     profissao: str | None = None
-    telefoneTrabalho: str | None = None
+    telefone_trabalho: str | None = None

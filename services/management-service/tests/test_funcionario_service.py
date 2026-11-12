@@ -1,91 +1,99 @@
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from management_service.core.exceptions import ConflictError, NotFoundError
+from management_service.core.exceptions import ConflictError, NotFoundError, ReferenciaInvalidaError
 from management_service.services.funcionario import FuncionarioService
+
+GET_CURSOR = "management_service.services.funcionario.get_cursor"
+
+
+def cursor_falso(mock_get_cursor: MagicMock) -> MagicMock:
+    cursor = MagicMock()
+    mock_get_cursor.return_value.__enter__.return_value = cursor
+    return cursor
+
+DADOS = {"nome": "João Silva", "tipo": "clt", "cnpj": None, "ctps": "123", "projeto_ids": [2, 1, 2]}
+
+
+def _sqls(cursor: MagicMock) -> list[str]:
+    return [" ".join(chamada.args[0].split()) for chamada in cursor.execute.call_args_list]
 
 
 class TestFuncionarioService:
-    @patch("management_service.services.funcionario.get_cursor")
-    def test_criar_funcionario_success(
-        self, mock_get_cursor: MagicMock, sample_pessoa_data: dict, sample_funcionario_data: dict
-    ) -> None:
-        mock_cursor = MagicMock()
-        mock_get_cursor.return_value.__enter__.return_value = mock_cursor
+    @patch(GET_CURSOR)
+    def test_criar_grava_pessoa_papel_e_projetos_numa_transacao(self, mock_get_cursor: MagicMock) -> None:
+        cursor = cursor_falso(mock_get_cursor)
+        cursor.fetchone.return_value = None  # ainda não é funcionário
+        cursor.fetchall.return_value = [{"id": 1}, {"id": 2}]
 
-        cpf = FuncionarioService.criar_funcionario(sample_pessoa_data, sample_funcionario_data)
+        assert FuncionarioService.criar_funcionario("12345678900", DADOS) == "12345678900"
 
-        assert cpf == sample_pessoa_data["cpf"]
-        assert mock_cursor.execute.call_count == 2
-        _, params_funcionario = mock_cursor.execute.call_args_list[1].args
-        assert params_funcionario["tipo"] == "clt"
+        assert mock_get_cursor.call_count == 1  # um único cursor = uma transação
+        sqls = _sqls(cursor)
+        assert any(s.startswith("INSERT INTO pessoa") and "ON CONFLICT (cpf) DO UPDATE" in s for s in sqls)
+        assert any(s.startswith("INSERT INTO funcionario") for s in sqls)
+        vinculos = [c.args[1] for c in cursor.execute.call_args_list if "INSERT INTO participacao_pessoa_projeto" in c.args[0]]
+        assert vinculos == [("12345678900", 1), ("12345678900", 2)]
 
-    @patch("management_service.services.funcionario.get_cursor")
-    def test_criar_funcionario_conflict(
-        self, mock_get_cursor: MagicMock, sample_pessoa_data: dict, sample_funcionario_data: dict
-    ) -> None:
-        mock_cursor = MagicMock()
-        mock_cursor.execute.side_effect = Exception("duplicate key value violates unique constraint")
-        mock_get_cursor.return_value.__enter__.return_value = mock_cursor
+    @patch(GET_CURSOR)
+    def test_criar_quando_ja_e_funcionario_vira_conflict(self, mock_get_cursor: MagicMock) -> None:
+        cursor_falso(mock_get_cursor).fetchone.return_value = {"?column?": 1}
 
         with pytest.raises(ConflictError):
-            FuncionarioService.criar_funcionario(sample_pessoa_data, sample_funcionario_data)
+            FuncionarioService.criar_funcionario("12345678900", DADOS)
 
-    @patch("management_service.services.funcionario.get_cursor")
-    def test_buscar_funcionario_por_cpf_found(self, mock_get_cursor: MagicMock) -> None:
-        mock_cursor = MagicMock()
-        mock_cursor.fetchone.return_value = {"cpf": "123.456.789-00", "nome": "João Silva"}
-        mock_get_cursor.return_value.__enter__.return_value = mock_cursor
+    @patch(GET_CURSOR)
+    def test_criar_com_projeto_inexistente_vira_referencia_invalida(self, mock_get_cursor: MagicMock) -> None:
+        cursor = cursor_falso(mock_get_cursor)
+        cursor.fetchone.return_value = None
+        cursor.fetchall.return_value = [{"id": 1}]  # projeto 2 não existe
 
-        result = FuncionarioService.buscar_funcionario_por_cpf("123.456.789-00")
+        with pytest.raises(ReferenciaInvalidaError, match="2"):
+            FuncionarioService.criar_funcionario("12345678900", DADOS)
 
-        assert result["cpf"] == "123.456.789-00"
-        assert result["nome"] == "João Silva"
-
-    @patch("management_service.services.funcionario.get_cursor")
-    def test_buscar_funcionario_por_cpf_not_found(self, mock_get_cursor: MagicMock) -> None:
-        mock_cursor = MagicMock()
-        mock_cursor.fetchone.return_value = None
-        mock_get_cursor.return_value.__enter__.return_value = mock_cursor
+    @patch(GET_CURSOR)
+    def test_atualizar_inexistente_vira_not_found(self, mock_get_cursor: MagicMock) -> None:
+        cursor_falso(mock_get_cursor).rowcount = 0
 
         with pytest.raises(NotFoundError):
-            FuncionarioService.buscar_funcionario_por_cpf("123.456.789-00")
+            FuncionarioService.atualizar_funcionario("12345678900", DADOS)
 
-    @patch("management_service.services.funcionario.get_cursor")
-    def test_listar_funcionarios(self, mock_get_cursor: MagicMock) -> None:
-        mock_cursor = MagicMock()
-        mock_cursor.fetchall.return_value = [
-            {"cpf": "123.456.789-00", "nome": "João Silva"},
-            {"cpf": "987.654.321-00", "nome": "Maria Santos"},
-        ]
-        mock_get_cursor.return_value.__enter__.return_value = mock_cursor
+    @patch(GET_CURSOR)
+    def test_deletar_mantem_pessoa_que_tambem_e_educando(self, mock_get_cursor: MagicMock) -> None:
+        cursor = cursor_falso(mock_get_cursor)
+        cursor.rowcount = 1
+        cursor.fetchone.return_value = {"tem_papel": True}
 
-        result = FuncionarioService.listar_funcionarios()
+        FuncionarioService.deletar_funcionario("12345678900")
 
-        assert len(result) == 2
-        assert result[0]["nome"] == "João Silva"
+        sqls = _sqls(cursor)
+        assert sqls[0].startswith("DELETE FROM funcionario")
+        assert not any(s.startswith("DELETE FROM pessoa") for s in sqls)
 
-    @patch("management_service.services.funcionario.get_cursor")
-    def test_atualizar_funcionario_success(self, mock_get_cursor: MagicMock, sample_pessoa_data: dict) -> None:
-        mock_cursor = MagicMock()
-        mock_get_cursor.return_value.__enter__.return_value = mock_cursor
+    @patch(GET_CURSOR)
+    def test_deletar_remove_pessoa_sem_outro_papel(self, mock_get_cursor: MagicMock) -> None:
+        cursor = cursor_falso(mock_get_cursor)
+        cursor.rowcount = 1
+        cursor.fetchone.return_value = {"tem_papel": False}
 
-        with patch.object(FuncionarioService, "buscar_funcionario_por_cpf", return_value={"cpf": "123.456.789-00"}):
-            result = FuncionarioService.atualizar_funcionario(
-                "123.456.789-00",
-                dados_pessoa={"nome": "João Silva Atualizado"}
-            )
+        FuncionarioService.deletar_funcionario("12345678900")
 
-        assert result is True
+        sqls = _sqls(cursor)
+        assert any(s.startswith("DELETE FROM participacao_pessoa_atividade") for s in sqls)
+        assert sqls[-1].startswith("DELETE FROM pessoa")
 
-    @patch("management_service.services.funcionario.get_cursor")
-    def test_deletar_funcionario_success(self, mock_get_cursor: MagicMock) -> None:
-        mock_cursor = MagicMock()
-        mock_get_cursor.return_value.__enter__.return_value = mock_cursor
+    @patch(GET_CURSOR)
+    def test_buscar_inexistente_vira_not_found(self, mock_get_cursor: MagicMock) -> None:
+        cursor_falso(mock_get_cursor).fetchone.return_value = None
 
-        with patch.object(FuncionarioService, "buscar_funcionario_por_cpf", return_value={"cpf": "123.456.789-00"}):
-            result = FuncionarioService.deletar_funcionario("123.456.789-00")
+        with pytest.raises(NotFoundError):
+            FuncionarioService.buscar_funcionario_por_cpf("12345678900")
 
-        assert result is True
-        assert mock_cursor.execute.call_count == 2
+    @patch(GET_CURSOR)
+    def test_listar(self, mock_get_cursor: MagicMock) -> None:
+        linhas: list[dict[str, Any]] = [{"cpf": "1", "nome": "A"}, {"cpf": "2", "nome": "B"}]
+        cursor_falso(mock_get_cursor).fetchall.return_value = linhas
+
+        assert FuncionarioService.listar_funcionarios() == linhas

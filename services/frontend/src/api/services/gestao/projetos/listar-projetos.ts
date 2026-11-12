@@ -1,78 +1,36 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
-import type { FiltrosProjeto, Projeto} from './types.ts'
-import { useDeferredValue } from 'react'
-//import { isoParaBR } from '../../../../lib/format.ts'
+import { api } from '../../../client/index.ts'
+import type { FiltrosProjeto, Projeto } from './types.ts'
 
-export function buildQueryString(params: Record<string, unknown>): string {
-  const searchParams = new URLSearchParams()
-  console.log("OIOI",params)
-  for (const [key, value] of Object.entries(params)) {
-    // Ignora nulos, indefinidos ou strings vazias
-    if (value === null || value === undefined || value === '') {
-        continue
-    }
+/** Data local em ISO (yyyy-mm-dd), sem passar por UTC. */
+function dataIso(data: Date): string {
+  const mes = String(data.getMonth() + 1).padStart(2, '0')
+  const dia = String(data.getDate()).padStart(2, '0')
 
-    // Se for array, separa com vírgula
-    if (Array.isArray(value)) {
-        var str: string = ''
-        value.forEach((item) => {
-        if (item !== null && item !== undefined && item !== '') {
-            if (str === '') str = str.concat(String(item))
-            else str = str.concat(','+String(item))
-        }
-        })
-        if (str !== '') searchParams.append(key, str)
-        continue
-    }
+  return `${data.getFullYear()}-${mes}-${dia}`
+}
 
-    // Se for data, formata apenas como YYYY-MM-DD
-    if (value instanceof Date) {
-        searchParams.set(key, value.toISOString().split('T')[0])
-        continue
-    }
-
-    // Valores primitivos (string, number, boolean)
-    searchParams.set(key, String(value))
+/** Filtros como query string: listas vão separadas por vírgula e vazios ficam de fora. */
+export function paraQuery(filtros: FiltrosProjeto) {
+  return {
+    nome: filtros.nome?.trim(),
+    tipo: filtros.tipo,
+    financiadorCnpj: filtros.financiadorCnpj,
+    periodo: filtros.periodo ? dataIso(filtros.periodo) : undefined,
   }
-  const query = searchParams.toString()
-  console.log(query)
-  return query ? `?${query}` : ''
 }
 
-export async function lerProjetos(filtro : FiltrosProjeto): Promise<Projeto[]> {
-    const headers:Headers = new Headers()
-    headers.set('Accept', 'application/json')
-    const request: RequestInfo = new Request(
-        'http://localhost:8081/projetos'+buildQueryString(filtro),
-        {
-            method: 'GET',
-            headers: headers,
-        }
-    )
-    return fetch(request).then(async res => {
-        if (!res.ok) {
-            // tenta ler a mensagem que o back mandou; se não vier JSON, usa o status
-            const detalhe = await res.json().catch(() => null)
-            throw new Error(detalhe?.message ?? `Erro ao listar projetos (${res.status})`)
-        }
-        return res.json()
-    }).then(res => {return res as Projeto[]})
-    // /* GS: Não faço ideia se é a maneira padrão de fazer conversão, mas é funcional e necessita de ponto e vírgula então gostei*/
-    // .then(res => res.map((pro => {pro.dataFim = isoParaBR(pro.data_fim); pro.dataInicio = isoParaBR(pro.data_inicio); pro.financiadorCnpj = pro.financiador_cnpj; return pro})))
+/** GET /projetos/ — lista simples, filtrada no servidor. */
+export function lerProjetos(filtros: FiltrosProjeto = {}): Promise<Projeto[]> {
+  return api.get<Projeto[]>('/gestao/projetos/', { query: paraQuery(filtros) })
 }
 
-export function projetosQueryOptions(filtro : FiltrosProjeto) {
-    /* TO-DO: esse useDeferredValue era pra evitar requisições a cada letra digitada, mas não tá funcionando */
-    const filtrosAdiados = useDeferredValue(filtro)
-    return queryOptions({
-        queryKey: ['gerencia', 'projetos',
-            {
-                nome: filtrosAdiados.nome,
-                periodo: filtrosAdiados.periodo,
-                tipo: filtrosAdiados.tipo,
-                financiador: filtrosAdiados.financiadorCnpj
-            }] as const,
-        queryFn: () => lerProjetos(filtro),
-        placeholderData: keepPreviousData
-    })
+export function projetosQueryOptions(filtros: FiltrosProjeto = {}) {
+  const query = paraQuery(filtros)
+
+  return queryOptions({
+    queryKey: ['gestao', 'projetos', query] as const,
+    queryFn: () => lerProjetos(filtros),
+    placeholderData: keepPreviousData,
+  })
 }

@@ -22,6 +22,7 @@ import { removerProjeto } from '../../../api/services/gestao/projetos/remover-pr
 import { atualizarProjeto } from '../../../api/services/gestao/projetos/atualizar-projetos.ts'
 import type { Projeto, NovoProjeto, FiltrosProjeto } from '../../../api/services/gestao/projetos/types.ts'
 import { financiadoresQueryOptions } from '../../../api/services/gestao/projetos/listar-financiadores.ts'
+import { invalidarGestao } from '../../../api/services/gestao/invalidar.ts'
 //import type { Financiador } from '../../../api/services/gestao/projetos/types.ts'
 
 
@@ -37,7 +38,7 @@ import { financiadoresQueryOptions } from '../../../api/services/gestao/projetos
 // }
 
 // Placeholder visual único para qualquer célula sem valor
-function celulaOuPlaceholder(valor?: string) {
+function celulaOuPlaceholder(valor?: string | null) {
   return valor ? valor : <span className="text-base-content/40">—</span>
 }
 
@@ -127,7 +128,7 @@ function GestaoProjetos() {
   }))
   // GS: ACHO que isso serve para forçar um novo request com dados atualizados
   //GF: pelo que entendi isso faz uma busca e diz se as queries da tela estao desatualizadas, mas ainda precisa usar o mutation pra fazer o request em si
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['gerencia', 'projetos'] })
+  const refresh = () => invalidarGestao(queryClient)
 
   const fecharModal = () => setModalAberto(false)
 
@@ -199,7 +200,7 @@ function GestaoProjetos() {
     setProjetoEmEdicaoId(projeto.id)
     setForm({
       nome: projeto.nome,
-      tipo: projeto.tipo,
+      tipo: projeto.tipo ?? '',
       dataInicio: projeto.dataInicio,
       dataFim: projeto.dataFim ?? '',
       financiadorCnpj: projeto.financiadorCnpj ?? '',

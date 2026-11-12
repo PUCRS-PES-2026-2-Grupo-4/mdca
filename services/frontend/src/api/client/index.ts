@@ -211,6 +211,10 @@ export const api = {
     return comoJson<Resposta>(await requisitar(caminho, { ...opcoes, metodo: 'PUT', corpo }))
   },
 
+  async patch<Resposta>(caminho: string, corpo?: unknown, opcoes: OpcoesDeRequisicao = {}): Promise<Resposta> {
+    return comoJson<Resposta>(await requisitar(caminho, { ...opcoes, metodo: 'PATCH', corpo }))
+  },
+
   async delete<Resposta = void>(caminho: string, opcoes: OpcoesDeRequisicao = {}): Promise<Resposta> {
     return comoJson<Resposta>(await requisitar(caminho, { ...opcoes, metodo: 'DELETE' }))
   },
