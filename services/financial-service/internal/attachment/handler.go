@@ -1,10 +1,13 @@
 package attachment
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
 	"log"
 	"mime"
 	"mime/multipart"
@@ -13,31 +16,32 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
-	"github.com/gabriel-vasile/mimetype"
 	"github.com/gin-gonic/gin"
 
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/storage"
 )
 
-// MaxFileSize é o tamanho máximo de um anexo (10 MiB).
-const MaxFileSize = 10 << 20
+// Upload limits and accepted MIME types, pinned by the frontend mock
+// (services/frontend/src/mocks/handlers/anexos.ts).
+const (
+	maxUploadSize = 5 * 1024 * 1024
+	sniffSize     = 512
+)
 
-// allowedTypes são os tipos aceitos, detectados pelo conteúdo do arquivo e não
-// pela extensão ou pelo Content-Type enviado pelo cliente.
-var allowedTypes = []string{
-	"application/pdf",
-	"image/jpeg",
-	"image/png",
-	"image/webp",
-	"image/heic",
-	"text/plain",
-	"text/csv",
-	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-	"application/vnd.oasis.opendocument.text",
-	"application/vnd.oasis.opendocument.spreadsheet",
+const (
+	msgInvalidFile     = `Envie o arquivo no campo "file".`
+	msgUnsupportedType = "Tipo de arquivo não aceito. Envie PDF, PNG ou JPG."
+	msgTooLarge        = "Arquivo maior que 5 MB."
+	msgNoTransaction   = "Lançamento não encontrado."
+	msgInvalidID       = "id inválido"
+)
+
+var acceptedContentTypes = map[string]struct{}{
+	"application/pdf": {},
+	"image/png":       {},
+	"image/jpeg":      {},
 }
 
 type Handler struct {
@@ -49,153 +53,92 @@ func NewHandler(store Store, objects storage.ObjectStore) *Handler {
 	return &Handler{store: store, objects: objects}
 }
 
+// upload is a validated file, already read into memory (at most 5 MB).
+type upload struct {
+	name        string
+	contentType string
+	data        []byte
+}
+
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
-	for _, kind := range []OwnerKind{OwnerTransaction, OwnerBudget} {
-		g := rg.Group("/" + string(kind) + "/:id/attachments")
-		g.GET("", h.list(kind))
-		g.POST("", h.upload(kind))
-	}
-	g := rg.Group("/attachments")
-	g.GET("/:id", h.get)
-	g.GET("/:id/content", h.download)
-	g.DELETE("/:id", h.delete)
+	rg.POST("/transactions/:id/attachments", h.create)
+	rg.DELETE("/transactions/:id/attachments/:attachmentId", h.delete)
 }
 
-func (h *Handler) list(kind OwnerKind) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		id, ok := parseID(c)
-		if !ok {
-			return
-		}
-		attachments, err := h.store.List(c.Request.Context(), Owner{Kind: kind, ID: id})
-		if err != nil {
-			writeError(c, err)
-			return
-		}
-		c.JSON(http.StatusOK, attachments)
-	}
-}
-
-func (h *Handler) upload(kind OwnerKind) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		ownerID, ok := parseID(c)
-		if !ok {
-			return
-		}
-		// Folga de 1 MiB para os cabeçalhos do multipart.
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxFileSize+(1<<20))
-		header, err := c.FormFile("file")
-		if err != nil {
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
-				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "arquivo maior que 10 MiB"})
-				return
-			}
-			c.JSON(http.StatusBadRequest, gin.H{"error": "envie o arquivo no campo multipart \"file\""})
-			return
-		}
-		if header.Size == 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "arquivo vazio"})
-			return
-		}
-		if header.Size > MaxFileSize {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "arquivo maior que 10 MiB"})
-			return
-		}
-
-		file, err := header.Open()
-		if err != nil {
-			writeError(c, err)
-			return
-		}
-		defer file.Close()
-
-		contentType, ok := detectType(c, file)
-		if !ok {
-			return
-		}
-
-		owner := Owner{Kind: kind, ID: ownerID}
-		a := &Attachment{
-			ObjectKey:   objectKey(owner, header.Filename),
-			FileName:    sanitizeFileName(header.Filename),
-			ContentType: contentType,
-			Size:        header.Size,
-		}
-		owner.assign(a)
-
-		ctx := c.Request.Context()
-		if err := h.objects.Put(ctx, a.ObjectKey, file, a.Size, a.ContentType); err != nil {
-			writeError(c, err)
-			return
-		}
-		if err := h.store.Create(ctx, a); err != nil {
-			// Sem a linha no banco o objeto ficaria órfão no bucket.
-			h.removeObject(a.ObjectKey)
-			writeError(c, err)
-			return
-		}
-		c.JSON(http.StatusCreated, a)
-	}
-}
-
-func (h *Handler) get(c *gin.Context) {
-	id, ok := parseID(c)
+// create ports the mock POST /transactions/:id/attachments: multipart upload on
+// field `file`. The bytes go to the object store; the response url is a
+// presigned link (see storage.DownloadURLTTL).
+func (h *Handler) create(c *gin.Context) {
+	txID, ok := parseID(c, "id")
 	if !ok {
 		return
 	}
-	a, err := h.store.Get(c.Request.Context(), id)
+	exists, err := h.store.ExistsTransaction(c.Request.Context(), txID)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, a)
-}
-
-func (h *Handler) download(c *gin.Context) {
-	id, ok := parseID(c)
+	if !exists {
+		c.JSON(http.StatusNotFound, gin.H{"error": msgNoTransaction})
+		return
+	}
+	up, ok := h.readUpload(c)
 	if !ok {
 		return
 	}
+
 	ctx := c.Request.Context()
-	a, err := h.store.Get(ctx, id)
-	if err != nil {
+	key := objectKey(txID, up.name)
+	size := int64(len(up.data))
+	if err := h.objects.Put(ctx, key, bytes.NewReader(up.data), size, up.contentType); err != nil {
 		writeError(c, err)
 		return
 	}
-	body, err := h.objects.Get(ctx, a.ObjectKey)
-	if err != nil {
+	att := &Attachment{TransactionID: &txID, Name: up.name, ObjectKey: &key, ContentType: &up.contentType, Size: &size}
+	if err := h.store.Create(ctx, att); err != nil {
+		// Without the row the object would be orphaned (the delete trigger
+		// never sees it), so undo the upload here.
+		h.removeObject(key)
 		writeError(c, err)
 		return
 	}
-	defer body.Close()
-
-	disposition := "attachment"
-	if c.Query("inline") == "true" {
-		disposition = "inline"
+	url, err := h.objects.DownloadURL(ctx, key, att.Name)
+	if err != nil {
+		// The file is stored; the link is regenerated on every read.
+		log.Printf("attachment: %v", err)
 	}
-	c.DataFromReader(http.StatusOK, a.Size, a.ContentType, body, map[string]string{
-		"Content-Disposition":    mime.FormatMediaType(disposition, map[string]string{"filename": a.FileName}),
-		"X-Content-Type-Options": "nosniff",
-	})
+	c.JSON(http.StatusCreated, finance.AttachmentDTO{ID: att.ID, Name: att.Name, URL: url})
 }
 
+// delete ports the mock DELETE /transactions/:id/attachments/:attachmentId:
+// the attachment must exist and belong to the transaction in the path. The
+// stored file is removed by the Cleaner: a trigger queues its key in the same
+// transaction as the row delete (this also covers ON DELETE CASCADE).
 func (h *Handler) delete(c *gin.Context) {
-	id, ok := parseID(c)
+	txID, ok := parseID(c, "id")
 	if !ok {
 		return
 	}
-	// O arquivo no storage é removido pelo Cleaner: o trigger da tabela
-	// enfileira a chave na mesma transação do delete.
-	if err := h.store.Delete(c.Request.Context(), id); err != nil {
+	attID, ok := parseID(c, "attachmentId")
+	if !ok {
+		return
+	}
+	att, err := h.store.Get(c.Request.Context(), attID)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	if att.TransactionID == nil || *att.TransactionID != txID {
+		c.JSON(http.StatusNotFound, gin.H{"error": ErrNotFound.Error()})
+		return
+	}
+	if err := h.store.Delete(c.Request.Context(), attID); err != nil {
 		writeError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-// removeObject desfaz um upload cuja linha não chegou a ser criada (esse caso
-// não passa pelo trigger de delete).
 func (h *Handler) removeObject(key string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -204,82 +147,105 @@ func (h *Handler) removeObject(key string) {
 	}
 }
 
-// detectType identifica o tipo pelo conteúdo e volta o arquivo ao início.
-func detectType(c *gin.Context, file multipart.File) (string, bool) {
-	mt, err := mimetype.DetectReader(file)
-	if err != nil {
-		writeError(c, err)
-		return "", false
-	}
-	if _, err := file.Seek(0, 0); err != nil {
-		writeError(c, err)
-		return "", false
-	}
-	for m := mt; m != nil; m = m.Parent() {
-		if m.Is("application/octet-stream") {
-			break
-		}
-		for _, allowed := range allowedTypes {
-			if m.Is(allowed) {
-				return allowed, true
-			}
-		}
-	}
-	c.JSON(http.StatusUnsupportedMediaType, gin.H{
-		"error": "tipo de arquivo não permitido: " + mt.String() + " (aceitos: PDF, imagens, texto/CSV e planilhas/documentos Office ou OpenDocument)",
-	})
-	return "", false
-}
-
-// objectKey gera uma chave única; o nome original fica só no banco.
-func objectKey(owner Owner, fileName string) string {
+// objectKey is unique per upload; the original name lives only in the row.
+func objectKey(txID int64, fileName string) string {
 	buf := make([]byte, 16)
 	_, _ = rand.Read(buf)
 	ext := strings.ToLower(filepath.Ext(fileName))
-	if len(ext) > 10 || strings.ContainsAny(ext, "/\\") {
+	if len(ext) > 10 {
 		ext = ""
 	}
-	return string(owner.Kind) + "/" + strconv.FormatInt(owner.ID, 10) + "/" + hex.EncodeToString(buf) + ext
+	return fmt.Sprintf("transactions/%d/%s%s", txID, hex.EncodeToString(buf), ext)
 }
 
-// sanitizeFileName tira caminhos e caracteres de controle e limita o tamanho
-// ao da coluna file_name.
-func sanitizeFileName(name string) string {
-	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
-	name = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
-			return -1
-		}
-		return r
-	}, name)
-	name = strings.TrimSpace(name)
-	if name == "" || name == "." || name == "/" {
-		return "anexo"
+// readUpload walks the multipart body sequentially, validates the `file` part
+// (field → type → size, in the mock's order) and returns its contents.
+func (h *Handler) readUpload(c *gin.Context) (upload, bool) {
+	mr, err := c.Request.MultipartReader()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgInvalidFile})
+		return upload{}, false
 	}
-	for utf8.RuneCountInString(name) > 255 {
-		_, size := utf8.DecodeLastRuneInString(name)
-		name = name[:len(name)-size]
+	for {
+		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": msgInvalidFile})
+			return upload{}, false
+		}
+		if part.FormName() != "file" {
+			part.Close()
+			continue
+		}
+		up, ok := validateFile(c, part)
+		part.Close()
+		return up, ok
+	}
+	c.JSON(http.StatusBadRequest, gin.H{"error": msgInvalidFile})
+	return upload{}, false
+}
+
+// validateFile sniffs the first bytes, then enforces the 5 MB cap. The type
+// check runs before the size check, like the mock.
+func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
+	buf := make([]byte, sniffSize)
+	n, err := io.ReadFull(part, buf)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		writeError(c, fmt.Errorf("read upload: %w", err))
+		return upload{}, false
+	}
+	contentType := http.DetectContentType(buf[:n])
+	if contentType == "application/octet-stream" {
+		contentType = part.Header.Get("Content-Type")
+	}
+	if mediaType, _, mErr := mime.ParseMediaType(contentType); mErr == nil {
+		contentType = mediaType
+	}
+	if _, ok := acceptedContentTypes[contentType]; !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgUnsupportedType})
+		return upload{}, false
+	}
+
+	data := bytes.NewBuffer(buf[:n:n])
+	if _, err := io.Copy(data, io.LimitReader(part, int64(maxUploadSize+1-n))); err != nil {
+		writeError(c, fmt.Errorf("read upload: %w", err))
+		return upload{}, false
+	}
+	if data.Len() > maxUploadSize {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgTooLarge})
+		return upload{}, false
+	}
+	return upload{name: sanitizeName(part.FileName()), contentType: contentType, data: data.Bytes()}, true
+}
+
+// sanitizeName keeps only the base name; an unusable name falls back to
+// "arquivo" (the mock stores the browser-supplied name as-is, but here the
+// name comes straight from the request, so it is sanitized first).
+func sanitizeName(filename string) string {
+	name := filepath.Base(strings.TrimSpace(filename))
+	name = strings.TrimSpace(name)
+	if name == "" || name == "." || name == ".." {
+		return "arquivo"
 	}
 	return name
 }
 
-func parseID(c *gin.Context) (int64, bool) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+func parseID(c *gin.Context, param string) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param(param), 10, 64)
 	if err != nil || id <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "id inválido"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgInvalidID})
 		return 0, false
 	}
 	return id, true
 }
 
 func writeError(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, ErrNotFound), errors.Is(err, storage.ErrObjectNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": ErrNotFound.Error()})
-	case errors.Is(err, ErrOwnerNotFound):
+	if errors.Is(err, ErrNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	default:
-		log.Printf("attachment: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno do servidor"})
+		return
 	}
+	log.Printf("attachment: %v", err)
+	c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno do servidor"})
 }

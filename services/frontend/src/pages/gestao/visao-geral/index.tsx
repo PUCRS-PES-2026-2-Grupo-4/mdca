@@ -1,33 +1,21 @@
 import './styles.css'
+import { useQuery } from '@tanstack/react-query'
 import Card from '../../../components/cards/card/index.tsx'
-import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
+import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
-
-// ================================== MOCK ==================================================
-type StatusProjeto = 'andamento' | 'planejamento' | 'concluido'
-type Projeto = {
-  id: number
-  nome: string
-  categoria: string
-  coordenador: string
-  status: StatusProjeto
-  beneficiarios: number
-  membros: number
-}
-const projetos: Projeto[] = [
-  { id: 1, nome: 'Reforço Escolar', categoria: 'Educação', coordenador: 'Ana Ferreira', status: 'andamento', beneficiarios: 3, membros: 2 },
-  { id: 2, nome: 'Futsal Comunitário', categoria: 'Esporte', coordenador: 'Carlos Mendes', status: 'andamento', beneficiarios: 2, membros: 2 },
-  { id: 3, nome: 'Inclusão Digital', categoria: 'Tecnologia', coordenador: 'Eduardo Lima', status: 'andamento', beneficiarios: 1, membros: 2 },
-  { id: 4, nome: 'Saúde na Comunidade', categoria: 'Saúde', coordenador: 'Marina Souza', status: 'planejamento', beneficiarios: 0, membros: 0 },
-  { id: 5, nome: 'Oficina de Teatro', categoria: 'Arte e Cultura', coordenador: 'Paulo Ribeiro', status: 'concluido', beneficiarios: 0, membros: 0 },
-]
-const beneficiariosInativos = 1
-const voluntarios = 3
-// ================================== FIM DO MOCK ===========================================
-
+import { mensagemDeErro } from '../../../api/client/index.ts'
+import { projetosQueryOptions } from '../../../api/services/gestao/projetos/listar-projetos.ts'
+import { educandosQueryOptions } from '../../../api/services/gestao/educandos/listar-educandos.ts'
+import { equipeQueryOptions } from '../../../api/services/gestao/equipe/listar-equipe.ts'
+import type { ProjetoRef } from '../../../api/services/gestao/pessoa.ts'
 
 function pluralizar(quantidade: number, singular: string, plural: string) {
   return `${quantidade} ${quantidade === 1 ? singular : plural}`
+}
+
+/** Quantas pessoas da lista participam do projeto. */
+function contarNoProjeto(pessoas: { projetos: ProjetoRef[] }[], projetoId: number) {
+  return pessoas.filter((pessoa) => pessoa.projetos.some((projeto) => projeto.id === projetoId)).length
 }
 
 function Titulo({ children }: { children: string }) {
@@ -46,82 +34,110 @@ function obterMesAnoAtual(): string {
 }
 
 function GestaoVisaoGeral() {
-  const emAndamento = projetos.filter((projeto) => projeto.status === 'andamento')
-  const emPlanejamento = projetos.filter((projeto) => projeto.status === 'planejamento')
-  const concluidos = projetos.filter((projeto) => projeto.status === 'concluido')
+  const projetosQuery = useQuery(projetosQueryOptions())
+  const educandosQuery = useQuery(educandosQueryOptions())
+  const equipeQuery = useQuery(equipeQueryOptions())
 
-  const totalBeneficiarios = projetos.reduce((total, projeto) => total + projeto.beneficiarios, 0)
-  const totalMembros = projetos.reduce((total, projeto) => total + projeto.membros, 0)
+  const projetos = projetosQuery.data ?? []
+  const educandos = educandosQuery.data ?? []
+  const equipe = equipeQuery.data ?? []
+  const consultaComErro = [projetosQuery, educandosQuery, equipeQuery].find((consulta) => consulta.isError)
+  const carregando = projetosQuery.isPending || educandosQuery.isPending || equipeQuery.isPending
+
+  const emAndamento = projetos.filter((projeto) => projeto.situacao === 'em_andamento')
+  const emPlanejamento = projetos.filter((projeto) => projeto.situacao === 'nao_iniciado')
+  const concluidos = projetos.filter((projeto) => projeto.situacao === 'encerrado')
+
+  const educandosAtivos = educandos.filter((educando) => educando.status === 'ativo').length
+  const educandosInativos = educandos.length - educandosAtivos
+  const voluntarios = equipe.filter((membro) => membro.tipo === 'voluntario').length
 
   const categorias = Object.entries(
     projetos.reduce<Record<string, number>>((acc, projeto) => {
-      acc[projeto.categoria] = (acc[projeto.categoria] ?? 0) + 1
+      const categoria = projeto.tipo ?? 'Sem tipo'
+      acc[categoria] = (acc[categoria] ?? 0) + 1
       return acc
     }, {}),
   )
 
   const indicadores = [
     { titulo: 'Projetos ativos', valor: emAndamento.length, detalhe: `${emPlanejamento.length} em planejamento` },
-    { titulo: 'Beneficiários', valor: totalBeneficiarios, detalhe: pluralizar(beneficiariosInativos, 'inativo', 'inativos') },
-    { titulo: 'Equipe ativa', valor: totalMembros, detalhe: pluralizar(voluntarios, 'voluntário', 'voluntários') },
+    { titulo: 'Educandos', valor: educandosAtivos, detalhe: pluralizar(educandosInativos, 'inativo', 'inativos') },
+    { titulo: 'Equipe ativa', valor: equipe.length, detalhe: pluralizar(voluntarios, 'voluntário', 'voluntários') },
     { titulo: 'Projetos concluídos', valor: concluidos.length, detalhe: 'histórico total' },
   ]
 
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
       <header className="flex items-start justify-between">
-        <div>
-          <PageHeader title="Visão geral" subtitle={obterMesAnoAtual()} />
-        </div>
-        <ThemeToggle />
+        <PageHeader title="Visão geral" subtitle={obterMesAnoAtual()} />
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {indicadores.map((indicador) => (
-          <Card key={indicador.titulo}>
-            <div className="stat p-0">
-              <div className="stat-title">
-                <Titulo>{indicador.titulo}</Titulo>
-              </div>
-              <div className="stat-value py-1 text-4xl">{indicador.valor}</div>
-              <div className="stat-desc text-xs text-info">{indicador.detalhe}</div>
-            </div>
+      {consultaComErro ? (
+        <ErrorState
+          title="Não foi possível carregar a visão geral"
+          message={mensagemDeErro(consultaComErro.error)}
+          retrying={consultaComErro.isFetching}
+          onRetry={() => void consultaComErro.refetch()}
+        />
+      ) : (
+        <>
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {indicadores.map((indicador) => (
+              <Card key={indicador.titulo}>
+                <div className="stat p-0">
+                  <div className="stat-title">
+                    <Titulo>{indicador.titulo}</Titulo>
+                  </div>
+                  <div className="stat-value py-1 text-4xl">{carregando ? '—' : indicador.valor}</div>
+                  <div className="stat-desc text-xs text-info">{carregando ? 'Carregando…' : indicador.detalhe}</div>
+                </div>
+              </Card>
+            ))}
+          </section>
+
+          <Card title={<Titulo>Projetos em andamento</Titulo>}>
+            {!carregando && emAndamento.length === 0 && (
+              <p className="text-sm text-base-content/60">Nenhum projeto em andamento.</p>
+            )}
+            <ul className="list">
+              {emAndamento.map((projeto) => (
+                <li key={projeto.id} className="list-row items-center px-0">
+                  <div className="list-col-grow">
+                    <p className="text-sm font-bold">{projeto.nome}</p>
+                    <p className="text-xs text-base-content/50">
+                      {[projeto.tipo, projeto.financiadorNome && `Financ. ${projeto.financiadorNome}`]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  <div className="flex gap-4 text-xs text-info">
+                    <span>{pluralizar(contarNoProjeto(educandos, projeto.id), 'Educando', 'Educandos')}</span>
+                    <span>{pluralizar(contarNoProjeto(equipe, projeto.id), 'membro', 'membros')}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </Card>
-        ))}
-      </section>
 
-      <Card title={<Titulo>Projetos em andamento</Titulo>}>
-        <ul className="list">
-          {emAndamento.map((projeto) => (
-            <li key={projeto.id} className="list-row items-center px-0">
-              <div className="list-col-grow">
-                <p className="text-sm font-bold">{projeto.nome}</p>
-                <p className="text-xs text-base-content/50">
-                  {projeto.categoria} · Coord. {projeto.coordenador}
-                </p>
-              </div>
-              <div className="flex gap-4 text-xs text-info">
-                <span>{pluralizar(projeto.beneficiarios, 'beneficiário', 'beneficiários')}</span>
-                <span>{pluralizar(projeto.membros, 'membro', 'membros')}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <Card title={<Titulo>Distribuição por categoria</Titulo>}>
-        <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-          {categorias.map(([nome, total]) => (
-            <li key={nome} className="flex items-start gap-3">
-              <span className="badge badge-xs badge-primary mt-1.5 shrink-0" aria-hidden="true" />
-              <div>
-                <p className="text-xs font-bold">{nome}</p>
-                <p className="text-xs text-base-content/50">{pluralizar(total, 'projeto', 'projetos')}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Card>
+          <Card title={<Titulo>Distribuição por categoria</Titulo>}>
+            {!carregando && categorias.length === 0 && (
+              <p className="text-sm text-base-content/60">Nenhum projeto cadastrado.</p>
+            )}
+            <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+              {categorias.map(([nome, total]) => (
+                <li key={nome} className="flex items-start gap-3">
+                  <span className="badge badge-xs badge-primary mt-1.5 shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="text-xs font-bold">{nome}</p>
+                    <p className="text-xs text-base-content/50">{pluralizar(total, 'projeto', 'projetos')}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </>
+      )}
     </main>
   )
 }

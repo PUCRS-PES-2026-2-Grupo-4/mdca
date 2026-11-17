@@ -10,8 +10,11 @@ import (
 )
 
 type Config struct {
-	HTTPPort    string
-	DatabaseURL string
+	HTTPPort        string
+	DatabaseURL     string
+	AuthServiceURL  string
+	AuthServiceTime time.Duration
+	ManagementServiceURL string
 }
 
 func Load() (Config, error) {
@@ -19,11 +22,35 @@ func Load() (Config, error) {
 	if databaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")
 	}
+	authServiceURL := os.Getenv("AUTH_SERVICE_URL")
+	if authServiceURL == "" {
+		return Config{}, fmt.Errorf("AUTH_SERVICE_URL is required")
+	}
 	port := os.Getenv("HTTP_PORT")
 	if port == "" {
 		port = "8080"
 	}
-	return Config{HTTPPort: port, DatabaseURL: databaseURL}, nil
+	timeout := 5 * time.Second
+	if raw := os.Getenv("AUTH_SERVICE_TIMEOUT"); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("AUTH_SERVICE_TIMEOUT must be a duration (e.g. 5s): %w", err)
+		}
+		timeout = parsed
+	}
+  
+  managementURL := os.Getenv("MANAGEMENT_SERVICE_URL")
+	if managementURL == "" {
+		managementURL = "http://localhost:8081"
+	}
+  
+	return Config{
+		HTTPPort:        port,
+		DatabaseURL:     databaseURL,
+		AuthServiceURL:  authServiceURL,
+		AuthServiceTime: timeout,
+    ManagementServiceURL: managementURL,
+	}, nil
 }
 
 // AttachmentCleanupInterval é o intervalo do worker que remove do storage os
@@ -44,11 +71,12 @@ func AttachmentCleanupInterval() (time.Duration, error) {
 // Load porque só a API precisa dele (o comando de migração não).
 func LoadStorage() (storage.Config, error) {
 	cfg := storage.Config{
-		Endpoint:  os.Getenv("S3_ENDPOINT"),
-		AccessKey: os.Getenv("S3_ACCESS_KEY"),
-		SecretKey: os.Getenv("S3_SECRET_KEY"),
-		Bucket:    os.Getenv("S3_BUCKET"),
-		Region:    os.Getenv("S3_REGION"),
+		Endpoint:       os.Getenv("S3_ENDPOINT"),
+		PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"),
+		AccessKey:      os.Getenv("S3_ACCESS_KEY"),
+		SecretKey:      os.Getenv("S3_SECRET_KEY"),
+		Bucket:         os.Getenv("S3_BUCKET"),
+		Region:         os.Getenv("S3_REGION"),
 	}
 	for name, value := range map[string]string{"S3_ENDPOINT": cfg.Endpoint, "S3_ACCESS_KEY": cfg.AccessKey, "S3_SECRET_KEY": cfg.SecretKey} {
 		if value == "" {

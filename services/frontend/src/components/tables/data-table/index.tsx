@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import { Fragment, type KeyboardEvent, type ReactNode } from 'react'
 
 export type ColumnAlign = 'left' | 'center' | 'right'
 export type SortDirection = 'asc' | 'desc'
@@ -26,6 +26,11 @@ export type DataTableProps<T> = {
   /** Chave de linha para `key` do React. Padrão: índice da linha. */
   getRowId?: (row: T, index: number) => string | number
   onRowClick?: (row: T, index: number) => void
+  /**
+   * Conteúdo de uma linha extra logo abaixo da linha, ocupando todas as colunas. Quem usa
+   * decide quais linhas estão abertas: devolver `null` deixa a linha fechada.
+   */
+  renderExpandedRow?: (row: T, index: number) => ReactNode
   /** Estado de ordenação atual, controlado por quem usa a tabela. */
   sort?: DataTableSort
   /**
@@ -68,6 +73,7 @@ function DataTable<T>({
   rows,
   getRowId,
   onRowClick,
+  renderExpandedRow,
   sort,
   onSortChange,
   loading = false,
@@ -75,7 +81,7 @@ function DataTable<T>({
   emptyMessage = 'Nenhum registro encontrado.',
   emptyAction,
   zebra = true,
-  pinHeader = true,
+  pinHeader = false,
   className = '',
 }: DataTableProps<T>) {
   const columnCount = columns.length || 1
@@ -158,22 +164,31 @@ function DataTable<T>({
             rows.map((row, rowIndex) => {
               const rowId = getRowId ? getRowId(row, rowIndex) : rowIndex
               const clickable = Boolean(onRowClick)
+              const expanded = renderExpandedRow?.(row, rowIndex)
 
               return (
-                <tr
-                  key={rowId}
-                  className={clickable ? 'cursor-pointer hover:bg-base-200 focus:bg-base-200 focus:outline-none' : ''}
-                  onClick={clickable ? () => onRowClick?.(row, rowIndex) : undefined}
-                  onKeyDown={clickable ? (event) => handleRowKeyDown(event, row, rowIndex) : undefined}
-                  tabIndex={clickable ? 0 : undefined}
-                  role={clickable ? 'button' : undefined}
-                >
-                  {columns.map((column) => (
-                    <td key={column.key} className={alignClasses[column.align ?? 'left']}>
-                      {column.render ? column.render(row, rowIndex) : getCellValue(row, column.key)}
-                    </td>
-                  ))}
-                </tr>
+                <Fragment key={rowId}>
+                  <tr
+                    className={clickable ? 'cursor-pointer hover:bg-base-200 focus:bg-base-200 focus:outline-none' : ''}
+                    onClick={clickable ? () => onRowClick?.(row, rowIndex) : undefined}
+                    onKeyDown={clickable ? (event) => handleRowKeyDown(event, row, rowIndex) : undefined}
+                    tabIndex={clickable ? 0 : undefined}
+                    role={clickable ? 'button' : undefined}
+                  >
+                    {columns.map((column) => (
+                      <td key={column.key} className={alignClasses[column.align ?? 'left']}>
+                        {column.render ? column.render(row, rowIndex) : getCellValue(row, column.key)}
+                      </td>
+                    ))}
+                  </tr>
+                  {expanded != null && expanded !== false && (
+                    <tr>
+                      <td colSpan={columnCount} className="bg-base-200/60 p-0">
+                        {expanded}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               )
             })}
         </tbody>

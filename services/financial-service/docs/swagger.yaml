@@ -1,0 +1,699 @@
+basePath: /
+definitions:
+  account.Account:
+    properties:
+      agency:
+        type: string
+      bank:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      number:
+        type: string
+      projectId:
+        type: integer
+    type: object
+  account.CreateRequest:
+    properties:
+      agency:
+        type: string
+      bank:
+        type: string
+      name:
+        type: string
+      number:
+        type: string
+    required:
+    - agency
+    - bank
+    - name
+    - number
+    type: object
+  account.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+  account.UpdateRequest:
+    properties:
+      agency:
+        type: string
+      bank:
+        type: string
+      name:
+        type: string
+      number:
+        type: string
+    type: object
+  category.Category:
+    properties:
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
+  category.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+  category.Input:
+    properties:
+      name:
+        maxLength: 120
+        type: string
+    required:
+    - name
+    type: object
+  http.HealthResponse:
+    properties:
+      status:
+        type: string
+    type: object
+  transaction.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+  transaction.Input:
+    properties:
+      accountId:
+        type: integer
+      amount:
+        type: string
+      budgetId:
+        type: integer
+      categoryId:
+        type: integer
+      date:
+        type: string
+      notes:
+        type: string
+      pairedTransactionId:
+        type: integer
+      status:
+        enum:
+        - pago
+        - pendente
+        - cancelado
+        type: string
+      type:
+        enum:
+        - entrada
+        - saida
+        - planejado
+        type: string
+    required:
+    - accountId
+    - amount
+    - categoryId
+    - date
+    - status
+    - type
+    type: object
+  transaction.Transaction:
+    properties:
+      accountId:
+        type: integer
+      amount:
+        type: string
+      budgetId:
+        type: integer
+      categoryId:
+        type: integer
+      date:
+        type: string
+      id:
+        type: integer
+      notes:
+        type: string
+      pairedTransactionId:
+        type: integer
+      status:
+        type: string
+      type:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: API de contas, categorias e lançamentos financeiros.
+  title: MDCA Financial Service API
+  version: "1.0"
+paths:
+  /api/v1/categories:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/category.Category'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+      summary: Lista categorias
+      tags:
+      - categories
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Dados da requisição
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/category.Input'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/category.Category'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+      summary: Cria uma categoria
+      tags:
+      - categories
+  /api/v1/categories/{id}:
+    delete:
+      parameters:
+      - description: ID da categoria
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Sem conteúdo
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+      summary: Exclui uma categoria
+      tags:
+      - categories
+    get:
+      parameters:
+      - description: ID da categoria
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/category.Category'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+      summary: Busca uma categoria
+      tags:
+      - categories
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID da categoria
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Dados da requisição
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/category.Input'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/category.Category'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/category.ErrorResponse'
+      summary: Atualiza uma categoria
+      tags:
+      - categories
+  /api/v1/projects/{projectId}/accounts:
+    get:
+      parameters:
+      - description: ID do projeto
+        in: path
+        minimum: 1
+        name: projectId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/account.Account'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+      summary: Lista contas de um projeto
+      tags:
+      - accounts
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID do projeto
+        in: path
+        minimum: 1
+        name: projectId
+        required: true
+        type: integer
+      - description: Dados da requisição
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/account.CreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/account.Account'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+      summary: Cria uma conta no projeto
+      tags:
+      - accounts
+  /api/v1/projects/{projectId}/accounts/{id}:
+    delete:
+      parameters:
+      - description: ID do projeto
+        in: path
+        minimum: 1
+        name: projectId
+        required: true
+        type: integer
+      - description: ID da conta
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Sem conteúdo
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+      summary: Exclui uma conta do projeto
+      tags:
+      - accounts
+    get:
+      parameters:
+      - description: ID do projeto
+        in: path
+        minimum: 1
+        name: projectId
+        required: true
+        type: integer
+      - description: ID da conta
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/account.Account'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+      summary: Busca uma conta do projeto
+      tags:
+      - accounts
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID do projeto
+        in: path
+        minimum: 1
+        name: projectId
+        required: true
+        type: integer
+      - description: ID da conta
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Dados da requisição
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/account.UpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/account.Account'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+      summary: Atualiza campos de uma conta
+      tags:
+      - accounts
+  /api/v1/transactions:
+    get:
+      parameters:
+      - description: Filtrar por conta
+        in: query
+        minimum: 1
+        name: accountId
+        type: integer
+      - description: Filtrar por categoria
+        in: query
+        minimum: 1
+        name: categoryId
+        type: integer
+      - description: Filtrar por orçamento
+        in: query
+        minimum: 1
+        name: budgetId
+        type: integer
+      - description: Tipo
+        enum:
+        - entrada
+        - saida
+        - planejado
+        in: query
+        name: type
+        type: string
+      - description: Status
+        enum:
+        - pago
+        - pendente
+        - cancelado
+        in: query
+        name: status
+        type: string
+      - description: Data inicial (AAAA-MM-DD)
+        in: query
+        name: from
+        type: string
+      - description: Data final (AAAA-MM-DD)
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/transaction.Transaction'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+      summary: Lista lançamentos
+      tags:
+      - transactions
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Dados da requisição
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/transaction.Input'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/transaction.Transaction'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+      summary: Cria um lançamento
+      tags:
+      - transactions
+  /api/v1/transactions/{id}:
+    delete:
+      parameters:
+      - description: ID do lançamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Sem conteúdo
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+      summary: Exclui um lançamento
+      tags:
+      - transactions
+    get:
+      parameters:
+      - description: ID do lançamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/transaction.Transaction'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+      summary: Busca um lançamento
+      tags:
+      - transactions
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID do lançamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Dados da requisição
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/transaction.Input'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/transaction.Transaction'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/transaction.ErrorResponse'
+      summary: Substitui um lançamento
+      tags:
+      - transactions
+  /health:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.HealthResponse'
+      summary: Verifica a saúde do serviço
+      tags:
+      - health
+produces:
+- application/json
+swagger: "2.0"

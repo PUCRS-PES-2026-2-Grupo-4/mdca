@@ -1,9 +1,11 @@
-import { inserirLancamento, simularLatencia } from './mock-db.ts'
+import { api } from '../../../client/index.ts'
+import type { TransactionDetailDto } from '../contrato.ts'
+import { paraLancamento, paraTransactionInput } from './adaptar-lancamento.ts'
 import type { Lancamento, NovoLancamento } from './types.ts'
 
-// Futuro: POST /financeiro/lancamentos
+/** POST /transactions */
 export async function criarLancamento(dados: NovoLancamento): Promise<Lancamento> {
-  await simularLatencia()
+  const criado = await api.post<TransactionDetailDto>('/financeiro/transactions', paraTransactionInput(dados))
 
-  return inserirLancamento(dados)
+  return paraLancamento(criado)
 }

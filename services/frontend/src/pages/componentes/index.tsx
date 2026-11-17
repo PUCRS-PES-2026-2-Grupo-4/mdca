@@ -10,6 +10,7 @@ import OptionCard from '../../components/cards/option-card/index.tsx'
 import StatCard from '../../components/cards/stat-card/index.tsx'
 import { LegendItem } from '../../components/data-display/legend/index.tsx'
 import ProgressBar from '../../components/data-display/progress-bar/index.tsx'
+import ErrorState from '../../components/feedback/error-state/index.tsx'
 import { useToast } from '../../components/feedback/toast/toast-context.ts'
 import ChipGroup from '../../components/filters/chip-group/index.tsx'
 import FilterBar from '../../components/filters/filter-bar/index.tsx'
@@ -23,7 +24,7 @@ import { TrashIcon } from '../../components/icons/trash-icon/index.tsx'
 import Checkbox from '../../components/inputs/checkbox/index.tsx'
 import CurrencyField from '../../components/inputs/currency-field/index.tsx'
 import DateField from '../../components/inputs/date-field/index.tsx'
-import FileInput from '../../components/inputs/file-input/index.tsx'
+import FileInput, { type FileInputItem } from '../../components/inputs/file-input/index.tsx'
 import SegmentedControl from '../../components/inputs/segmented-control/index.tsx'
 import SearchField from '../../components/inputs/search-field/index.tsx'
 import Select from '../../components/inputs/select/index.tsx'
@@ -37,9 +38,7 @@ import ListRow from '../../components/lists/list-row/index.tsx'
 import ConfirmDialog from '../../components/modals/confirm-dialog/index.tsx'
 import { Modal } from '../../components/modals/modal/index.tsx'
 import DataTable from '../../components/tables/data-table/index.tsx'
-import ThemeToggle from '../../components/toggles/theme-toggle/index.tsx'
 import { mesPorExtensoDoMes, somarMeses } from '../../lib/format.ts'
-import { useTheme } from '../../lib/use-theme.ts'
 
 type Modulo = 'primary' | 'secondary'
 
@@ -106,7 +105,6 @@ function Variacao({ rotulo, children }: { rotulo: string; children: ReactNode })
 }
 
 function Componentes() {
-  const [theme, setTheme] = useTheme()
   const [modulo, setModulo] = useState<Modulo>('secondary')
   const [barraClicada, setBarraClicada] = useState<string | null>(null)
   const { showToast } = useToast()
@@ -115,7 +113,7 @@ function Componentes() {
   const [valor, setValor] = useState(28500)
   const [data, setData] = useState('2026-08-25')
   const [tipo, setTipo] = useState('entrada')
-  const [anexos, setAnexos] = useState<string[]>(['NF-2891.pdf'])
+  const [anexos, setAnexos] = useState<FileInputItem[]>([{ id: 'nf', name: 'NF-2891.pdf', href: '#campos' }])
   const [chips, setChips] = useState<string[]>(['doacoes'])
   const [modalAberto, setModalAberto] = useState(false)
   const [confirmAberto, setConfirmAberto] = useState(false)
@@ -148,7 +146,6 @@ function Componentes() {
               color={modulo}
               size="sm"
             />
-            <ThemeToggle theme={theme} onChange={setTheme} />
           </div>
         </div>
 
@@ -336,10 +333,30 @@ function Componentes() {
                 label="Anexos"
                 files={anexos}
                 hint="Nota fiscal, comprovante ou contrato."
-                onAdd={(arquivos) => setAnexos([...anexos, ...Array.from(arquivos).map((a) => a.name)])}
-                onRemove={(nome) => setAnexos(anexos.filter((anexo) => anexo !== nome))}
+                onAdd={(arquivos) =>
+                  setAnexos([
+                    ...anexos,
+                    ...Array.from(arquivos).map((arquivo) => ({ id: `${arquivo.name}-${arquivo.lastModified}`, name: arquivo.name })),
+                  ])
+                }
+                onRemove={(id) => setAnexos(anexos.filter((anexo) => anexo.id !== id))}
               />
             </div>
+            <Variacao rotulo="enviando e com erro">
+              <div className="w-72">
+                <FileInput
+                  label="Anexos"
+                  name="anexos-estados"
+                  files={[
+                    { id: 'a', name: 'contrato.pdf', href: '#campos' },
+                    { id: 'b', name: 'comprovante.png', status: 'uploading' },
+                    { id: 'c', name: 'planilha.xlsx', status: 'error', message: 'Tipo de arquivo não aceito.' },
+                  ]}
+                  onAdd={() => {}}
+                  onRemove={() => {}}
+                />
+              </div>
+            </Variacao>
           </Demo>
         </Secao>
 
@@ -654,6 +671,21 @@ function Componentes() {
               <Button variant="ghost" onClick={() => showToast('Importação em andamento.', 'info')}>
                 Informação
               </Button>
+            </Variacao>
+          </Demo>
+
+          <Demo nome="ErrorState" pasta="feedback/error-state" classes="rounded-box · text-error">
+            <Variacao rotulo="com nova tentativa">
+              <ErrorState
+                message="O servidor não respondeu."
+                onRetry={() => showToast('Tentando de novo…', 'info')}
+              />
+            </Variacao>
+            <Variacao rotulo="tentando de novo">
+              <ErrorState message="O servidor não respondeu." onRetry={() => {}} retrying />
+            </Variacao>
+            <Variacao rotulo="só a mensagem, com título próprio">
+              <ErrorState title="Lista indisponível" message="Não há o que tentar de novo aqui." />
             </Variacao>
           </Demo>
 

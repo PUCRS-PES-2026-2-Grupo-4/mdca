@@ -12,7 +12,10 @@ CREATE TABLE attachment_deletions (
 
 CREATE FUNCTION enqueue_attachment_deletion() RETURNS TRIGGER AS $$
 BEGIN
-    INSERT INTO attachment_deletions (object_key) VALUES (OLD.object_key);
+    -- Anexos antigos, só com metadados, não têm arquivo para remover.
+    IF OLD.object_key IS NOT NULL THEN
+        INSERT INTO attachment_deletions (object_key) VALUES (OLD.object_key);
+    END IF;
     RETURN OLD;
 END;
 $$ LANGUAGE plpgsql;

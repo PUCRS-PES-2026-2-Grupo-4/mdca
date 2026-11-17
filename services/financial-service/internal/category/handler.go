@@ -12,7 +12,12 @@ import (
 
 // Input is the request body accepted when creating or updating a category.
 type Input struct {
-	Name string `json:"name" binding:"required,max=120"`
+	Name string  `json:"name" binding:"required,max=120"`
+	Kind *string `json:"kind"`
+}
+
+type ErrorResponse struct {
+	Error string `json:"error"`
 }
 
 type Handler struct {
@@ -32,6 +37,13 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	g.DELETE("/:id", h.delete)
 }
 
+// list godoc
+// @Summary Lista categorias
+// @Tags categories
+// @Produce json
+// @Success 200 {array} Category
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/categories [get]
 func (h *Handler) list(c *gin.Context) {
 	categories, err := h.store.List(c.Request.Context())
 	if err != nil {
@@ -41,6 +53,16 @@ func (h *Handler) list(c *gin.Context) {
 	c.JSON(http.StatusOK, categories)
 }
 
+// get godoc
+// @Summary Busca uma categoria
+// @Tags categories
+// @Produce json
+// @Param id path int true "ID da categoria" minimum(1)
+// @Success 200 {object} Category
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/categories/{id} [get]
 func (h *Handler) get(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
@@ -54,12 +76,27 @@ func (h *Handler) get(c *gin.Context) {
 	c.JSON(http.StatusOK, cat)
 }
 
+// create godoc
+// @Summary Cria uma categoria
+// @Tags categories
+// @Accept json
+// @Produce json
+// @Param body body Input true "Dados da requisição"
+// @Success 201 {object} Category
+// @Failure 400 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/categories [post]
 func (h *Handler) create(c *gin.Context) {
 	in, ok := bindInput(c)
 	if !ok {
 		return
 	}
-	cat := &Category{Name: in.Name}
+	kind := "despesa"
+	if in.Kind != nil {
+		kind = *in.Kind
+	}
+	cat := &Category{Name: in.Name, Kind: kind}
 	if err := h.store.Create(c.Request.Context(), cat); err != nil {
 		writeError(c, err)
 		return
@@ -67,6 +104,19 @@ func (h *Handler) create(c *gin.Context) {
 	c.JSON(http.StatusCreated, cat)
 }
 
+// update godoc
+// @Summary Atualiza uma categoria
+// @Tags categories
+// @Accept json
+// @Produce json
+// @Param id path int true "ID da categoria" minimum(1)
+// @Param body body Input true "Dados da requisição"
+// @Success 200 {object} Category
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/categories/{id} [put]
 func (h *Handler) update(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
@@ -77,6 +127,16 @@ func (h *Handler) update(c *gin.Context) {
 		return
 	}
 	cat := &Category{ID: id, Name: in.Name}
+	if in.Kind != nil {
+		cat.Kind = *in.Kind
+	} else {
+		existing, err := h.store.Get(c.Request.Context(), id)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		cat.Kind = existing.Kind
+	}
 	if err := h.store.Update(c.Request.Context(), cat); err != nil {
 		writeError(c, err)
 		return
@@ -84,6 +144,17 @@ func (h *Handler) update(c *gin.Context) {
 	c.JSON(http.StatusOK, cat)
 }
 
+// delete godoc
+// @Summary Exclui uma categoria
+// @Tags categories
+// @Produce json
+// @Param id path int true "ID da categoria" minimum(1)
+// @Success 204 "Sem conteúdo"
+// @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/categories/{id} [delete]
 func (h *Handler) delete(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
@@ -106,6 +177,14 @@ func bindInput(c *gin.Context) (Input, bool) {
 	if in.Name == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "o nome da categoria é obrigatório"})
 		return in, false
+	}
+	if in.Kind != nil {
+		kind := strings.TrimSpace(*in.Kind)
+		if kind != "receita" && kind != "despesa" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "kind inválido. Use receita, despesa."})
+			return in, false
+		}
+		in.Kind = &kind
 	}
 	return in, true
 }

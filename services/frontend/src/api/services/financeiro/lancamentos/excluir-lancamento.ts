@@ -1,9 +1,9 @@
-import { removerLancamento, simularLatencia } from './mock-db.ts'
+import { api } from '../../../client/index.ts'
 
-// Futuro: DELETE /financeiro/lancamentos/{id}
-export async function excluirLancamento(id: string, motivo: string): Promise<void> {
-  await simularLatencia()
-  // O motivo vai para a auditoria quando o backend existir.
-  void motivo
-  removerLancamento(id)
+/**
+ * DELETE /transactions/{id}?reason=… — o motivo é obrigatório e fica na auditoria.
+ * Vai na query porque corpo em DELETE nem sempre passa por proxies.
+ */
+export async function excluirLancamento(id: number, motivo: string): Promise<void> {
+  await api.delete(`/financeiro/transactions/${id}`, { query: { reason: motivo } })
 }

@@ -16,10 +16,16 @@ Aplicação web do MDCA, construída com **React + TypeScript + Vite**.
 
 ```bash
 npm install
-npm run dev     # servidor de desenvolvimento
-npm run build   # checagem de tipos + build de produção
+npm run dev        # servidor de desenvolvimento, falando com o backend real (proxy do Vite)
+npm run dev:mock   # o mesmo, com o mock server no lugar do backend (veja `mocks/`)
+npm run dev:auth   # mock server no financeiro, login no auth-service de verdade (veja "Autenticação")
+npm run build      # checagem de tipos + build de produção
 npm run lint
+npm run test       # testes unitários (Vitest)
 ```
+
+As dependências são instaladas pela raiz do repositório (o frontend é um workspace npm).
+Ao adicionar ou atualizar um pacote, commite o `package-lock.json` da raiz junto.
 
 ## Estrutura de pastas
 
@@ -38,9 +44,11 @@ frontend/
     │   └── services/         # APIs do backend separadas por domínio
     │       ├── auth/
     │       ├── financeiro/
+    │       │   ├── auditoria/    # log de quem fez o quê nos lançamentos (buscar-auditoria.ts)
     │       │   ├── lancamentos/
     │       │   │   └── criar-lancamento.ts
     │       │   ├── orcamentos/
+    │       │   ├── referencias/  # categorias, contas, parceiros e projetos (filtros e selects)
     │       │   └── visao-geral/  # resumo agregado do mês (obter-resumo.ts)
     │       ├── gestao/
     │       └── projetos/
@@ -65,10 +73,25 @@ frontend/
     │       ├── route.tsx
     │       ├── visao-geral/
     │       ├── projetos/
-    │       ├── beneficiarios/
-    │       └── equipe/
+    │       ├── educandos/
+    │       ├── equipe/
+    │       └── atividades/
     │
     ├── lib/                  # funções puras compartilhadas (formatação, datas, regras)
+    │
+    ├── mocks/                # mock server (MSW): o backend de mentira, só com VITE_API_MOCK=1
+    │   ├── browser.ts        # liga o mock no navegador (service worker)
+    │   ├── node.ts           # o mesmo mock para os testes
+    │   ├── db.ts             # banco em memória
+    │   ├── semente.ts        # dados iniciais
+    │   ├── relogio.ts        # o "hoje" do mock
+    │   ├── falhas.ts         # erros forçados, para testar estados de erro
+    │   ├── serializar.ts     # linhas do banco → formatos do contrato
+    │   ├── auditoria.ts      # registra cada escrita num lançamento no log de auditoria
+    │   ├── calculos/         # as contas que o backend faz (métricas, projeções…)
+    │   └── handlers/         # rotas do contrato, um arquivo por recurso
+    │
+    ├── test/                 # setup dos testes (Vitest)
     │
     ├── components/           # componentes compartilhados, agrupados por tipo
     │   ├── badges/           # status-badge
@@ -77,7 +100,7 @@ frontend/
     │   ├── cards/            # card, option-card, stat-card
     │   ├── charts/           # bar-list
     │   ├── data-display/     # legend, progress-bar
-    │   ├── feedback/         # toast (provider + useToast)
+    │   ├── feedback/         # toast (provider + useToast), error-state
     │   ├── filters/          # filter-bar, filter-menu, filter-chip, chip-group,
     │   │                     # period-stepper
     │   ├── icons/            # grid, money, pencil, trash, switch, logout
@@ -108,11 +131,35 @@ diretamente**: eles usam as funções de `api/services` (normalmente via TanStac
 
 Implementação do **serviço HTTP compartilhado**. É o único lugar que conhece:
 
-- a URL base da API (`import.meta.env.VITE_API_URL`);
+- a URL base da API (`import.meta.env.VITE_API_URL`; sem ela usa `/api`, que em
+  desenvolvimento é o proxy do Vite para os serviços);
 - headers padrão (`Content-Type`, token de autenticação);
 - tratamento de erros HTTP e parse das respostas.
 
 Se algo vale para todas as requisições, entra aqui, e não em cada service.
+
+```ts
+import { api } from '../../../client/index.ts'
+
+const lista = await api.get<TransactionSearchDto>('/financeiro/transactions/search', {
+  query: { month: '2026-08', type: ['entrada', 'saida'] }, // vazios saem, listas viram "a,b"
+  signal,
+})
+await api.post('/financeiro/transactions', dados)
+```
+
+- **Autenticação** (`sessao.ts`): com sessão aberta, toda requisição leva
+  `Authorization: Bearer <access token>`. Num `401`, o cliente troca o refresh token por um
+  access token novo (`POST /auth/refresh`) e repete a requisição uma vez; se a troca for
+  recusada, a sessão é encerrada e o app volta para o login. Services e telas não lidam com
+  token: veja "Autenticação", abaixo.
+- **Erros:** toda falha vira um `ApiError`, com `status` e a mensagem que o backend mandou em
+  `{ "error": "…" }`. `status` 0 significa que a requisição nem chegou ao servidor. Para o
+  texto da tela, use `mensagemDeErro(erro)`.
+- **Novas tentativas** (`query-client.ts`): erro respondido pelo servidor (4xx/5xx) **não**
+  é repetido, porque a resposta seria a mesma; só falha de conexão é tentada de novo.
+- **Estado de erro nas telas:** leitura que falha mostra o `feedback/error-state` no lugar
+  do conteúdo; escrita que falha avisa por toast (`showToast(mensagemDeErro(erro), 'error')`).
 
 #### `api/services/`
 
@@ -125,12 +172,124 @@ os recursos (ex.: `financeiro/lancamentos`, `projetos/equipes`).
 - Cada arquivo usa o `client` e exporta a função da chamada e os tipos de
   requisição/resposta. Para leituras, exporte também as `queryOptions` do TanStack Query,
   para que páginas e loaders de rota usem a mesma query key.
+- **O formato da API não sai de `api/`.** O contrato do financeiro
+  (`docs/api/financeiro-rotas.md`) usa nomes em inglês e dinheiro como string decimal; esses
+  formatos ficam em `financeiro/contrato.ts` (tipos `*Dto`). Cada recurso tem um
+  `adaptar-<recurso>.ts` que converte para o tipo de domínio (`types.ts`, em português e com
+  número), usando as conversões comuns de `financeiro/adaptadores.ts`. As páginas só veem o
+  tipo de domínio.
+- Mutations do financeiro invalidam o domínio inteiro com `invalidarFinanceiro(queryClient)`
+  (`financeiro/invalidar.ts`): um lançamento mexe em visão geral, pendências e orçamentos.
 
 ```
 api/services/financeiro/lancamentos/
 ├── criar-lancamento.ts      # mutation
 └── listar-lancamentos.ts    # query (função + queryOptions)
 ```
+
+---
+
+#### Autenticação
+
+O login fala com o `auth-service` (`services/auth-service`, Swagger em `/swagger/index.html`)
+pelo prefixo `/api/auth`, que o proxy do Vite encaminha para `http://localhost:8082/api/v1`
+(mude com `AUTH_API_URL`). O serviço não tem CORS: o navegador só fala com ele pelo proxy.
+
+- **`api/services/auth/`**: `entrar`, `sair` e `obterUsuario` (`GET /me`), mais
+  `modulosPermitidos`, que traduz o papel em módulo: `finance` → Financeiro, `management` →
+  Projetos, `admin` → os dois.
+- **Sessão**: os dois tokens ficam no `localStorage` (`mdca:sessao`). Só `api/client` e
+  `api/services/auth` gravam lá.
+- **Guarda de rotas** (`pages/exigir-sessao.ts`): é o `beforeLoad` das rotas de layout de
+  `/financeiro` e `/gestao`. Sem sessão, vai para `/login?redirect=<url pedida>`; sem papel
+  para o módulo, vai para o módulo que o usuário tem. Tela nova dentro de um módulo já nasce
+  protegida; não repita a checagem na página.
+- **Quem está logado**: os layouts usam `useSessao()` (`pages/usar-sessao.ts`), que entrega
+  o usuário e o `encerrar` para a sidebar.
+
+Para testar contra o serviço de verdade, com o financeiro ainda no mock:
+
+```bash
+docker compose up -d --build db auth-migrate auth-service   # na raiz do repositório
+npm run dev:auth
+```
+
+A migração cria o primeiro administrador (`ADMIN_EMAIL` / `ADMIN_PASSWORD`, com os padrões
+de `services/auth-service/internal/platform/config/config.go`).
+
+### `mocks/` — mock server
+
+Enquanto o backend não fica pronto, o frontend roda contra um **mock server** feito com
+[MSW](https://mswjs.io): um service worker intercepta as requisições para `/api/financeiro/*`
+e `/api/auth/*` e responde seguindo o contrato de `docs/api/financeiro-rotas.md` e o Swagger
+do auth-service. O resto do app (páginas,
+TanStack Query, `api/client`, `api/services`) roda igual a produção: só muda quem responde.
+
+```bash
+npm run dev:mock                # liga o mock no servidor de desenvolvimento
+npm run dev:auth                # mock só no financeiro: /api/auth/* vai ao auth-service
+npm run build                   # build de produção: hoje sai COM o mock (veja abaixo)
+VITE_API_MOCK=0 npm run build   # build de produção sem o mock, falando com o backend real
+```
+
+O mock liga com `VITE_API_MOCK=1` (é o que o `dev:mock` faz). Sem a flag, nada de `msw`
+entra no bundle e as requisições vão para o backend real.
+
+**Enquanto não existe backend publicado, o deploy vai com o mock:** o arquivo
+`.env.production` define `VITE_API_MOCK=1`, e por isso qualquer build de produção (o do
+GitHub Actions e o do Cloudflare) já sai com ele. Quando o frontend for apontado para a API
+de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexer.
+
+- **`handlers/`**: as rotas. Um arquivo por recurso do contrato, registrado em
+  `handlers/index.ts`. Escreva o handler **a partir do contrato**, e não do que é conveniente
+  para a tela; rota do financeiro sem handler responde `501`.
+- **`calculos/`**: o que no backend seria regra de negócio (métricas dos cards, filtros de
+  busca, projeções). **A tela não refaz essas contas**: ela mostra o que a API devolve, para
+  o número ser o mesmo com o backend de verdade.
+- **`db.ts` e `semente.ts`**: banco em memória, com ids numéricos e dinheiro em centavos,
+  como o backend guarda. Vive só na aba: **recarregar a página volta para a semente**.
+- **`auditoria.ts`**: toda escrita num lançamento (criar, editar, cancelar, reativar, excluir,
+  restaurar, pagar) grava um registro com o usuário do access token. Excluir **não apaga**:
+  o lançamento sai das leituras e pode ser restaurado na tela Auditoria.
+- **`usuarios.ts` e `handlers/auth.ts`**: login, refresh, logout e `/me` do mock. Os
+  usuários da semente são `admin@mdca.org`, `financeiro@mdca.org` e `projetos@mdca.org`,
+  todos com a senha `mdca1234` (só existe no mock). No navegador, o financeiro do mock
+  **exige o access token** (`handlers/exigir-token.ts`) e responde `401` quando ele vence,
+  como um backend protegido; nos testes essa exigência fica desligada.
+- **`relogio.ts`**: o mock roda com a data fixa de `2026-08-25`, para as telas e os testes
+  serem previsíveis. As telas leem essa data pela API (`GET /today` e o `today` das
+  respostas), nunca do relógio do navegador nem direto deste arquivo.
+- **`falhas.ts`**: erros forçados, para ver os estados de erro sem inventar dado mágico.
+  Com o mock ligado, no console do navegador:
+
+  ```js
+  __mdcaMock.falhar({ metodo: 'GET', caminho: '/transactions/search', status: 500 })
+  __mdcaMock.falhar({ metodo: 'POST', caminho: '/transactions', status: 0 })  // rede fora do ar
+  __mdcaMock.limpar()      // volta ao normal
+  __mdcaMock.definirHoje('2026-09-10')  // muda o "hoje" do mock
+  __mdcaMock.reiniciar()   // volta o banco para a semente e o relógio para o padrão
+  ```
+
+  Para falhar já na primeira requisição da tela, use a URL:
+  `/financeiro/lancamentos?__falha=GET%20/transactions/search%20500`.
+
+Regras:
+
+- **Só o `main.tsx` liga o mock.** Páginas, componentes e `api/services` não importam de
+  `mocks/`: conhecem o mock apenas pelo HTTP, como conheceriam o backend. O ESLint barra
+  esse import (`no-restricted-imports`); as exceções são o `main.tsx` e os testes, que usam
+  `mocks/falhas.ts` para armar erros.
+- `db.ts`, `semente.ts`, `relogio.ts`, `usuarios.ts` e `falhas.ts` **não importam `msw`**: só `browser.ts`,
+  `node.ts` e `handlers/` importam.
+- Ao atualizar o `msw`, rode `npx msw init public --save` para regerar o
+  `public/mockServiceWorker.js` na mesma versão.
+
+#### Testes
+
+Testes unitários ficam **ao lado do arquivo testado**, como `<arquivo>.test.ts`, e rodam com
+`npm run test` (Vitest, ambiente Node). O `test/setup.ts` sobe o mesmo mock server via
+`msw/node` e, depois de cada teste, volta o banco, o relógio e as falhas ao estado inicial.
+Importe `describe`, `it` e `expect` de `vitest` (não há globais).
 
 ---
 
@@ -152,11 +311,11 @@ da rota raiz e cria o router. A rota raiz fica em `src/root-route.tsx`, e não n
 | URL | Tela |
 |-----|------|
 | `/` | redireciona para `/login` |
-| `/login` | `pages/login` |
+| `/login` | `pages/login` — aceita `?redirect=<url do app>` (para onde voltar depois de entrar); quem já está logado é levado ao seu módulo |
 | `/componentes` | `pages/componentes` — vitrine dos componentes |
 | `/financeiro` | redireciona para `/financeiro/visao-geral` |
 | `/financeiro/visao-geral` | `pages/financeiro/visao-geral` |
-| `/financeiro/lancamentos` | `pages/financeiro/lancamentos` — aceita `?mes=aaaa-mm&categoria=&projeto=&status=` como filtro inicial |
+| `/financeiro/lancamentos` | `pages/financeiro/lancamentos` — aceita `?mes=aaaa-mm&categoriaId=&projetoId=&status=` como filtro inicial |
 | `/financeiro/pendencias` | `pages/financeiro/pendencias` |
 | `/financeiro/orcamento` | `pages/financeiro/orcamento` |
 | `/financeiro/parceiros` | `pages/financeiro/parceiros` |
@@ -165,7 +324,8 @@ da rota raiz e cria o router. A rota raiz fica em `src/root-route.tsx`, e não n
 | `/gestao` | redireciona para `/gestao/visao-geral` |
 | `/gestao/visao-geral` | `pages/gestao/visao-geral` |
 | `/gestao/projetos` | `pages/gestao/projetos` |
-| `/gestao/beneficiarios` | `pages/gestao/beneficiarios` |
+| `/gestao/atividades` | `pages/gestao/atividades` |
+| `/gestao/educandos` | `pages/gestao/educandos` |
 | `/gestao/equipe` | `pages/gestao/equipe` |
 
 Cada domínio tem uma rota de layout (`/financeiro`, `/gestao`) que renderiza um `<Outlet />`.
@@ -184,7 +344,12 @@ Os links são tipados: `<Link to="/financeiro/lancamentos" />` só compila se a 
 Quando uma tela precisa abrir outra já filtrada, a rota de destino declara os filtros com
 `validateSearch` (e descarta o que for inválido), e a tela lê com
 `getRouteApi('<rota>').useSearch()`. Exemplo: a Visão Geral do financeiro abre
-`/financeiro/lancamentos?mes=2026-08&categoria=Infra`.
+`/financeiro/lancamentos?mes=2026-08&categoriaId=7`. Referências vão na URL **pelo id**, e não
+pelo nome: é o id que a API filtra.
+
+As opções de filtro e de select do financeiro (categorias, projetos, contas e parceiros) vêm da
+API, por `api/services/financeiro/referencias`. Nenhuma tela guarda essas listas fixas no
+código. Quem precisa das quatro de uma vez usa o hook `pages/financeiro/use-referencias.ts`.
 
 Telas **compõem componentes de `components/`**. Se você está escrevendo um botão, tabela ou
 dropdown dentro de uma página, ele provavelmente deveria estar em `components/`.
@@ -213,7 +378,7 @@ daisyUI.
 Um componente de `components/` não sabe o que está exibindo. Antes de abrir o PR, confira:
 
 - **Teste do nome da prop:** se uma prop, um tipo ou um texto interno cita `lancamento`,
-  `projeto`, `beneficiario`, `parceiro` ou qualquer outro conceito do domínio, o componente
+  `projeto`, `educandos`, `parceiro` ou qualquer outro conceito do domínio, o componente
   não é genérico. Ele recebe `items`, `columns`, `fields`, `options`, `value`.
 - **Não chama o backend:** nada de `api/` nem de TanStack Query dentro do componente. Quem
   busca os dados é a página.
@@ -245,6 +410,7 @@ itens por prop.
 | `data-display/legend` | Item de legenda (bolinha + rótulo) |
 | `data-display/progress-bar` | Barra de progresso com rótulo e valor (`value`, `max`, `color`, `size`) |
 | `feedback/toast` | `ToastProvider` + `useToast()`: fila de mensagens curtas |
+| `feedback/error-state` | Bloco de erro no lugar de um conteúdo que não carregou (`message`, `onRetry`) |
 | `filters/chip-group` | Seleção múltipla em pílulas, controlada |
 | `filters/filter-menu` | Filtro de seleção múltipla num menu, com contador |
 | `filters/filter-chip` | Filtro ativo, com botão de remover |
@@ -259,7 +425,7 @@ itens por prop.
 | `inputs/textarea` | Texto longo |
 | `inputs/checkbox` · `inputs/switch` | Marcação e alternância |
 | `inputs/segmented-control` | Escolha única entre poucas opções (rádios no `join`) |
-| `inputs/file-input` | Seleção de arquivos com lista do que foi anexado |
+| `inputs/file-input` | Seleção de arquivos com a lista do que foi escolhido; cada item pode ter link, envio em andamento ou erro (`files`, `onAdd`, `onRemove`) |
 | `inputs/field-message` | Linha de ajuda ou erro abaixo de um campo |
 | `layout/sidebar` | Navegação lateral do módulo |
 | `layout/page-header` | Título e subtítulo da tela |

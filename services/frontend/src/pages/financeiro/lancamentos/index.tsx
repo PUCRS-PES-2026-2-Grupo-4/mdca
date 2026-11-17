@@ -1,17 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
+import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
+import { anexarArquivo } from '../../../api/services/financeiro/lancamentos/anexar-arquivo.ts'
 import { atualizarLancamento } from '../../../api/services/financeiro/lancamentos/atualizar-lancamento.ts'
 import { cancelarLancamento } from '../../../api/services/financeiro/lancamentos/cancelar-lancamento.ts'
 import { criarLancamento } from '../../../api/services/financeiro/lancamentos/criar-lancamento.ts'
 import { excluirLancamento } from '../../../api/services/financeiro/lancamentos/excluir-lancamento.ts'
-import { HOJE_MOCK } from '../../../api/services/financeiro/lancamentos/mock-db.ts'
 import { lancamentosQueryOptions } from '../../../api/services/financeiro/lancamentos/listar-lancamentos.ts'
 import { reativarLancamento } from '../../../api/services/financeiro/lancamentos/reativar-lancamento.ts'
+import { mensagemDeErro } from '../../../api/client/index.ts'
 import {
-  CATEGORIAS_DESPESA,
-  CATEGORIAS_RECEITA,
-  PROJETOS,
   type FiltrosLancamentos,
   type Lancamento,
   type NovoLancamento,
@@ -25,6 +24,7 @@ import StatusBadge, {
 import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import StatCard from '../../../components/cards/stat-card/index.tsx'
+import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
 import FilterBar from '../../../components/filters/filter-bar/index.tsx'
 import FilterChip from '../../../components/filters/filter-chip/index.tsx'
@@ -39,10 +39,12 @@ import List from '../../../components/lists/list/index.tsx'
 import ListRow from '../../../components/lists/list-row/index.tsx'
 import ConfirmDialog from '../../../components/modals/confirm-dialog/index.tsx'
 import { Modal } from '../../../components/modals/modal/index.tsx'
-import { formatarMoeda, isoParaBR, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
+import { formatarMoeda, isoParaBR, mesDaData, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
+import { ComHoje } from '../com-hoje.tsx'
 import { useDebouncedValue } from '../../../lib/use-debounced-value.ts'
 import LancamentoForm from './components/lancamento-form/index.tsx'
 import type { LancamentosSearch } from '../route.tsx'
+import { nomeDaReferencia, useReferencias } from '../use-referencias.ts'
 import './styles.css'
 
 const TIPOS: { value: TipoLancamento; label: string }[] = [
@@ -90,53 +92,79 @@ const ICONES_POR_TIPO: Record<TipoLancamento, string> = {
 
 type AcaoComMotivo = { lancamento: Lancamento; tipo: 'cancelar' | 'excluir' }
 
-// Enquanto o backend não existe, o "hoje" vem do mock.
-const HOJE = HOJE_MOCK
-const MES_INICIAL = HOJE.slice(0, 7)
-
 const rota = getRouteApi('/financeiro/lancamentos')
 
 type FinanceiroLancamentosProps = {
   /** Filtros vindos da URL (ex.: um clique na Visão Geral); valem como estado inicial. */
   inicial: LancamentosSearch
+  /** Data de hoje (ISO) segundo o backend: define o mês em que a tela abre. */
+  hoje: string
 }
 
-function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
+function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
-  const [mes, setMes] = useState(inicial.mes ?? MES_INICIAL)
+  const mesDeHoje = mesDaData(hoje)
+  const [mes, setMes] = useState(inicial.mes ?? mesDeHoje)
   const [busca, setBusca] = useState('')
   const buscaAtrasada = useDebouncedValue(busca)
   const [tipos, setTipos] = useState<TipoLancamento[]>([])
   const [status, setStatus] = useState<StatusLancamento[]>(inicial.status ? [inicial.status] : [])
-  const [categorias, setCategorias] = useState<string[]>(inicial.categoria ? [inicial.categoria] : [])
-  const [projetos, setProjetos] = useState<string[]>(inicial.projeto ? [inicial.projeto] : [])
+  const [categoriaIds, setCategoriaIds] = useState<number[]>(inicial.categoriaId ? [inicial.categoriaId] : [])
+  const [projetoIds, setProjetoIds] = useState<number[]>(inicial.projetoId ? [inicial.projetoId] : [])
+
+  const { referencias, categorias, projetos, erro: erroDasReferencias, tentandoDeNovo, tentarDeNovo } =
+    useReferencias()
 
   const [formAberto, setFormAberto] = useState(false)
   const [emEdicao, setEmEdicao] = useState<Lancamento | null>(null)
   const [acao, setAcao] = useState<AcaoComMotivo | null>(null)
 
   const filtros: FiltrosLancamentos = useMemo(
-    () => ({ mes, busca: buscaAtrasada, tipos, status, categorias, projetos }),
-    [mes, buscaAtrasada, tipos, status, categorias, projetos],
+    () => ({ mes, busca: buscaAtrasada, tipos, status, categoriaIds, projetoIds }),
+    [mes, buscaAtrasada, tipos, status, categoriaIds, projetoIds],
   )
 
-  const { data: lancamentos = [], isPending } = useQuery(lancamentosQueryOptions(filtros))
+  const {
+    data: resultado,
+    isPending,
+    isError,
+    error: erroDaBusca,
+    isFetching,
+    refetch,
+  } = useQuery(lancamentosQueryOptions(filtros))
+  const lancamentos = resultado?.lancamentos ?? []
+  // As métricas vêm do backend, calculadas sobre os mesmos lançamentos da lista.
+  const totais = resultado?.metricas
+  const total = resultado?.total ?? 0
 
-  const invalidar = () => queryClient.invalidateQueries({ queryKey: ['financeiro', 'lancamentos'] })
+  const invalidar = () => invalidarFinanceiro(queryClient)
 
   const criar = useMutation({
-    mutationFn: (dados: NovoLancamento) => criarLancamento(dados),
-    onSuccess: async () => {
+    // O anexo só pode subir depois que o lançamento existe: são duas etapas, e a segunda pode falhar sozinha.
+    mutationFn: async ({ dados, arquivos }: { dados: NovoLancamento; arquivos: File[] }) => {
+      const lancamento = await criarLancamento(dados)
+      const envios = await Promise.allSettled(arquivos.map((arquivo) => anexarArquivo(lancamento.id, arquivo)))
+
+      return { anexosComFalha: envios.filter((envio) => envio.status === 'rejected').length }
+    },
+    onSuccess: async ({ anexosComFalha }) => {
       await invalidar()
       fecharForm()
+      if (anexosComFalha > 0) {
+        showToast(
+          `Lançamento criado, mas ${anexosComFalha} anexo${anexosComFalha === 1 ? ' não foi enviado' : 's não foram enviados'}. Edite o lançamento para anexar de novo.`,
+          'warning',
+        )
+        return
+      }
       showToast('Lançamento criado.')
     },
   })
 
   const atualizar = useMutation({
-    mutationFn: ({ id, dados }: { id: string; dados: NovoLancamento }) => atualizarLancamento(id, dados),
+    mutationFn: ({ id, dados }: { id: number; dados: NovoLancamento }) => atualizarLancamento(id, dados),
     onSuccess: async () => {
       await invalidar()
       fecharForm()
@@ -144,59 +172,53 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
     },
   })
 
+  // Criar e editar mostram o erro dentro do formulário, que fica aberto para corrigir.
+  // As demais ações avisam por toast e deixam tudo como estava.
+  const avisarErro = (erro: unknown) => showToast(mensagemDeErro(erro), 'error')
+
   const cancelar = useMutation({
-    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => cancelarLancamento(id, motivo),
+    mutationFn: ({ id, motivo }: { id: number; motivo: string }) => cancelarLancamento(id, motivo),
     onSuccess: async () => {
       await invalidar()
       setAcao(null)
       showToast('Lançamento cancelado.')
     },
+    onError: avisarErro,
   })
 
   const excluir = useMutation({
-    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => excluirLancamento(id, motivo),
+    mutationFn: ({ id, motivo }: { id: number; motivo: string }) => excluirLancamento(id, motivo),
     onSuccess: async () => {
       await invalidar()
       setAcao(null)
       showToast('Lançamento excluído.')
     },
+    onError: avisarErro,
   })
 
   const reativar = useMutation({
-    mutationFn: (id: string) => reativarLancamento(id),
+    mutationFn: (id: number) => reativarLancamento(id),
     onSuccess: async () => {
       await invalidar()
       showToast('Lançamento reativado.')
     },
+    onError: avisarErro,
   })
 
-  const totais = useMemo(() => {
-    const soma = (filtro: (lancamento: Lancamento) => boolean) =>
-      lancamentos.filter(filtro).reduce((total, lancamento) => total + lancamento.valor, 0)
+  const erroAoSalvar = criar.error ?? atualizar.error
 
-    const entradas = soma((l) => l.tipo === 'entrada' && l.status === 'pago')
-    const saidas = soma((l) => l.tipo === 'saida' && l.status === 'pago')
-
-    return {
-      entradas,
-      saidas,
-      saldo: entradas - saidas,
-      pendentes: soma((l) => l.status === 'pendente'),
-    }
-  }, [lancamentos])
-
+  // Com um tipo só no filtro, sobram as categorias que fazem sentido para ele.
   const categoriasDisponiveis = useMemo(() => {
-    if (tipos.length === 1) {
-      return tipos[0] === 'entrada' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA
-    }
+    if (!categorias || tipos.length !== 1) return categorias ?? []
+    const tipoDaCategoria = tipos[0] === 'entrada' ? 'receita' : 'despesa'
 
-    return [...CATEGORIAS_RECEITA, ...CATEGORIAS_DESPESA]
-  }, [tipos])
+    return categorias.filter((categoria) => categoria.tipo === tipoDaCategoria)
+  }, [categorias, tipos])
 
   const filtrosAtivos =
-    tipos.length + status.length + categorias.length + projetos.length + (busca ? 1 : 0)
+    tipos.length + status.length + categoriaIds.length + projetoIds.length + (busca ? 1 : 0)
 
-  function alternar<T extends string>(valor: T, lista: T[], definir: (lista: T[]) => void) {
+  function alternar<T extends string | number>(valor: T, lista: T[], definir: (lista: T[]) => void) {
     definir(lista.includes(valor) ? lista.filter((item) => item !== valor) : [...lista, valor])
   }
 
@@ -204,16 +226,24 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
     setBusca('')
     setTipos([])
     setStatus([])
-    setCategorias([])
-    setProjetos([])
+    setCategoriaIds([])
+    setProjetoIds([])
+  }
+
+  // O erro de uma tentativa anterior não pode aparecer num formulário recém-aberto.
+  function esquecerErroAoSalvar() {
+    criar.reset()
+    atualizar.reset()
   }
 
   function abrirNovo() {
+    esquecerErroAoSalvar()
     setEmEdicao(null)
     setFormAberto(true)
   }
 
   function abrirEdicao(lancamento: Lancamento) {
+    esquecerErroAoSalvar()
     setEmEdicao(lancamento)
     setFormAberto(true)
   }
@@ -223,13 +253,13 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
     setEmEdicao(null)
   }
 
-  function salvar(dados: NovoLancamento) {
+  function salvar(dados: NovoLancamento, arquivos: File[]) {
     if (emEdicao) {
       atualizar.mutate({ id: emEdicao.id, dados })
       return
     }
 
-    criar.mutate(dados)
+    criar.mutate({ dados, arquivos })
   }
 
   function confirmarAcao(motivo: string) {
@@ -258,13 +288,13 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
               onNext={() => setMes(somarMeses(mes, 1))}
             />
             <span>
-              {lancamentos.length} lançamento{lancamentos.length === 1 ? '' : 's'}
+              {total} lançamento{total === 1 ? '' : 's'}
               {filtrosAtivos > 0 ? ' no filtro atual' : ' no mês'}
             </span>
           </>
         }
         rightContent={
-          <Button color="secondary" onClick={abrirNovo}>
+          <Button color="secondary" disabled={!referencias} onClick={abrirNovo}>
             + Novo lançamento
           </Button>
         }
@@ -273,13 +303,13 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label={filtrosAtivos > 0 ? 'Saldo filtrado' : 'Saldo do mês'}
-          value={formatarMoeda(totais.saldo)}
+          value={totais ? formatarMoeda(totais.saldo) : '—'}
           sub="entradas menos saídas pagas"
-          tone={totais.saldo >= 0 ? 'secondary' : 'error'}
+          tone={totais && totais.saldo < 0 ? 'error' : 'secondary'}
         />
-        <StatCard label="Entradas pagas" value={formatarMoeda(totais.entradas)} tone="success" />
-        <StatCard label="Saídas pagas" value={formatarMoeda(totais.saidas)} tone="error" />
-        <StatCard label="Pendentes" value={formatarMoeda(totais.pendentes)} tone="warning" />
+        <StatCard label="Entradas pagas" value={totais ? formatarMoeda(totais.entradas) : '—'} tone="success" />
+        <StatCard label="Saídas pagas" value={totais ? formatarMoeda(totais.saidas) : '—'} tone="error" />
+        <StatCard label="Pendentes" value={totais ? formatarMoeda(totais.pendentes) : '—'} tone="warning" />
       </div>
 
       <FilterBar
@@ -306,20 +336,20 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
                 onRemove={() => alternar(valor, status, setStatus)}
               />
             ))}
-            {categorias.map((valor) => (
+            {categoriaIds.map((id) => (
               <FilterChip
-                key={valor}
-                label={valor}
+                key={`categoria-${id}`}
+                label={nomeDaReferencia(categorias, id)}
                 color="secondary"
-                onRemove={() => alternar(valor, categorias, setCategorias)}
+                onRemove={() => alternar(id, categoriaIds, setCategoriaIds)}
               />
             ))}
-            {projetos.map((valor) => (
+            {projetoIds.map((id) => (
               <FilterChip
-                key={valor}
-                label={valor}
+                key={`projeto-${id}`}
+                label={nomeDaReferencia(projetos, id)}
                 color="secondary"
-                onRemove={() => alternar(valor, projetos, setProjetos)}
+                onRemove={() => alternar(id, projetoIds, setProjetoIds)}
               />
             ))}
           </>
@@ -349,20 +379,38 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
         <FilterMenu
           label="Categoria"
           color="secondary"
-          options={categoriasDisponiveis.map((categoria) => ({ value: categoria, label: categoria }))}
-          selected={categorias}
-          onToggle={(valor) => alternar(valor, categorias, setCategorias)}
+          disabled={!categorias}
+          options={categoriasDisponiveis.map((categoria) => ({ value: String(categoria.id), label: categoria.nome }))}
+          selected={categoriaIds.map(String)}
+          onToggle={(valor) => alternar(Number(valor), categoriaIds, setCategoriaIds)}
         />
         <FilterMenu
           label="Projeto"
           color="secondary"
-          options={PROJETOS.map((projeto) => ({ value: projeto, label: projeto }))}
-          selected={projetos}
-          onToggle={(valor) => alternar(valor, projetos, setProjetos)}
+          disabled={!projetos}
+          options={(projetos ?? []).map((projeto) => ({ value: String(projeto.id), label: projeto.nome }))}
+          selected={projetoIds.map(String)}
+          onToggle={(valor) => alternar(Number(valor), projetoIds, setProjetoIds)}
         />
       </FilterBar>
 
-      {isPending ? (
+      {erroDasReferencias && (
+        <p role="alert" className="-mt-6 flex flex-wrap items-center gap-2 text-sm text-error">
+          Não foi possível carregar as opções de filtro e do formulário: {mensagemDeErro(erroDasReferencias)}
+          <Button size="sm" variant="ghost" loading={tentandoDeNovo} onClick={tentarDeNovo}>
+            Tentar de novo
+          </Button>
+        </p>
+      )}
+
+      {isError ? (
+        <ErrorState
+          title="Não foi possível carregar os lançamentos"
+          message={mensagemDeErro(erroDaBusca)}
+          retrying={isFetching}
+          onRetry={() => void refetch()}
+        />
+      ) : isPending ? (
         <div className="flex flex-col gap-3">
           {[1, 2, 3, 4].map((linha) => (
             <div key={linha} className="skeleton h-16 w-full" />
@@ -417,7 +465,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
                         size="sm"
                         variant="outline"
                         color="secondary"
-                        loading={reativar.isPending}
+                        loading={reativar.isPending && reativar.variables === lancamento.id}
                         onClick={() => reativar.mutate(lancamento.id)}
                       >
                         Reativar
@@ -427,6 +475,7 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
                         <IconButton
                           icon={<PencilIcon className="size-4" />}
                           label="Editar lançamento"
+                          disabled={!referencias}
                           onClick={() => abrirEdicao(lancamento)}
                         />
                         <IconButton
@@ -454,14 +503,18 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
         onClose={fecharForm}
         title={emEdicao ? 'Editar lançamento' : 'Novo lançamento'}
       >
-        <LancamentoForm
-          key={emEdicao?.id ?? `novo-${mes}`}
-          initial={emEdicao ?? undefined}
-          dataPadrao={mes === MES_INICIAL ? HOJE : `${mes}-01`}
-          loading={criar.isPending || atualizar.isPending}
-          onSubmit={salvar}
-          onCancel={fecharForm}
-        />
+        {referencias && (
+          <LancamentoForm
+            key={emEdicao?.id ?? `novo-${mes}`}
+            initial={emEdicao ?? undefined}
+            referencias={referencias}
+            dataPadrao={mes === mesDeHoje ? hoje : `${mes}-01`}
+            loading={criar.isPending || atualizar.isPending}
+            error={erroAoSalvar ? mensagemDeErro(erroAoSalvar) : undefined}
+            onSubmit={salvar}
+            onCancel={fecharForm}
+          />
+        )}
       </Modal>
 
       <ConfirmDialog
@@ -471,7 +524,10 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
           acao && (
             <>
               <strong>{acao.lancamento.descricao}</strong> — {formatarMoeda(acao.lancamento.valor)}.
-              <br />O motivo fica registrado na auditoria.
+              <br />
+              {acao.tipo === 'excluir'
+                ? 'O registro sai da lista, mas fica guardado na auditoria, de onde pode ser restaurado.'
+                : 'O motivo fica registrado na auditoria.'}
             </>
           )
         }
@@ -491,7 +547,11 @@ function FinanceiroLancamentos({ inicial }: FinanceiroLancamentosProps) {
 function FinanceiroLancamentosRota() {
   const search = rota.useSearch()
 
-  return <FinanceiroLancamentos key={JSON.stringify(search)} inicial={search} />
+  return (
+    <ComHoje titulo="Lançamentos">
+      {(hoje) => <FinanceiroLancamentos key={JSON.stringify(search)} inicial={search} hoje={hoje} />}
+    </ComHoje>
+  )
 }
 
 export default FinanceiroLancamentosRota

@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import Card from '../../../components/cards/card/index.tsx'
@@ -9,97 +10,46 @@ import TextField from '../../../components/inputs/text-field/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
 import { TrashIcon } from '../../../components/icons/trash-icon/index.tsx'
+import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
+import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
+import PeriodStepper from '../../../components/filters/period-stepper/index.tsx'
+import { useToast } from '../../../components/feedback/toast/toast-context.ts'
+import { projetosQueryOptions } from '../../../api/services/gestao/projetos/listar-projetos.ts'
+import { criarProjeto } from '../../../api/services/gestao/projetos/criar-projetos.ts'
+import { removerProjeto } from '../../../api/services/gestao/projetos/remover-projetos.ts'
+import { atualizarProjeto } from '../../../api/services/gestao/projetos/atualizar-projetos.ts'
+import type { Projeto, NovoProjeto, FiltrosProjeto } from '../../../api/services/gestao/projetos/types.ts'
+import { financiadoresQueryOptions } from '../../../api/services/gestao/projetos/listar-financiadores.ts'
+import { invalidarGestao } from '../../../api/services/gestao/invalidar.ts'
+//import type { Financiador } from '../../../api/services/gestao/projetos/types.ts'
 
-type Financiador = {
-  cnpj: string
-  nome: string
-}
 
-const financiadoresDisponiveis: Financiador[] = [
-  { cnpj: '11.111.111/0001-11', nome: 'Instituto Apoiar' },
-  { cnpj: '22.222.222/0001-22', nome: 'Fundação Crescer' },
-  { cnpj: '33.333.333/0001-33', nome: 'Amigos da Comunidade' },
-]
+// const financiadoresDisponiveis: Financiador[] = [
+//   { cnpj: '11.111.111/0001-11', nome: 'Instituto Apoiar' },
+//   { cnpj: '22.222.222/0001-22', nome: 'Fundação Crescer' },
+//   { cnpj: '33.333.333/0001-33', nome: 'Amigos da Comunidade' },
+// ]
 
-function obterNomeFinanciador(cnpj?: string): string | undefined {
-  if (!cnpj) return undefined
-  return financiadoresDisponiveis.find((financiador) => financiador.cnpj === cnpj)?.nome
-}
+// function obterNomeFinanciador(cnpj?: string): string | undefined {
+//   if (!cnpj) return undefined
+//   return financiadoresDisponiveis.find((financiador) => financiador.cnpj === cnpj)?.nome
+// }
 
 // Placeholder visual único para qualquer célula sem valor
-function celulaOuPlaceholder(valor?: string) {
+function celulaOuPlaceholder(valor?: string | null) {
   return valor ? valor : <span className="text-base-content/40">—</span>
-}
-
-type Projeto = {
-  id: number
-  nome: string
-  tipo: string
-  dataInicio: string
-  dataFim?: string
-  financiadorCnpj?: string
-  beneficiarios: number
 }
 
 const tipoOptions = [
   { value: 'Projeto', label: 'Projeto' },
   { value: 'Programas', label: 'Programas' },
-  { value: 'Serviços públicos', label: 'Serviços públicos' }
+  { value: 'Serviços públicos', label: 'Serviços públicos' },
 ]
 
-const financiadorOptions = financiadoresDisponiveis.map((financiador) => ({
-  value: financiador.cnpj,
-  label: financiador.nome,
-}))
-
-// Mock local só para a tela funcionar antes de existir
-const projetosIniciais: Projeto[] = [
-  {
-    id: 1,
-    nome: 'Reforço Escolar',
-    tipo: 'Serviços públicos',
-    dataInicio: '10/03/2026',
-    dataFim: '20/12/2026',
-    financiadorCnpj: '11.111.111/0001-11',
-    beneficiarios: 3,
-  },
-  {
-    id: 2,
-    nome: 'Futsal Comunitário',
-    tipo: 'Projeto',
-    dataInicio: '15/01/2026',
-    dataFim: '15/12/2026',
-    financiadorCnpj: '22.222.222/0001-22',
-    beneficiarios: 2,
-  },
-  {
-    id: 3,
-    nome: 'Oficina de Teatro',
-    tipo: 'Projeto',
-    dataInicio: '01/09/2026',
-    dataFim: '01/03/2027',
-    financiadorCnpj: '33.333.333/0001-33',
-    beneficiarios: 0,
-  },
-  {
-    id: 4,
-    nome: 'Inclusão Digital',
-    tipo: 'Serviços públicos',
-    dataInicio: '02/02/2026',
-    dataFim: '02/02/2027',
-    financiadorCnpj: '11.111.111/0001-11',
-    beneficiarios: 1,
-  },
-  {
-    id: 5,
-    nome: 'Saúde em Movimento',
-    tipo: 'Programas',
-    dataInicio: '05/01/2026',
-    dataFim: '05/07/2026',
-    financiadorCnpj: '22.222.222/0001-22',
-    beneficiarios: 0,
-  },
-]
+// const financiadorOptions = financiadoresDisponiveis.map((financiador) => ({
+//   value: financiador.cnpj,
+//   label: financiador.nome,
+// }))
 
 type ProjetoFormState = {
   nome: string
@@ -117,18 +67,124 @@ const formVazio: ProjetoFormState = {
   financiadorCnpj: '',
 }
 
-function obterMesAnoAtual(): string {
-  const formatado = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date())
+function formatarMesAno(data: Date): string {
+  const formatado = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(data)
   return formatado.charAt(0).toUpperCase() + formatado.slice(1)
 }
 
+function obterMesAnoAtual(): string {
+  return formatarMesAno(new Date())
+}
+
+// // Espera datas no formato DD/MM/AAAA.
+// function converterData(valor?: string): Date | null {
+//   if (!valor) return null
+//   const [dia, mes, ano] = valor.split('/').map(Number)
+//   if (!dia || !mes || !ano) return null
+//   return new Date(ano, mes - 1, dia)
+// }
+
+// // Busca sem diferenciar maiúsculas nem acentos.
+// function normalizarTexto(texto: string): string {
+//   return texto
+//     .normalize('NFD')
+//     .replace(/[\u0300-\u036f]/g, '')
+//     .toLowerCase()
+// }
+
 function GestaoProjetos() {
-  const [projetos, setProjetos] = useState<Projeto[]>(projetosIniciais)
+  // GS: vou ser sincero, isso é cópia do deles e não sei 100% pra que serve
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
+
+  const [busca, setBusca] = useState('')
+  const [filtroTipos, setFiltroTipos] = useState<string[]>([])
+  const [filtroFinanciadores, setFiltroFinanciadores] = useState<string[]>([])
+  // Primeiro dia do mês selecionado; null significa "todos os períodos".
+  const [periodo, setPeriodo] = useState<Date | null>(null)
   const [modalAberto, setModalAberto] = useState(false)
   const [projetoEmEdicaoId, setProjetoEmEdicaoId] = useState<number | null>(null)
   const [form, setForm] = useState<ProjetoFormState>(formVazio)
   const [erros, setErros] = useState<Partial<Record<keyof ProjetoFormState, string>>>({})
   const [projetoParaExcluir, setProjetoParaExcluir] = useState<Projeto | null>(null)
+
+  const filtrosAtuais: FiltrosProjeto =
+  {
+      nome: busca,
+      tipo: filtroTipos,
+      financiadorCnpj: filtroFinanciadores,
+      periodo: periodo
+  }
+
+  // GS: usando chamdas do back
+  const { data: projetos = [] } = useQuery(projetosQueryOptions(filtrosAtuais))
+  const { data: financiadoresDisponiveis = [] } = useQuery(financiadoresQueryOptions())
+  const financiadorOptions = financiadoresDisponiveis.map((financiador) => ({
+    value: financiador.cnpj,
+    label: financiador.nome,
+  }))
+  // GS: ACHO que isso serve para forçar um novo request com dados atualizados
+  //GF: pelo que entendi isso faz uma busca e diz se as queries da tela estao desatualizadas, mas ainda precisa usar o mutation pra fazer o request em si
+  const refresh = () => invalidarGestao(queryClient)
+
+  const fecharModal = () => setModalAberto(false)
+
+  const criarProj = useMutation({
+    mutationFn: (dados: NovoProjeto) => criarProjeto(dados),
+    onSuccess: async () => {
+      await refresh()
+      fecharModal()
+      showToast('Projeto criado.')
+    },
+    onError: () => showToast('Erro ao criar projeto'),
+  })
+
+  const atualizarProj = useMutation({
+    mutationFn: ({ id, dados }: { id: number; dados: NovoProjeto }) => atualizarProjeto(id, dados),
+    onSuccess: async () => {
+      await refresh()
+      fecharModal()
+      showToast('Projeto atualizado.')
+    },
+    onError: () => showToast('Erro ao atualizar projeto'),
+  })
+
+  const removeProj = useMutation({
+    mutationFn: (id: number) => removerProjeto(id),
+    onSuccess: async () => {
+      await refresh()
+      showToast('Projeto removido.')
+    },
+    onError: () => showToast('Erro ao remover projeto'),
+  })
+
+  const alternarItem = (valor: string, setLista: (fn: (atual: string[]) => string[]) => void) => {
+    console.log(valor);
+    setLista((atual) => (atual.includes(valor) ? atual.filter((item) => item !== valor) : [...atual, valor]))
+  }
+  const alternarFiltroTipo = (valor: string) => alternarItem(valor, setFiltroTipos)
+  const alternarFiltroFinanciador = (valor: string) => alternarItem(valor, setFiltroFinanciadores)
+
+  const deslocarPeriodo = (passo: number) => {
+    setPeriodo((atual) => {
+      const hoje = new Date()
+      // A primeira interação parte do mês atual.
+      if (atual === null) return new Date(hoje.getFullYear(), hoje.getMonth(), 1)
+      return new Date(atual.getFullYear(), atual.getMonth() + passo, 1)
+    })
+  }
+
+  const limparFiltros = () => {
+    setBusca('')
+    setFiltroTipos([])
+    setFiltroFinanciadores([])
+    setPeriodo(null)
+  }
+
+  const totalFiltrosAtivos =
+    (busca.trim() ? 1 : 0) + filtroTipos.length + filtroFinanciadores.length + (periodo ? 1 : 0)
+
+  const projetosFiltrados = projetos
 
   const abrirModalCriacao = () => {
     setProjetoEmEdicaoId(null)
@@ -141,7 +197,7 @@ function GestaoProjetos() {
     setProjetoEmEdicaoId(projeto.id)
     setForm({
       nome: projeto.nome,
-      tipo: projeto.tipo,
+      tipo: projeto.tipo ?? '',
       dataInicio: projeto.dataInicio,
       dataFim: projeto.dataFim ?? '',
       financiadorCnpj: projeto.financiadorCnpj ?? '',
@@ -150,16 +206,17 @@ function GestaoProjetos() {
     setModalAberto(true)
   }
 
-  const fecharModal = () => setModalAberto(false)
-
   const abrirModalExclusao = (projeto: Projeto) => setProjetoParaExcluir(projeto)
   const fecharModalExclusao = () => setProjetoParaExcluir(null)
 
   const confirmarExclusao = () => {
     if (!projetoParaExcluir) return
-    //trocar pelo DELETE de api/services/gestao/projetos quando existir.
-    setProjetos((atual) => atual.filter((item) => item.id !== projetoParaExcluir.id))
-    setProjetoParaExcluir(null)
+    // GS: isso retorna um boolean se quiserem usar para mensagens de erro/sucesso
+    // var b = removerProjeto(projetoParaExcluir.id)
+    // console.log(b)
+    // refresh()
+    // setProjetoParaExcluir(null)
+    removeProj.mutate(projetoParaExcluir.id, { onSettled: () => setProjetoParaExcluir(null) })
   }
 
   function atualizarCampo<K extends keyof ProjetoFormState>(campo: K) {
@@ -181,7 +238,7 @@ function GestaoProjetos() {
     event.preventDefault()
     if (!validar()) return
 
-    const dadosDoFormulario = {
+    const dadosDoFormulario: NovoProjeto = {
       nome: form.nome.trim(),
       tipo: form.tipo,
       dataInicio: form.dataInicio,
@@ -189,22 +246,17 @@ function GestaoProjetos() {
       financiadorCnpj: form.financiadorCnpj || undefined,
     }
 
+    // refresh e fechamento do modal acontecem no onSuccess de cada mutation
     if (projetoEmEdicaoId !== null) {
-      //trocar pelo PUT/PATCH de api/services/gestao/projetos quando existir.
-      setProjetos((atual) =>
-        atual.map((projeto) => (projeto.id === projetoEmEdicaoId ? { ...projeto, ...dadosDoFormulario } : projeto)),
-      )
+      // const projetoAtualizado: Projeto = {
+      //   id: projetoEmEdicaoId,
+      //   educandos: 0, // GS: IMPORTANTE, o correto seria pegar o do projeto atual, só não sei onde isso está
+      //   ...dadosDoFormulario
+      // }
+      atualizarProj.mutate({ id: projetoEmEdicaoId, dados: dadosDoFormulario })
     } else {
-      //trocar pelo POST de api/services/gestao/projetos quando existir.
-      const novoProjeto: Projeto = {
-        id: Math.max(0, ...projetos.map((projeto) => projeto.id)) + 1,
-        beneficiarios: 0,
-        ...dadosDoFormulario,
-      }
-      setProjetos((atual) => [novoProjeto, ...atual])
+      criarProj.mutate(dadosDoFormulario)
     }
-
-    setModalAberto(false)
   }
 
   const columns: DataTableColumn<Projeto>[] = [
@@ -217,7 +269,7 @@ function GestaoProjetos() {
     {
       key: 'financiador',
       header: 'Financiador',
-      render: (row) => celulaOuPlaceholder(obterNomeFinanciador(row.financiadorCnpj)),
+      render: (row) => celulaOuPlaceholder(financiadoresDisponiveis.find((financiador) => financiador.cnpj === row.financiadorCnpj)?.nome),
     },
     { key: 'dataInicio', header: 'Início' },
     {
@@ -225,7 +277,7 @@ function GestaoProjetos() {
       header: 'Fim',
       render: (row) => celulaOuPlaceholder(row.dataFim),
     },
-    { key: 'beneficiarios', header: 'Benef.', align: 'center' },
+    { key: 'educandos', header: 'Educ.', align: 'center', render: (row) => celulaOuPlaceholder(row.totalParticipantes.toString()) },
     {
       key: 'acoes',
       header: '',
@@ -249,30 +301,86 @@ function GestaoProjetos() {
   ]
 
   return (
-    <main className="flex flex-col gap-6">
-      <div className="px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <PageHeader title="Projetos" subtitle={obterMesAnoAtual()} />
+    <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
+      <PageHeader title="Projetos" subtitle={obterMesAnoAtual()} />
 
-          <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
-            + Novo Projeto
-          </Button>
-        </div>
-      </div>
+      <ActionBar
+        leftContent={
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-start gap-2">
+            <div className="w-56 max-w-full">
+              <TextField
+                label=""
+                size="sm"
+                placeholder="Buscar por título"
+                value={busca}
+                onChange={(event) => setBusca(event.target.value)}
+              />
+            </div>
+
+            <FilterMenu
+              label="Tipo"
+              options={tipoOptions}
+              selected={filtroTipos}
+              onToggle={alternarFiltroTipo}
+            />
+            <FilterMenu
+              label="Financiador"
+              options={financiadorOptions}
+              selected={filtroFinanciadores}
+              onToggle={alternarFiltroFinanciador}
+            />
+
+            <PeriodStepper
+              label={periodo ? formatarMesAno(periodo) : 'Todos os períodos'}
+              onPrevious={() => deslocarPeriodo(-1)}
+              onNext={() => deslocarPeriodo(1)}
+              previousLabel="Mês anterior"
+              nextLabel="Próximo mês"
+            />
+
+            {totalFiltrosAtivos > 0 && (
+              <Button type="button" size="sm" onClick={limparFiltros}>
+                Limpar filtros
+              </Button>
+            )}
+          </div>
+        }
+        rightContent={
+          <div className="flex shrink-0 items-center gap-2">
+            <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
+              + Novo Projeto
+            </Button>
+          </div>
+        }
+      />
 
       <Card
         title={<span className="text-sm font-semibold uppercase tracking-wide">Todos os projetos</span>}
-        actions={<span className="text-sm text-base-content/60">{projetos.length} projetos</span>}
+        actions={
+          <span className="text-sm text-base-content/60">
+            {projetosFiltrados.length} de {projetos.length} projetos
+          </span>
+        }
       >
         <DataTable
           columns={columns}
-          rows={projetos}
+          rows={projetosFiltrados}
           getRowId={(row) => row.id}
-          emptyMessage="Nenhum projeto cadastrado ainda."
+          emptyMessage={
+            totalFiltrosAtivos > 0
+              ? 'Nenhum projeto encontrado com esses filtros.'
+              : 'Nenhum projeto cadastrado ainda.'
+          }
           emptyAction={
-            <Button color="primary" size="sm" onClick={abrirModalCriacao}>
-              + Novo Projeto
-            </Button>
+            totalFiltrosAtivos > 0 ? (
+              <Button size="sm" variant="outline" onClick={limparFiltros}>
+                Limpar filtros
+              </Button>
+            ) : (
+              <Button color="primary" size="sm" onClick={abrirModalCriacao}>
+                + Novo Projeto
+              </Button>
+            )
           }
         />
       </Card>

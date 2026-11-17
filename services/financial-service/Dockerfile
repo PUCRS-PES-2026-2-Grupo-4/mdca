@@ -13,7 +13,10 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o financial-service -ldflags="-s -w" ./cm
 
 FROM alpine:latest
 
-RUN apk --no-cache add ca-certificates
+RUN apk --no-cache add ca-certificates tzdata
+
+# "Today" (GET /today, overdue, default month) follows the NGO's local date.
+ENV TZ=America/Sao_Paulo
 
 RUN adduser -D -H -h /app appuser
 

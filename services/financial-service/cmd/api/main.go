@@ -9,10 +9,11 @@ import (
 	"time"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/attachment"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/auth"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/config"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/database"
-	httpserver "github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/http"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/storage"
+	httpserver "github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/http"
 )
 
 func main() {
@@ -49,7 +50,13 @@ func main() {
 	}
 	go attachment.NewCleaner(db, objects).Run(ctx, cleanupInterval)
 
-	server := &http.Server{Addr: ":" + cfg.HTTPPort, Handler: httpserver.NewRouter(db, objects), ReadHeaderTimeout: 5 * time.Second}
+  authClient := auth.NewClient(cfg.AuthServiceURL, cfg.AuthServiceTime)
+
+  server := &http.Server{
+    Addr:              ":" + cfg.HTTPPort,
+    Handler:           httpserver.NewRouter(db, authClient, cfg.ManagementServiceURL, objects),
+    ReadHeaderTimeout: 5 * time.Second,
+  }
 	go func() {
 		log.Printf("financial-service listening on :%s", cfg.HTTPPort)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {

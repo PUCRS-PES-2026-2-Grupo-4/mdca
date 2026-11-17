@@ -1,6 +1,8 @@
 import { createRoute, redirect } from '@tanstack/react-router'
 import type { StatusLancamento } from '../../api/services/financeiro/lancamentos/types.ts'
 import { rootRoute } from '../../root-route.tsx'
+import ErroDeSessao from '../erro-de-sessao.tsx'
+import { exigirSessao } from '../exigir-sessao.ts'
 import FinanceiroAuditoria from './auditoria/index.tsx'
 import FinanceiroLancamentos from './lancamentos/index.tsx'
 import FinanceiroOrcamento from './orcamento/index.tsx'
@@ -13,7 +15,9 @@ import { FinanceiroLayout } from './layout.tsx'
 const financeiroLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'financeiro',
-  component: FinanceiroLayout
+  beforeLoad: exigirSessao('financeiro'),
+  errorComponent: ErroDeSessao,
+  component: FinanceiroLayout,
 })
 
 const indexRoute = createRoute({
@@ -33,8 +37,8 @@ const visaoGeralRoute = createRoute({
 export type LancamentosSearch = {
   /** Mês em ISO (aaaa-mm). */
   mes?: string
-  categoria?: string
-  projeto?: string
+  categoriaId?: number
+  projetoId?: number
   status?: StatusLancamento
 }
 
@@ -42,6 +46,13 @@ const STATUS_VALIDOS: StatusLancamento[] = ['pago', 'pendente', 'cancelado']
 
 function texto(valor: unknown): string | undefined {
   return typeof valor === 'string' && valor.trim() ? valor : undefined
+}
+
+/** Id de uma referência: chega como número ou como texto, conforme quem montou a URL. */
+function id(valor: unknown): number | undefined {
+  const numero = typeof valor === 'number' ? valor : Number(texto(valor))
+
+  return Number.isInteger(numero) && numero > 0 ? numero : undefined
 }
 
 const lancamentosRoute = createRoute({
@@ -55,8 +66,8 @@ const lancamentosRoute = createRoute({
 
     return {
       mes: mes && /^\d{4}-\d{2}$/.test(mes) ? mes : undefined,
-      categoria: texto(search.categoria),
-      projeto: texto(search.projeto),
+      categoriaId: id(search.categoriaId),
+      projetoId: id(search.projetoId),
       status: status && STATUS_VALIDOS.includes(status) ? status : undefined,
     }
   },

@@ -6,6 +6,8 @@ import { GridIcon } from '../../icons/grid-icon'
 import { MoneyIcon } from '../../icons/money-icon'
 import { SwitchIcon } from '../../icons/switch-icon'
 import { LogoutIcon } from '../../icons/logout-icon'
+import ThemeToggle from '../../toggles/theme-toggle/index.tsx'
+import { useTheme } from '../../../lib/use-theme.ts'
 
 export interface SidebarItem {
   label: string
@@ -13,13 +15,25 @@ export interface SidebarItem {
   icon?: React.ReactNode
 }
 
+export interface SidebarUser {
+  name: string
+  email: string
+}
+
 interface SidebarProps {
   items: SidebarItem[]
   basePath: string
+  /** Quem está logado: aparece no rodapé. */
+  user?: SidebarUser
+  /** Mostra o atalho para o outro módulo. Fica de fora para quem só tem acesso a um. */
+  canSwitchModule?: boolean
+  /** Encerra a sessão. Sem ele, o botão de sair só volta para a entrada do app. */
+  onLogout?: () => void
 }
 
-export function Sidebar({ items, basePath }: SidebarProps) {
+export function Sidebar({ items, basePath, user, canSwitchModule = true, onLogout }: SidebarProps) {
   const navigate = useNavigate()
+  const [theme, setTheme] = useTheme()
 
   // Define dinamicamente o contexto do módulo
   const isFinanceiro = basePath.startsWith('/financeiro')
@@ -42,7 +56,7 @@ export function Sidebar({ items, basePath }: SidebarProps) {
     : '[&.active]:bg-primary [&.active]:text-primary-content'
 
   const handleSwitchService = () => navigate({ to: switchPath })
-  const handleLogout = () => navigate({ to: '/' })
+  const handleLogout = onLogout ?? (() => navigate({ to: '/' }))
 
   return (
     <aside className="sticky top-0 h-screen w-64 bg-base-200 flex flex-col border-r border-base-300 overflow-hidden">
@@ -81,22 +95,35 @@ export function Sidebar({ items, basePath }: SidebarProps) {
       </nav>
 
       {/* Seção inferior */}
-      <div className="p-4 border-t border-base-300 flex justify-between items-center gap-2">
-        <IconButton 
-          icon={<SwitchIcon />} 
-          label={switchLabel}
-          onClick={handleSwitchService}
-          color="neutral"
-          variant="ghost"
-        />
-        
-        <IconButton 
-          icon={<LogoutIcon />} 
-          label="Sair da conta"
-          onClick={handleLogout}
-          color="default"
-          variant="ghost"
-        />
+      <div className="border-t border-base-300 p-4">
+        {user && (
+          <div className="mb-3 min-w-0" aria-label="Usuário logado">
+            <p className="truncate text-sm font-medium text-base-content">{user.name}</p>
+            <p className="truncate text-xs text-base-content/60">{user.email}</p>
+          </div>
+        )}
+
+        <div className={`flex items-center gap-2 ${canSwitchModule ? 'justify-between' : 'justify-end'}`}>
+          {canSwitchModule && (
+            <IconButton
+              icon={<SwitchIcon />}
+              label={switchLabel}
+              onClick={handleSwitchService}
+              color="neutral"
+              variant="ghost"
+            />
+          )}
+
+          <ThemeToggle theme={theme} onChange={setTheme} />
+
+          <IconButton
+            icon={<LogoutIcon />}
+            label="Sair da conta"
+            onClick={handleLogout}
+            color="default"
+            variant="ghost"
+          />
+        </div>
       </div>
     </aside>
   )

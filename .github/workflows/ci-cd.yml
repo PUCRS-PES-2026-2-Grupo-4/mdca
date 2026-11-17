@@ -1,0 +1,273 @@
+name: CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+      # Stacked PRs: the base is another work branch, not main.
+      - 'frontend/**'
+      - 'ci/**'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  # ─────────────────────────────────────────────
+  # 1. Detect which services have changed
+  # ─────────────────────────────────────────────
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      financial-service: ${{ steps.filter.outputs.financial-service }}
+      management-service: ${{ steps.filter.outputs.management-service }}
+      auth-service: ${{ steps.filter.outputs.auth-service }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect changed paths
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            financial-service:
+              - 'services/financial-service/**'
+            management-service:
+              - 'services/management-service/**'
+            auth-service:
+              - 'services/auth-service/**'
+            frontend:
+              - 'services/frontend/**'
+              # The frontend installs from the root lockfile (npm workspace).
+              - 'package.json'
+              - 'package-lock.json'
+
+  # ─────────────────────────────────────────────
+  # 2a. Test Docker builds for backend services
+  # ─────────────────────────────────────────────
+  test-build:
+    needs: detect-changes
+    if: >-
+      needs.detect-changes.outputs.financial-service == 'true' ||
+      needs.detect-changes.outputs.management-service == 'true' ||
+      needs.detect-changes.outputs.auth-service == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: financial-service
+            changed: ${{ needs.detect-changes.outputs.financial-service }}
+          - service: management-service
+            changed: ${{ needs.detect-changes.outputs.management-service }}
+          - service: auth-service
+            changed: ${{ needs.detect-changes.outputs.auth-service }}
+    steps:
+      - name: Checkout
+        if: ${{ matrix.changed == 'true' }}
+        uses: actions/checkout@v4
+
+      - name: Check for Dockerfile
+        if: ${{ matrix.changed == 'true' }}
+        id: check-dockerfile
+        run: |
+          if [ -f "services/${{ matrix.service }}/Dockerfile" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "⚠️ No Dockerfile found for ${{ matrix.service }}, skipping build."
+          fi
+
+      - name: Set up Docker Buildx
+        if: ${{ matrix.changed == 'true' && steps.check-dockerfile.outputs.exists == 'true' }}
+        uses: docker/setup-buildx-action@v3
+
+      - name: Test build ${{ matrix.service }}
+        if: ${{ matrix.changed == 'true' && steps.check-dockerfile.outputs.exists == 'true' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: services/${{ matrix.service }}
+          push: false
+          load: true
+          tags: mdca/${{ matrix.service }}:test
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  # ─────────────────────────────────────────────
+  # 2b. Test frontend build (npm build)
+  # ─────────────────────────────────────────────
+  test-build-frontend:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          # The frontend is an npm workspace: the lockfile lives at the repo root.
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm run test
+        working-directory: services/frontend
+
+      - name: Build
+        run: npm run build
+        working-directory: services/frontend
+
+  # ─────────────────────────────────────────────
+  # 3. Release Please — per-service versioning
+  # ─────────────────────────────────────────────
+  release-please:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      # Per-service release outputs
+      financial-service--release_created: ${{ steps.release.outputs['services/financial-service--release_created'] }}
+      financial-service--tag_name: ${{ steps.release.outputs['services/financial-service--tag_name'] }}
+      financial-service--version: ${{ steps.release.outputs['services/financial-service--version'] }}
+      management-service--release_created: ${{ steps.release.outputs['services/management-service--release_created'] }}
+      management-service--tag_name: ${{ steps.release.outputs['services/management-service--tag_name'] }}
+      management-service--version: ${{ steps.release.outputs['services/management-service--version'] }}
+      auth-service--release_created: ${{ steps.release.outputs['services/auth-service--release_created'] }}
+      auth-service--tag_name: ${{ steps.release.outputs['services/auth-service--tag_name'] }}
+      auth-service--version: ${{ steps.release.outputs['services/auth-service--version'] }}
+      frontend--release_created: ${{ steps.release.outputs['services/frontend--release_created'] }}
+      frontend--tag_name: ${{ steps.release.outputs['services/frontend--tag_name'] }}
+      frontend--version: ${{ steps.release.outputs['services/frontend--version'] }}
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          manifest-file: .release-please-manifest.json
+          config-file: release-please-config.json
+
+  # ─────────────────────────────────────────────
+  # 4. Build & push Docker images for backend services
+  # ─────────────────────────────────────────────
+  publish-images:
+    needs: release-please
+    if: >-
+      needs.release-please.outputs.financial-service--release_created == 'true' ||
+      needs.release-please.outputs.management-service--release_created == 'true' ||
+      needs.release-please.outputs.auth-service--release_created == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: financial-service
+            released: ${{ needs.release-please.outputs.financial-service--release_created }}
+            version: ${{ needs.release-please.outputs.financial-service--version }}
+            tag_name: ${{ needs.release-please.outputs.financial-service--tag_name }}
+          - service: management-service
+            released: ${{ needs.release-please.outputs.management-service--release_created }}
+            version: ${{ needs.release-please.outputs.management-service--version }}
+            tag_name: ${{ needs.release-please.outputs.management-service--tag_name }}
+          - service: auth-service
+            released: ${{ needs.release-please.outputs.auth-service--release_created }}
+            version: ${{ needs.release-please.outputs.auth-service--version }}
+            tag_name: ${{ needs.release-please.outputs.auth-service--tag_name }}
+    steps:
+      - name: Checkout
+        if: ${{ matrix.released == 'true' }}
+        uses: actions/checkout@v4
+
+      - name: Check for Dockerfile
+        if: ${{ matrix.released == 'true' }}
+        id: check-dockerfile
+        run: |
+          if [ -f "services/${{ matrix.service }}/Dockerfile" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "⚠️ No Dockerfile found for ${{ matrix.service }}, skipping publish."
+          fi
+
+      - name: Log in to Docker Hub
+        if: ${{ matrix.released == 'true' && steps.check-dockerfile.outputs.exists == 'true' }}
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Set up Docker Buildx
+        if: ${{ matrix.released == 'true' && steps.check-dockerfile.outputs.exists == 'true' }}
+        uses: docker/setup-buildx-action@v3
+
+      - name: Extract Docker metadata
+        if: ${{ matrix.released == 'true' && steps.check-dockerfile.outputs.exists == 'true' }}
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ secrets.DOCKER_USERNAME }}/${{ matrix.service }}
+          tags: |
+            # Full semver: 1.2.3
+            type=semver,pattern={{version}},value=${{ matrix.tag_name }}
+            # Major.Minor: 1.2
+            type=semver,pattern={{major}}.{{minor}},value=${{ matrix.tag_name }}
+            # Major only: 1
+            type=semver,pattern={{major}},value=${{ matrix.tag_name }}
+            # Latest
+            type=raw,value=latest
+
+      - name: Build and push ${{ matrix.service }}
+        if: ${{ matrix.released == 'true' && steps.check-dockerfile.outputs.exists == 'true' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: services/${{ matrix.service }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: true
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  # ─────────────────────────────────────────────
+  # 5. Deploy frontend to Cloudflare Pages
+  # ─────────────────────────────────────────────
+  deploy-frontend:
+    needs: release-please
+    if: needs.release-please.outputs.frontend--release_created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          # The frontend is an npm workspace: the lockfile lives at the repo root.
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+        working-directory: services/frontend
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=${{ secrets.CLOUDFLARE_PROJECT_NAME }}
+          workingDirectory: services/frontend

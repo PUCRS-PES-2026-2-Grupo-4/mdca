@@ -1,17 +1,17 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
-import {
-  CATEGORIAS_DESPESA,
-  CATEGORIAS_RECEITA,
-  CONTAS,
-  PARCEIROS,
-  PROJETOS,
-  type Frequencia,
-  type Lancamento,
-  type NovoLancamento,
-  type StatusLancamento,
-  type TipoLancamento,
+import type { FormEvent, KeyboardEvent } from 'react'
+import type {
+  Frequencia,
+  Lancamento,
+  NovoLancamento,
+  StatusLancamento,
+  TipoLancamento,
 } from '../../../../../api/services/financeiro/lancamentos/types.ts'
+import type {
+  Categoria,
+  Referencia,
+  Referencias,
+} from '../../../../../api/services/financeiro/referencias/types.ts'
 import Button from '../../../../../components/buttons/button/index.tsx'
 import CurrencyField from '../../../../../components/inputs/currency-field/index.tsx'
 import DateField from '../../../../../components/inputs/date-field/index.tsx'
@@ -20,14 +20,23 @@ import SegmentedControl from '../../../../../components/inputs/segmented-control
 import Select from '../../../../../components/inputs/select/index.tsx'
 import Switch from '../../../../../components/inputs/switch/index.tsx'
 import TextField from '../../../../../components/inputs/text-field/index.tsx'
+import { useAnexos } from './use-anexos.ts'
+import { useNovaCategoria } from './use-nova-categoria.ts'
 
 export type LancamentoFormProps = {
   initial?: Lancamento
+  /** Categorias, projetos, contas e parceiros que os selects oferecem. */
+  referencias: Referencias
+  /** Parceiro já escolhido ao abrir o formulário (ex.: a partir da tela de Parceiros). */
+  parceiroIdInicial?: number
   /** Data sugerida ao criar: o dia de hoje, ou o início do mês que está aberto. */
   dataPadrao: string
-  onSubmit: (dados: NovoLancamento) => void
+  /** `arquivos` só vem ao criar: são os anexos escolhidos, para enviar depois que o lançamento existir. */
+  onSubmit: (dados: NovoLancamento, arquivos: File[]) => void
   onCancel: () => void
   loading?: boolean
+  /** Erro da última tentativa de salvar (ex.: o backend recusou algum campo). */
+  error?: string
 }
 
 const TIPOS = [
@@ -53,19 +62,35 @@ const FINS_RECORRENCIA = [
   { value: 'data', label: 'Em uma data' },
 ]
 
-const paraOpcoes = (valores: string[]) => valores.map((valor) => ({ value: valor, label: valor }))
+/** Valor da opção extra do select de categoria, que abre o cadastro na hora. */
+const NOVA_CATEGORIA = 'nova'
 
-function estadoInicial(initial: Lancamento | undefined, dataPadrao: string): NovoLancamento {
+const paraOpcoes = (itens: Referencia[]) => itens.map((item) => ({ value: String(item.id), label: item.nome }))
+
+/** Entrada usa categoria de receita; saída e planejado, de despesa. */
+function categoriasDoTipo(categorias: Categoria[], tipo: TipoLancamento): Categoria[] {
+  const tipoDaCategoria = tipo === 'entrada' ? 'receita' : 'despesa'
+
+  return categorias.filter((categoria) => categoria.tipo === tipoDaCategoria)
+}
+
+function estadoInicial(
+  initial: Lancamento | undefined,
+  dataPadrao: string,
+  referencias: Referencias,
+  parceiroIdInicial?: number,
+): NovoLancamento {
+  const tipo = initial?.tipo ?? 'entrada'
+
   return {
     descricao: initial?.descricao ?? '',
-    tipo: initial?.tipo ?? 'entrada',
+    tipo,
     valor: initial?.valor ?? 0,
     data: initial?.data ?? dataPadrao,
-    categoria: initial?.categoria ?? CATEGORIAS_RECEITA[0],
-    projeto: initial?.projeto ?? PROJETOS[0],
-    conta: initial?.conta ?? CONTAS[0],
-    parceiro: initial?.parceiro,
-    anexos: initial?.anexos ?? [],
+    categoriaId: initial?.categoriaId ?? categoriasDoTipo(referencias.categorias, tipo)[0]?.id ?? 0,
+    projetoId: initial?.projetoId ?? referencias.projetos[0]?.id ?? 0,
+    contaId: initial?.contaId ?? referencias.contas[0]?.id ?? 0,
+    parceiroId: initial?.parceiroId ?? parceiroIdInicial,
     recorrente: initial?.recorrente ?? false,
     frequencia: initial?.frequencia ?? 'mensal',
     fimRecorrencia: initial?.fimRecorrencia ?? { modo: 'nunca' },
@@ -73,24 +98,63 @@ function estadoInicial(initial: Lancamento | undefined, dataPadrao: string): Nov
   }
 }
 
-/** Formulário de lançamento. Só monta o dado e devolve; quem salva é a página. */
-function LancamentoForm({ initial, dataPadrao, onSubmit, onCancel, loading = false }: LancamentoFormProps) {
-  const [form, setForm] = useState<NovoLancamento>(() => estadoInicial(initial, dataPadrao))
-  const [erros, setErros] = useState<{ descricao?: string; valor?: string; data?: string }>({})
+/**
+ * Formulário de lançamento. Monta o dado e devolve; quem salva é a página.
+ * A exceção são os anexos de um lançamento que já existe: sobem e saem na hora (veja `use-anexos.ts`).
+ */
+function LancamentoForm({
+  initial,
+  referencias,
+  parceiroIdInicial,
+  dataPadrao,
+  onSubmit,
+  onCancel,
+  loading = false,
+  error,
+}: LancamentoFormProps) {
+  const [form, setForm] = useState<NovoLancamento>(() =>
+    estadoInicial(initial, dataPadrao, referencias, parceiroIdInicial),
+  )
+  const [erros, setErros] = useState<{ descricao?: string; valor?: string; data?: string; categoria?: string }>({})
+  const anexos = useAnexos(initial)
+  const novaCategoria = useNovaCategoria((categoria) => {
+    setForm((atual) => ({ ...atual, categoriaId: categoria.id }))
+    setErros((atuais) => ({ ...atuais, categoria: undefined }))
+  })
 
-  const categorias = form.tipo === 'entrada' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA
+  const categorias = categoriasDoTipo(referencias.categorias, form.tipo)
+  const tipoDaCategoria = form.tipo === 'entrada' ? 'receita' : 'despesa'
 
   const alterar = <Campo extends keyof NovoLancamento>(campo: Campo, valor: NovoLancamento[Campo]) => {
     setForm((atual) => ({ ...atual, [campo]: valor }))
   }
 
-  const alterarTipo = (tipo: string) => {
-    const proximasCategorias = tipo === 'entrada' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA
+  const alterarTipo = (valor: string) => {
+    const tipo = valor as TipoLancamento
+    const proximasCategorias = categoriasDoTipo(referencias.categorias, tipo)
     setForm((atual) => ({
       ...atual,
-      tipo: tipo as TipoLancamento,
-      categoria: proximasCategorias.includes(atual.categoria) ? atual.categoria : proximasCategorias[0],
+      tipo,
+      categoriaId: proximasCategorias.some((categoria) => categoria.id === atual.categoriaId)
+        ? atual.categoriaId
+        : (proximasCategorias[0]?.id ?? 0),
     }))
+  }
+
+  const alterarCategoria = (valor: string) => {
+    if (valor === NOVA_CATEGORIA) novaCategoria.abrir()
+    else alterar('categoriaId', Number(valor))
+  }
+
+  // Dentro do <form>, Enter enviaria o lançamento e Esc fecharia o modal: aqui valem só para a categoria.
+  const teclaNaNovaCategoria = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      novaCategoria.salvar(tipoDaCategoria)
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      novaCategoria.fechar()
+    }
   }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -100,11 +164,12 @@ function LancamentoForm({ initial, dataPadrao, onSubmit, onCancel, loading = fal
     if (!form.descricao.trim()) novosErros.descricao = 'Adicione uma descrição.'
     if (!form.valor) novosErros.valor = 'Informe um valor maior que zero.'
     if (!form.data) novosErros.data = 'Informe a data.'
+    if (!categorias.some((categoria) => categoria.id === form.categoriaId)) novosErros.categoria = 'Escolha uma categoria.'
 
     setErros(novosErros)
     if (Object.keys(novosErros).length > 0) return
 
-    onSubmit({ ...form, descricao: form.descricao.trim() })
+    onSubmit({ ...form, descricao: form.descricao.trim() }, anexos.naFila)
   }
 
   return (
@@ -145,19 +210,51 @@ function LancamentoForm({ initial, dataPadrao, onSubmit, onCancel, loading = fal
       </div>
 
       <div className="grid gap-2 sm:grid-cols-2">
-        <Select
-          label="Categoria"
-          name="categoria"
-          options={paraOpcoes(categorias)}
-          value={form.categoria}
-          onChange={(event) => alterar('categoria', event.target.value)}
-        />
+        {novaCategoria.aberto ? (
+          <div>
+            <TextField
+              label="Nova categoria"
+              name="nova-categoria"
+              placeholder="Ex: Transporte"
+              autoFocus
+              value={novaCategoria.nome}
+              error={novaCategoria.erro}
+              hint={`Entra como categoria de ${tipoDaCategoria}.`}
+              onChange={(event) => novaCategoria.alterarNome(event.target.value)}
+              onKeyDown={teclaNaNovaCategoria}
+            />
+            <div className="flex justify-end gap-2">
+              <Button type="button" size="sm" variant="ghost" onClick={novaCategoria.fechar}>
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                color="secondary"
+                loading={novaCategoria.salvando}
+                onClick={() => novaCategoria.salvar(tipoDaCategoria)}
+              >
+                Cadastrar
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Select
+            label="Categoria"
+            name="categoria"
+            placeholder={categorias.length === 0 ? 'Nenhuma categoria' : undefined}
+            options={[...paraOpcoes(categorias), { value: NOVA_CATEGORIA, label: '+ Cadastrar nova categoria' }]}
+            value={categorias.length === 0 ? '' : String(form.categoriaId)}
+            error={erros.categoria}
+            onChange={(event) => alterarCategoria(event.target.value)}
+          />
+        )}
         <Select
           label="Projeto"
           name="projeto"
-          options={paraOpcoes(PROJETOS)}
-          value={form.projeto}
-          onChange={(event) => alterar('projeto', event.target.value)}
+          options={paraOpcoes(referencias.projetos)}
+          value={String(form.projetoId)}
+          onChange={(event) => alterar('projetoId', Number(event.target.value))}
         />
       </div>
 
@@ -165,9 +262,9 @@ function LancamentoForm({ initial, dataPadrao, onSubmit, onCancel, loading = fal
         <Select
           label="Conta / Caixa"
           name="conta"
-          options={paraOpcoes(CONTAS)}
-          value={form.conta}
-          onChange={(event) => alterar('conta', event.target.value)}
+          options={paraOpcoes(referencias.contas)}
+          value={String(form.contaId)}
+          onChange={(event) => alterar('contaId', Number(event.target.value))}
         />
         <Select
           label="Status"
@@ -182,20 +279,29 @@ function LancamentoForm({ initial, dataPadrao, onSubmit, onCancel, loading = fal
         label="Doador / Parceiro"
         name="parceiro"
         placeholder="Nenhum"
-        options={paraOpcoes(PARCEIROS)}
-        value={form.parceiro ?? ''}
-        onChange={(event) => alterar('parceiro', event.target.value || undefined)}
+        options={paraOpcoes(referencias.parceiros)}
+        value={form.parceiroId === undefined ? '' : String(form.parceiroId)}
+        onChange={(event) => alterar('parceiroId', event.target.value ? Number(event.target.value) : undefined)}
       />
 
       <FileInput
         label="Anexos"
         name="anexos"
-        files={form.anexos}
-        hint="Nota fiscal, comprovante ou contrato."
-        onAdd={(arquivos) =>
-          alterar('anexos', [...form.anexos, ...Array.from(arquivos).map((arquivo) => arquivo.name)])
+        accept=".pdf,.png,.jpg,.jpeg"
+        files={anexos.itens.map((item) => ({
+          id: item.chave,
+          name: item.nome,
+          href: item.url,
+          status: item.estado === 'enviando' ? 'uploading' : item.estado === 'erro' ? 'error' : undefined,
+          message: item.mensagem,
+        }))}
+        hint={
+          initial
+            ? 'Nota fiscal, comprovante ou contrato (PDF, PNG ou JPG). Anexar e remover valem na hora.'
+            : 'Nota fiscal, comprovante ou contrato (PDF, PNG ou JPG). Enviados ao salvar.'
         }
-        onRemove={(nome) => alterar('anexos', form.anexos.filter((anexo) => anexo !== nome))}
+        onAdd={anexos.adicionar}
+        onRemove={(chave) => void anexos.remover(chave)}
       />
 
       <div className="rounded-box border border-base-300 bg-base-300/40 p-4">
@@ -253,11 +359,19 @@ function LancamentoForm({ initial, dataPadrao, onSubmit, onCancel, loading = fal
         )}
       </div>
 
+      {error && (
+        <p role="alert" className="mt-2 rounded-field border border-error/40 bg-error/10 px-3 py-2 text-sm text-error">
+          Não foi possível salvar: {error}
+        </p>
+      )}
+
       <div className="mt-4 flex justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel}>
+        {/* Sem `type`, um botão dentro de <form> é de envio: cancelar tentaria salvar. */}
+        <Button type="button" variant="ghost" onClick={onCancel}>
           Cancelar
         </Button>
-        <Button type="submit" color="secondary" loading={loading}>
+        {/* Com o cadastro de categoria aberto, salvar levaria a categoria anterior. */}
+        <Button type="submit" color="secondary" loading={loading} disabled={anexos.ocupado || novaCategoria.aberto}>
           Salvar
         </Button>
       </div>

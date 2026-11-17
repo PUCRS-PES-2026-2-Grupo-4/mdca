@@ -1,10 +1,11 @@
-# Node.js dependencies and generated lockfiles
+# Node.js dependencies (the root package-lock.json is versioned: CI runs `npm ci`)
 node_modules/
-package-lock.json
 
 # Local environment overrides
 .env
 .env.*
+# Versioned on purpose: build-time flags that every production build must get (no secrets).
+!services/frontend/.env.production
 
 # JetBrains IDEs (IntelliJ, GoLand, PyCharm...)
 .idea/

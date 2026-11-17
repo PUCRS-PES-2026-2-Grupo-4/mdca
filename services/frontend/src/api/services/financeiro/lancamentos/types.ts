@@ -7,62 +7,94 @@ export type FimRecorrencia = {
   valor?: string
 }
 
-export type Lancamento = {
-  id: string
+/** Arquivo anexado a um lançamento (nota fiscal, comprovante, contrato). */
+export type Anexo = {
+  id: number
+  nome: string
+  /** Endereço para abrir o arquivo. */
+  url: string
+}
+
+/** O que as listas mostram de um lançamento (`TransactionSummary` no contrato). */
+export type LancamentoResumido = {
+  id: number
   descricao: string
   tipo: TipoLancamento
+  status: StatusLancamento
   /** Valor absoluto; o sinal vem do tipo. */
   valor: number
   /** Data em ISO (aaaa-mm-dd). */
   data: string
+  /** De cada referência a API manda o id e o nome já resolvido. */
+  categoriaId: number
   categoria: string
+  projetoId: number
   projeto: string
+  contaId: number
   conta: string
-  parceiro?: string
-  anexos: string[]
   recorrente: boolean
-  frequencia?: Frequencia
-  fimRecorrencia?: FimRecorrencia
-  status: StatusLancamento
+  /** Motivo do cancelamento. */
   motivo?: string
 }
 
-export type NovoLancamento = Omit<Lancamento, 'id'>
+/** O lançamento completo, com os campos do formulário (`TransactionDetail` no contrato). */
+export type Lancamento = LancamentoResumido & {
+  parceiroId?: number
+  parceiro?: string
+  observacoes?: string
+  anexos: Anexo[]
+  frequencia?: Frequencia
+  fimRecorrencia?: FimRecorrencia
+}
+
+/**
+ * O que o formulário devolve para criar ou editar: as referências vão por id.
+ * Os anexos não entram aqui: sobem por uma rota própria, um arquivo por vez.
+ */
+export type NovoLancamento = {
+  descricao: string
+  tipo: TipoLancamento
+  status: StatusLancamento
+  valor: number
+  data: string
+  categoriaId: number
+  projetoId: number
+  contaId: number
+  parceiroId?: number
+  recorrente: boolean
+  frequencia?: Frequencia
+  fimRecorrencia?: FimRecorrencia
+}
 
 export type FiltrosLancamentos = {
   /** Mês em ISO (aaaa-mm). Sem ele, a listagem traz todos os meses. */
   mes?: string
+  /** Data inicial em ISO (aaaa-mm-dd), inclusiva. Junto com `ate`, tem prioridade sobre `mes`. */
+  de?: string
+  /** Data final em ISO (aaaa-mm-dd), inclusiva. */
+  ate?: string
   /** Texto livre, casado com a descrição. */
   busca?: string
   tipos?: TipoLancamento[]
   status?: StatusLancamento[]
-  categorias?: string[]
-  projetos?: string[]
+  categoriaIds?: number[]
+  projetoIds?: number[]
 }
 
-export const CATEGORIAS_RECEITA = ['Doações', 'Patrocínio', 'Editais', 'Serviços', 'Eventos']
-export const CATEGORIAS_DESPESA = ['Pessoal', 'Infra', 'Marketing', 'Operações', 'Material']
-export const CATEGORIAS = [...CATEGORIAS_RECEITA, ...CATEGORIAS_DESPESA]
+/** Totais dos cards, calculados pelo backend sobre os lançamentos que a busca devolveu. */
+export type MetricasDeLancamentos = {
+  /** Entradas pagas. */
+  entradas: number
+  /** Saídas pagas. */
+  saidas: number
+  /** Entradas pagas menos saídas pagas. */
+  saldo: number
+  /** Soma dos pendentes, de qualquer tipo. */
+  pendentes: number
+}
 
-export const PROJETOS = [
-  'Geral',
-  'Reforço Escolar',
-  'Futsal Comunitário',
-  'Inclusão Digital',
-  'Saúde em Movimento',
-]
-
-export const CONTAS = [
-  'Conta Corrente — Banco do Brasil',
-  'Poupança — Caixa',
-  'Conta PJ — Sicredi',
-  'Caixa físico',
-]
-
-export const PARCEIROS = [
-  'Parceiro A',
-  'Igreja São José',
-  'Empresa Beta Ltda',
-  'Instituto Horizonte',
-  'Maria Oliveira (PF)',
-]
+export type BuscaDeLancamentos = {
+  lancamentos: Lancamento[]
+  total: number
+  metricas: MetricasDeLancamentos
+}

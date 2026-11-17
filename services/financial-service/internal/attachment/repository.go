@@ -7,18 +7,17 @@ import (
 	"fmt"
 
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/driver/pgdriver"
 )
 
-var (
-	ErrNotFound      = errors.New("anexo não encontrado")
-	ErrOwnerNotFound = errors.New("lançamento ou orçamento não encontrado")
-)
+// ErrNotFound is the shared 404 for an attachment that does not exist or does
+// not belong to the transaction in the path (message pinned by the frontend
+// mock: services/frontend/src/mocks/handlers/anexos.ts).
+var ErrNotFound = errors.New("Anexo não encontrado.")
 
 type Store interface {
-	List(ctx context.Context, owner Owner) ([]Attachment, error)
+	ExistsTransaction(ctx context.Context, txID int64) (bool, error)
+	Create(ctx context.Context, att *Attachment) error
 	Get(ctx context.Context, id int64) (*Attachment, error)
-	Create(ctx context.Context, a *Attachment) error
 	Delete(ctx context.Context, id int64) error
 }
 
@@ -30,16 +29,21 @@ func NewRepository(db bun.IDB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) List(ctx context.Context, owner Owner) ([]Attachment, error) {
-	attachments := []Attachment{}
-	err := r.db.NewSelect().Model(&attachments).
-		Where("?TableAlias.? = ?", bun.Ident(owner.column()), owner.ID).
-		Order("a.created_at", "a.id").
-		Scan(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list attachments: %w", err)
+// ExistsTransaction checks the transactions table directly so this package
+// never depends on internal/transaction.
+func (r *Repository) ExistsTransaction(ctx context.Context, txID int64) (bool, error) {
+	var exists bool
+	if err := r.db.NewSelect().
+		ColumnExpr("EXISTS (SELECT 1 FROM transactions WHERE id = ?)", txID).
+		Scan(ctx, &exists); err != nil {
+		return false, fmt.Errorf("exists transaction: %w", err)
 	}
-	return attachments, nil
+	return exists, nil
+}
+
+func (r *Repository) Create(ctx context.Context, att *Attachment) error {
+	_, err := r.db.NewInsert().Model(att).Returning("id").Exec(ctx)
+	return mapError(err)
 }
 
 func (r *Repository) Get(ctx context.Context, id int64) (*Attachment, error) {
@@ -48,11 +52,6 @@ func (r *Repository) Get(ctx context.Context, id int64) (*Attachment, error) {
 		return nil, mapError(err)
 	}
 	return a, nil
-}
-
-func (r *Repository) Create(ctx context.Context, a *Attachment) error {
-	_, err := r.db.NewInsert().Model(a).Returning("id, created_at").Exec(ctx)
-	return mapError(err)
 }
 
 func (r *Repository) Delete(ctx context.Context, id int64) error {
@@ -67,15 +66,8 @@ func (r *Repository) Delete(ctx context.Context, id int64) error {
 }
 
 func mapError(err error) error {
-	if err == nil {
-		return nil
-	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
-	}
-	var pgErr pgdriver.Error
-	if errors.As(err, &pgErr) && pgErr.Field('C') == "23503" { // foreign_key_violation
-		return ErrOwnerNotFound
 	}
 	return err
 }
