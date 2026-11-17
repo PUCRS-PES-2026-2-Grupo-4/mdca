@@ -8,9 +8,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/attachment"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/config"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/database"
 	httpserver "github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/http"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/storage"
 )
 
 func main() {
@@ -30,7 +32,24 @@ func main() {
 		log.Fatalf("connect to database: %v", err)
 	}
 
-	server := &http.Server{Addr: ":" + cfg.HTTPPort, Handler: httpserver.NewRouter(db), ReadHeaderTimeout: 5 * time.Second}
+	storageCfg, err := config.LoadStorage()
+	if err != nil {
+		log.Fatal(err)
+	}
+	objects, err := storage.NewS3(storageCfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := objects.EnsureBucket(ctx); err != nil {
+		log.Fatalf("prepare attachments bucket: %v", err)
+	}
+	cleanupInterval, err := config.AttachmentCleanupInterval()
+	if err != nil {
+		log.Fatal(err)
+	}
+	go attachment.NewCleaner(db, objects).Run(ctx, cleanupInterval)
+
+	server := &http.Server{Addr: ":" + cfg.HTTPPort, Handler: httpserver.NewRouter(db, objects), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		log.Printf("financial-service listening on :%s", cfg.HTTPPort)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
