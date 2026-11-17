@@ -2,6 +2,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles/index.css'
 import App from './app.tsx'
+import { aplicarTemaSalvo } from './lib/use-theme.ts'
+
+aplicarTemaSalvo()
 
 async function iniciar() {
   // Mock server (src/mocks): só entra no bundle e só liga com VITE_API_MOCK=1.

@@ -38,9 +38,7 @@ import ListRow from '../../components/lists/list-row/index.tsx'
 import ConfirmDialog from '../../components/modals/confirm-dialog/index.tsx'
 import { Modal } from '../../components/modals/modal/index.tsx'
 import DataTable from '../../components/tables/data-table/index.tsx'
-import ThemeToggle from '../../components/toggles/theme-toggle/index.tsx'
 import { mesPorExtensoDoMes, somarMeses } from '../../lib/format.ts'
-import { useTheme } from '../../lib/use-theme.ts'
 
 type Modulo = 'primary' | 'secondary'
 
@@ -107,7 +105,6 @@ function Variacao({ rotulo, children }: { rotulo: string; children: ReactNode })
 }
 
 function Componentes() {
-  const [theme, setTheme] = useTheme()
   const [modulo, setModulo] = useState<Modulo>('secondary')
   const [barraClicada, setBarraClicada] = useState<string | null>(null)
   const { showToast } = useToast()
@@ -149,7 +146,6 @@ function Componentes() {
               color={modulo}
               size="sm"
             />
-            <ThemeToggle theme={theme} onChange={setTheme} />
           </div>
         </div>
 
