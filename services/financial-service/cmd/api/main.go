@@ -33,22 +33,29 @@ func main() {
 		log.Fatalf("connect to database: %v", err)
 	}
 
-	storageCfg, err := config.LoadStorage()
+	// Interface nil = armazenamento desligado (anexos só com metadados).
+	var objects storage.ObjectStore
+	storageCfg, storageEnabled, err := config.LoadStorage()
 	if err != nil {
 		log.Fatal(err)
 	}
-	objects, err := storage.NewS3(storageCfg)
-	if err != nil {
-		log.Fatal(err)
+	if storageEnabled {
+		s3, err := storage.NewS3(storageCfg)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := s3.EnsureBucket(ctx); err != nil {
+			log.Fatalf("prepare attachments bucket: %v", err)
+		}
+		cleanupInterval, err := config.AttachmentCleanupInterval()
+		if err != nil {
+			log.Fatal(err)
+		}
+		go attachment.NewCleaner(db, s3).Run(ctx, cleanupInterval)
+		objects = s3
+	} else {
+		log.Printf("storage: S3_ENDPOINT não definido, anexos ficam só com metadados")
 	}
-	if err := objects.EnsureBucket(ctx); err != nil {
-		log.Fatalf("prepare attachments bucket: %v", err)
-	}
-	cleanupInterval, err := config.AttachmentCleanupInterval()
-	if err != nil {
-		log.Fatal(err)
-	}
-	go attachment.NewCleaner(db, objects).Run(ctx, cleanupInterval)
 
   authClient := auth.NewClient(cfg.AuthServiceURL, cfg.AuthServiceTime)
 

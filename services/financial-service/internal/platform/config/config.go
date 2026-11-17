@@ -68,9 +68,14 @@ func AttachmentCleanupInterval() (time.Duration, error) {
 }
 
 // LoadStorage lê a configuração do armazenamento de anexos. Fica separado de
-// Load porque só a API precisa dele (o comando de migração não).
-func LoadStorage() (storage.Config, error) {
-	cfg := storage.Config{
+// Load porque só a API precisa dele (o comando de migração não). Sem
+// S3_ENDPOINT o armazenamento fica desligado (enabled false) e os anexos
+// seguem só com metadados, como antes.
+func LoadStorage() (cfg storage.Config, enabled bool, err error) {
+	if os.Getenv("S3_ENDPOINT") == "" {
+		return storage.Config{}, false, nil
+	}
+	cfg = storage.Config{
 		Endpoint:       os.Getenv("S3_ENDPOINT"),
 		PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"),
 		AccessKey:      os.Getenv("S3_ACCESS_KEY"),
@@ -78,9 +83,9 @@ func LoadStorage() (storage.Config, error) {
 		Bucket:         os.Getenv("S3_BUCKET"),
 		Region:         os.Getenv("S3_REGION"),
 	}
-	for name, value := range map[string]string{"S3_ENDPOINT": cfg.Endpoint, "S3_ACCESS_KEY": cfg.AccessKey, "S3_SECRET_KEY": cfg.SecretKey} {
+	for name, value := range map[string]string{"S3_ACCESS_KEY": cfg.AccessKey, "S3_SECRET_KEY": cfg.SecretKey} {
 		if value == "" {
-			return storage.Config{}, fmt.Errorf("%s is required", name)
+			return storage.Config{}, false, fmt.Errorf("%s is required when S3_ENDPOINT is set", name)
 		}
 	}
 	if cfg.Bucket == "" {
@@ -89,9 +94,9 @@ func LoadStorage() (storage.Config, error) {
 	if raw := os.Getenv("S3_USE_SSL"); raw != "" {
 		useSSL, err := strconv.ParseBool(raw)
 		if err != nil {
-			return storage.Config{}, fmt.Errorf("S3_USE_SSL must be a boolean: %w", err)
+			return storage.Config{}, false, fmt.Errorf("S3_USE_SSL must be a boolean: %w", err)
 		}
 		cfg.UseSSL = useSSL
 	}
-	return cfg, nil
+	return cfg, true, nil
 }

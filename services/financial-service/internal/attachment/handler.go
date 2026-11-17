@@ -49,6 +49,8 @@ type Handler struct {
 	objects storage.ObjectStore
 }
 
+// NewHandler builds the handler. With objects nil (storage not configured) it
+// keeps the metadata-only behaviour: nothing is stored and url is "".
 func NewHandler(store Store, objects storage.ObjectStore) *Handler {
 	return &Handler{store: store, objects: objects}
 }
@@ -88,13 +90,23 @@ func (h *Handler) create(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if h.objects == nil {
+		att := &Attachment{TransactionID: &txID, Name: up.name, URL: ""}
+		if err := h.store.Create(ctx, att); err != nil {
+			writeError(c, err)
+			return
+		}
+		c.JSON(http.StatusCreated, finance.AttachmentDTO{ID: att.ID, Name: att.Name, URL: ""})
+		return
+	}
+
 	key := objectKey(txID, up.name)
 	size := int64(len(up.data))
 	if err := h.objects.Put(ctx, key, bytes.NewReader(up.data), size, up.contentType); err != nil {
 		writeError(c, err)
 		return
 	}
-	att := &Attachment{TransactionID: &txID, Name: up.name, ObjectKey: &key, ContentType: &up.contentType, Size: &size}
+	att := &Attachment{TransactionID: &txID, Name: up.name, URL: "", ObjectKey: &key, ContentType: &up.contentType, Size: &size}
 	if err := h.store.Create(ctx, att); err != nil {
 		// Without the row the object would be orphaned (the delete trigger
 		// never sees it), so undo the upload here.

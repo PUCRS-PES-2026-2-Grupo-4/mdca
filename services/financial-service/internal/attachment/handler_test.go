@@ -470,3 +470,21 @@ func TestDeleteAttachmentNotFound(t *testing.T) {
 		t.Fatalf("attachment must survive failed deletes, got %+v", got)
 	}
 }
+
+func TestCreateAttachmentWithoutStorageKeepsMetadataOnly(t *testing.T) {
+	store := newFakeStore()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	NewHandler(store, nil).RegisterRoutes(r.Group("/api/v1"))
+
+	rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{pdfPart("nota.pdf")})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("got %d, want 201 (body %s)", rec.Code, rec.Body)
+	}
+	if rec.Body.String() != `{"id":1,"name":"nota.pdf","url":""}` {
+		t.Fatalf("body %s", rec.Body)
+	}
+	if got := store.forTransaction(87); len(got) != 1 || got[0].URL != "" || got[0].ObjectKey != nil {
+		t.Fatalf("persisted %+v", got)
+	}
+}
