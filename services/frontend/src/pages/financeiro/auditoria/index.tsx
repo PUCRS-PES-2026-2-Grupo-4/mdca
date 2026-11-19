@@ -9,7 +9,7 @@ import type {
   RegistroDeAuditoria,
 } from '../../../api/services/financeiro/auditoria/types.ts'
 import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
-import { restaurarLancamento } from '../../../api/services/financeiro/lancamentos/restaurar-lancamento.ts'
+import { RESTAURACAO_DISPONIVEL, restaurarLancamento } from '../../../api/services/financeiro/lancamentos/restaurar-lancamento.ts'
 
 import StatusBadge from '../../../components/badges/status-badge/index.tsx'
 import Button from '../../../components/buttons/button/index.tsx'
@@ -126,6 +126,7 @@ function FinanceiroAuditoria() {
       header: <span className="sr-only">Ações</span>,
       align: 'right',
       render: (registro) =>
+        RESTAURACAO_DISPONIVEL &&
         registro.acao === 'excluido' &&
         registro.lancamento.excluido && (
           <Button
