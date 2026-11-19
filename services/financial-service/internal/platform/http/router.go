@@ -12,6 +12,7 @@ import (
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/page"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/partner"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/management"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/storage"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/reference"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction"
 	"github.com/gin-gonic/gin"
@@ -28,6 +29,7 @@ func NewRouter(
 	db *bun.DB,
 	verifier auth.Verifier,
 	managementServiceURL string,
+	objects storage.ObjectStore,
 ) http.Handler {
 	router := gin.New()
 	router.Use(gin.Logger(), gin.Recovery())
@@ -44,7 +46,7 @@ func NewRouter(
 	resolver := management.NewResolver(
 		management.NewClient(managementServiceURL),
 	)
-	txRepo := transaction.NewRepository(db)
+	txRepo := transaction.NewRepository(db, objects)
 
 	category.NewHandler(category.NewRepository(db)).RegisterRoutes(api)
 	transaction.NewHandler(txRepo, resolver).RegisterRoutes(api)
@@ -53,7 +55,7 @@ func NewRouter(
 	partner.NewHandler(partner.NewRepository(db)).RegisterRoutes(api)
 	reference.NewHandler(resolver).RegisterRoutes(api)
 	page.NewHandler(page.NewRepository(db), resolver).RegisterRoutes(api)
-	attachment.NewHandler(attachment.NewRepository(db)).RegisterRoutes(api)
+	attachment.NewHandler(attachment.NewRepository(db), objects).RegisterRoutes(api)
 
 	return router
 }

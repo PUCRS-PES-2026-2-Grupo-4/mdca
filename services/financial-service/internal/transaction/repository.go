@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/driver/pgdriver"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/date"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/storage"
 )
 
 var (
@@ -57,11 +59,14 @@ type Store interface {
 }
 
 type Repository struct {
-	db bun.IDB
+	db   bun.IDB
+	urls storage.URLSigner
 }
 
-func NewRepository(db bun.IDB) *Repository {
-	return &Repository{db: db}
+// NewRepository builds the store. urls signs the attachment download links;
+// nil leaves every attachment url as "".
+func NewRepository(db bun.IDB, urls storage.URLSigner) *Repository {
+	return &Repository{db: db, urls: urls}
 }
 
 // detailColumns lists every transactions column explicitly so the joined
@@ -244,14 +249,15 @@ func (r *Repository) Attachments(ctx context.Context, txIDs []int64) (map[int64]
 		return byTransaction, nil
 	}
 	rows := []struct {
-		TransactionID int64  `bun:"transaction_id"`
-		ID            int64  `bun:"id"`
-		Name          string `bun:"name"`
-		URL           string `bun:"url"`
+		TransactionID int64   `bun:"transaction_id"`
+		ID            int64   `bun:"id"`
+		Name          string  `bun:"name"`
+		URL           string  `bun:"url"`
+		ObjectKey     *string `bun:"object_key"`
 	}{}
 	if err := r.db.NewSelect().
 		Table("attachments").
-		Column("id", "name", "url", "transaction_id").
+		Column("id", "name", "url", "object_key", "transaction_id").
 		Where("transaction_id IN (?)", bun.In(txIDs)).
 		OrderExpr("id ASC").
 		Scan(ctx, &rows); err != nil {
@@ -261,10 +267,25 @@ func (r *Repository) Attachments(ctx context.Context, txIDs []int64) (map[int64]
 		byTransaction[row.TransactionID] = append(byTransaction[row.TransactionID], finance.AttachmentDTO{
 			ID:   row.ID,
 			Name: row.Name,
-			URL:  row.URL,
+			URL:  r.attachmentURL(ctx, row.ObjectKey, row.Name, row.URL),
 		})
 	}
 	return byTransaction, nil
+}
+
+// attachmentURL signs a download link for attachments with a stored file.
+// Rows without one (or with storage disabled) keep the url column, as before;
+// a signing failure only hides the link.
+func (r *Repository) attachmentURL(ctx context.Context, key *string, name, stored string) string {
+	if key == nil || r.urls == nil {
+		return stored
+	}
+	url, err := r.urls.DownloadURL(ctx, *key, name)
+	if err != nil {
+		log.Printf("transaction: %v", err)
+		return stored
+	}
+	return url
 }
 
 // ReassignAttachments moves every file of one transaction to another — the
@@ -301,7 +322,7 @@ func (r *Repository) Transaction(ctx context.Context, fn func(Store) error) erro
 		return fn(r)
 	}
 	return r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		repo := &Repository{db: tx}
+		repo := &Repository{db: tx, urls: r.urls}
 		return fn(repo)
 	})
 }

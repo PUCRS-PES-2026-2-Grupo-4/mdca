@@ -5,8 +5,8 @@ package finance
 // (services/frontend/src/api/services/financeiro/contrato.ts): money as
 // decimal strings, ids numeric, dates yyyy-mm-dd, Portuguese enums.
 
-// AttachmentDTO is one file entry of a transaction (metadata only — url is
-// "" until real storage exists; see docs/plans/financeiro-api.md).
+// AttachmentDTO is one file entry of a transaction. url is a presigned,
+// time-limited download link ("" for rows saved before file storage existed).
 type AttachmentDTO struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
