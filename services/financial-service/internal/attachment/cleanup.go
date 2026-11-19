@@ -57,6 +57,7 @@ type pendingDeletion struct {
 // várias instâncias do serviço rodarem o worker sem pegar o mesmo item.
 func (c *Cleaner) RunOnce(ctx context.Context) (int, error) {
 	var n int
+	var failed error
 	err := c.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
 		var pending []pendingDeletion
 		err := tx.NewSelect().
@@ -84,7 +85,10 @@ func (c *Cleaner) RunOnce(ctx context.Context) (int, error) {
 				if uerr != nil {
 					return fmt.Errorf("mark deletion %d as failed: %w", p.ID, uerr)
 				}
-				continue
+				// Storage fora do ar: cada item restante esperaria o timeout com a
+				// transação aberta. Para o lote e deixa o resto para o próximo ciclo.
+				failed = fmt.Errorf("delete object %q: %w", p.ObjectKey, err)
+				break
 			}
 			if _, err := tx.NewDelete().Table("attachment_deletions").Where("id = ?", p.ID).Exec(ctx); err != nil {
 				return fmt.Errorf("dequeue deletion %d: %w", p.ID, err)
@@ -92,5 +96,10 @@ func (c *Cleaner) RunOnce(ctx context.Context) (int, error) {
 		}
 		return nil
 	})
+	if err == nil {
+		// Devolve o erro só depois do commit, para a tentativa ficar registrada;
+		// com erro, Run espera o próximo tick em vez de pegar outro lote.
+		err = failed
+	}
 	return n, err
 }
