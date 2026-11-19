@@ -28,5 +28,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     app_env: str = "development"
 
+    # auth-service que confirma o token para registrar quem fez cada alteração (auditoria).
+    auth_api_url: str = Field(default="http://localhost:8082", alias="AUTH_API_URL")
+    auth_timeout_seconds: float = 3.0
+
 
 settings = Settings()
