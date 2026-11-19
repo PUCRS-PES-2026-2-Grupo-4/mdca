@@ -58,6 +58,11 @@ services:
       <<: *service-environment
     depends_on:
       <<: *service-dependencies
+      # auth-service and financial-service share bun's `bun_migrations` table in the
+      # same database. Run one migrator at a time: two concurrent first runs race on
+      # creating that table (duplicate key on pg_type_typname_nsp_index).
+      auth-migrate:
+        condition: service_completed_successfully
     entrypoint: ["/app/financial-migrate"]
     command: ["up"]
     restart: "no"
