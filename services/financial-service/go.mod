@@ -3,6 +3,7 @@ module github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service
 go 1.26
 
 require (
+	github.com/arran4/golang-ical v0.3.8
 	github.com/gin-gonic/gin v1.12.0
 	github.com/swaggo/files v1.0.1
 	github.com/swaggo/gin-swagger v1.6.1

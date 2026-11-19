@@ -227,6 +227,20 @@ func TestNormalizarAndSearch(t *testing.T) {
 	}
 }
 
+func TestSlug(t *testing.T) {
+	for input, want := range map[string]string{
+		"Reforço Escolar":            "reforco-escolar",
+		"  Doação — Instituto 2026!": "doacao-instituto-2026",
+		"Futsal/Comunitário--A":      "futsal-comunitario-a",
+		"—":                          "",
+		"":                           "",
+	} {
+		if got := Slug(input); got != want {
+			t.Errorf("Slug(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
 func TestPercent(t *testing.T) {
 	cases := []struct {
 		part, total int64
