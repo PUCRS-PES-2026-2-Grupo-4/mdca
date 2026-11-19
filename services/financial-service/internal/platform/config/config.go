@@ -7,21 +7,31 @@ import (
 )
 
 type Config struct {
-	HTTPPort        string
-	DatabaseURL     string
-	AuthServiceURL  string
-	AuthServiceTime time.Duration
+	HTTPPort             string
+	DatabaseURL          string
+	AuthServiceURL       string
+	AuthServiceTime      time.Duration
 	ManagementServiceURL string
 }
 
-func Load() (Config, error) {
+// LoadDatabaseURL returns DATABASE_URL. It is all the migrate command needs,
+// so migrations do not depend on the other services' configuration.
+func LoadDatabaseURL() (string, error) {
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
-		return Config{}, fmt.Errorf("DATABASE_URL is required")
+		return "", fmt.Errorf("DATABASE_URL is required")
 	}
-	authServiceURL := os.Getenv("AUTH_SERVICE_URL")
+	return databaseURL, nil
+}
+
+func Load() (Config, error) {
+	databaseURL, err := LoadDatabaseURL()
+	if err != nil {
+		return Config{}, err
+	}
+	authServiceURL := os.Getenv("AUTH_API_URL")
 	if authServiceURL == "" {
-		return Config{}, fmt.Errorf("AUTH_SERVICE_URL is required")
+		return Config{}, fmt.Errorf("AUTH_API_URL is required")
 	}
 	port := os.Getenv("HTTP_PORT")
 	if port == "" {
@@ -35,17 +45,17 @@ func Load() (Config, error) {
 		}
 		timeout = parsed
 	}
-  
-  managementURL := os.Getenv("MANAGEMENT_SERVICE_URL")
+
+	managementURL := os.Getenv("MANAGEMENT_SERVICE_URL")
 	if managementURL == "" {
 		managementURL = "http://localhost:8081"
 	}
-  
+
 	return Config{
-		HTTPPort:        port,
-		DatabaseURL:     databaseURL,
-		AuthServiceURL:  authServiceURL,
-		AuthServiceTime: timeout,
-    ManagementServiceURL: managementURL,
+		HTTPPort:             port,
+		DatabaseURL:          databaseURL,
+		AuthServiceURL:       authServiceURL,
+		AuthServiceTime:      timeout,
+		ManagementServiceURL: managementURL,
 	}, nil
 }

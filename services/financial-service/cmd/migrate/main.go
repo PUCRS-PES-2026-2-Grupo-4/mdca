@@ -16,11 +16,11 @@ func main() {
 	if len(os.Args) != 2 {
 		log.Fatal("usage: go run ./cmd/migrate [up|down]")
 	}
-	cfg, err := config.Load()
+	databaseURL, err := config.LoadDatabaseURL()
 	if err != nil {
 		log.Fatal(err)
 	}
-	db, err := database.Open(cfg.DatabaseURL)
+	db, err := database.Open(databaseURL)
 	if err != nil {
 		log.Fatal(err)
 	}
