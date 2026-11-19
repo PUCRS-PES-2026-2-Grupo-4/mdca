@@ -1,0 +1,77 @@
+{
+  "pr": 243,
+  "issue": 191,
+  "when": "2026-11-19T18:44:14-0300",
+  "summary": {
+    "ok": 10,
+    "total": 11
+  },
+  "scenarios": [
+    {
+      "id": "C1",
+      "title": "Upload de PDF grava o arquivo no storage e devolve URL assinada",
+      "ok": true,
+      "detail": "id 16, chave transactions/10/40fddac4d2cb9a6a06be113fb6a40437.pdf, 109 bytes, X-Amz-Expires=3600"
+    },
+    {
+      "id": "C2",
+      "title": "A URL assinada baixa exatamente o arquivo enviado, com o nome original",
+      "ok": true,
+      "detail": "200, 109 bytes idênticos, Content-Type application/pdf, Content-Disposition inline; filename=\"nota fiscal.pdf\""
+    },
+    {
+      "id": "C3",
+      "title": "Sem assinatura (ou com assinatura adulterada) o bucket recusa",
+      "ok": true,
+      "detail": "sem assinatura → 403; assinatura adulterada → 403"
+    },
+    {
+      "id": "C4",
+      "title": "GET do lançamento lista o anexo com uma URL assinada nova",
+      "ok": true,
+      "detail": "1 anexo; URL re-assinada a cada leitura e baixável (200)"
+    },
+    {
+      "id": "C5",
+      "title": "PNG e JPG são aceitos e guardados com o tipo detectado",
+      "ok": true,
+      "detail": "foto.png→image/png, recibo.jpg→image/jpeg"
+    },
+    {
+      "id": "C6",
+      "title": "Tipo não aceito, arquivo > 5 MB e campo errado são recusados sem gravar nada",
+      "ok": true,
+      "detail": "texto.txt→400, grande.pdf→400, nota.pdf→400; linhas de anexo continuam 3"
+    },
+    {
+      "id": "C7",
+      "title": "Upload para lançamento inexistente responde 404",
+      "ok": true,
+      "detail": "404 Lançamento não encontrado."
+    },
+    {
+      "id": "C8",
+      "title": "Excluir o anexo apaga a linha, enfileira a chave e o worker remove o arquivo do storage",
+      "ok": true,
+      "detail": "204; fila drenada e GET da URL antiga → 404 em 4.5s"
+    },
+    {
+      "id": "C9",
+      "title": "Excluir o lançamento no banco (ON DELETE CASCADE) também remove os arquivos",
+      "ok": true,
+      "detail": "cascade enfileirou transactions/11/b390d6dc288ee1dd5c0446634ff43750.pdf; removido do storage em 8.9s"
+    },
+    {
+      "id": "C10",
+      "title": "Excluir anexo de outro lançamento responde 404 e não mexe no arquivo",
+      "ok": true,
+      "detail": "404; arquivo continua baixável depois de um ciclo do worker"
+    },
+    {
+      "id": "C11",
+      "title": "Storage fora do ar: o worker registra a falha, não segura transação longa e drena quando volta",
+      "ok": false,
+      "detail": "transação do worker ficou aberta 28s (lote inteiro esperando o storage)"
+    }
+  ]
+}
