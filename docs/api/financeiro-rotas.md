@@ -294,8 +294,11 @@ it (`partnerId`):
 ### 1.7 Audit log search — `GET /audit-log/search`
 
 Screen: `auditoria`. Every write on a transaction leaves one entry: who did it, when, what changed and
-the reason (cancel and delete ask for one). Proposed by the frontend (issue #102); the backend side is
-#26 (emit) and #187 (persist). Until then the mock server implements it.
+the reason (cancel and delete ask for one). Proposed by the frontend (issue #102), implemented by the
+`financial-service` (#26, #187): a Postgres trigger (`audit_log_capture_v1`) writes every insert,
+update and delete of `transactions` to the shared `audit_log` table, with the row before and after;
+the service sets who and why in the same database transaction (`set_config('app.*', …, true)`). The
+`management-service` tables write to the same table with `domain = 'gestao'`.
 
 | Param    | Meaning                                                                 |
 | -------- | ----------------------------------------------------------------------- |
@@ -333,6 +336,15 @@ the reason (cancel and delete ask for one). Proposed by the frontend (issue #102
 - `transaction.deleted` is `true` while the transaction is deleted; the screen offers "Restaurar" on the
   `excluido` entries of those transactions.
 - `400` for an unknown `action` or a malformed date.
+- `domain` (optional, addition): `financeiro` (default) or `gestao`. Every entry also carries
+  `entity: { domain, type, id }` (`id` as a string: gestão keys are cpf/cnpj, composite keys joined by `:`).
+- Paying a pending item writes **two** entries: `pago` on the pending item and `criado` on the paid
+  transaction born from it.
+- `changes` are computed when read, from the stored before/after: references show their **current**
+  name (`#id` if it no longer exists). An edit that touches no listed field (e.g. a budget deleted and
+  `budget_id` nulled) is not listed.
+- The delete is still **hard** in the `financial-service`: `POST /transactions/{id}/restoration` is the
+  next backend step (soft delete). Until then the screen hides "Restaurar" outside the mock server.
 
 ---
 
@@ -459,9 +471,8 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
    `202610010001`); the input has no `accountId`, so budgets are created with
    `NULL` and `PUT` preserves the existing value.
 2. **`DELETE` body vs. query** for the reason: **query** — `DELETE /transactions/{id}?reason=…`.
-   Missing/blank → 400 `Informe o motivo (reason).` The reason is validated but
-   not persisted (no audit table; cancellation reason lives in
-   `transactions.cancel_reason`).
+   Missing/blank → 400 `Informe o motivo (reason).` The reason goes to the audit
+   log (1.7); the cancellation reason also lives in `transactions.cancel_reason`.
 3. **Prefix:** keep `/pages/*`. Static segments (`/transactions/search`,
    `/transactions/pending/search`) sit next to `/transactions/{id}` — confirmed
    by `internal/platform/http/router_test.go` and a full-router registration
