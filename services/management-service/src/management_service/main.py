@@ -24,6 +24,7 @@ from management_service.core.exceptions import (
 )
 from management_service.core.logging import configure_logging, get_logger
 from management_service.db.connection import close_pool
+from management_service.api.autenticacao import auth_service
 
 configure_logging()
 logger = get_logger(__name__)
@@ -32,7 +33,9 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("application_startup")
+    await auth_service.start()
     yield
+    await auth_service.stop()
     logger.info("application_shutdown")
     close_pool()
 
@@ -43,6 +46,8 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
 
 app.add_middleware(
     CORSMiddleware,

@@ -1,4 +1,5 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, status, Depends
+
 
 from management_service.schemas import (
     AtividadeInput,
@@ -8,8 +9,8 @@ from management_service.schemas import (
     so_digitos,
 )
 from management_service.services import AtividadeService, ParticipacaoPessoaAtividadeService
-
-router = APIRouter(prefix="/atividades", tags=["Atividades"])
+from management_service.api.autenticacao import verificar_usuario
+router = APIRouter(prefix="/atividades", tags=["Atividades"], dependencies=[Depends(verificar_usuario)])
 
 
 @router.get("/", response_model=list[AtividadeResponse])
@@ -40,7 +41,7 @@ def deletar_atividade(atividade_id: int) -> None:
 
 
 # Participação Pessoa-Atividade (rota auxiliar)
-participacao_atividade_router = APIRouter(prefix="/participacoes-atividade", tags=["Participações em Atividades"])
+participacao_atividade_router = APIRouter(prefix="/participacoes-atividade", tags=["Participações em Atividades"], dependencies=[Depends(verificar_usuario)])
 
 
 @participacao_atividade_router.post("/", response_model=ParticipacaoPessoaAtividadeResponse, status_code=status.HTTP_201_CREATED)

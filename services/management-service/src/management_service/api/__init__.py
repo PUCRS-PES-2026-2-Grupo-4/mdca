@@ -20,6 +20,10 @@ from management_service.api.projetos import (
     router as financiadores_router,
 )
 
+from management_service.api.autenticacao import (
+    AuthService
+)
+
 __all__ = [
     "funcionarios_router",
     "educandos_router",
