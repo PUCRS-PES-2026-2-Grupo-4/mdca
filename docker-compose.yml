@@ -99,6 +99,8 @@ services:
     container_name: management_service
     environment:
       <<: *service-environment
+      # Confirms the Bearer token so the audit log records who changed what.
+      AUTH_API_URL: http://auth-service:8082
     depends_on:
       db:
         condition: service_healthy
