@@ -316,7 +316,7 @@ the service sets who and why in the same database transaction (`set_config('app.
       "action": "editado",
       "transaction": { "id": 89, "description": "Licenças SaaS Ferramentas", "deleted": false },
       "reason": null,                            // cancelado / excluido only
-      "changes": [                               // editado only; [] otherwise
+      "changes": [                               // every action (see below)
         { "field": "amount", "from": "4320.00", "to": "4500.00" }
       ]
     }
@@ -343,6 +343,10 @@ the service sets who and why in the same database transaction (`set_config('app.
 - `changes` are computed when read, from the stored before/after: references show their **current**
   name (`#id` if it no longer exists). An edit that touches no listed field (e.g. a budget deleted and
   `budget_id` nulled) is not listed.
+- `changes` come with **every** action, not only `editado`: `criado` lists the filled fields with
+  `from: null`, `excluido` lists them with `to: null`, `cancelado`/`reativado` show the `status` move, and
+  `pago` shows `status: pendente → pago` (the pending row is consumed by the payment). The screen keeps
+  the list compact and opens the full antes → depois in the entry's detail on click.
 - The delete is still **hard** in the `financial-service`: `POST /transactions/{id}/restoration` is the
   next backend step (soft delete). Until then the screen hides "Restaurar" outside the mock server.
 
