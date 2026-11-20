@@ -1,0 +1,636 @@
+ Image mdca-audit-e2e-auth-service Building 
+ Image mdca-audit-e2e-financial-service Building 
+ Image mdca-audit-e2e-management-service Building 
+ Image mdca-audit-e2e-management-migrate Building 
+ Image mdca-audit-e2e-auth-migrate Building 
+ Image mdca-audit-e2e-frontend Building 
+ Image mdca-audit-e2e-financial-migrate Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 4.27kB done
+#1 DONE 0.0s
+
+#2 [management-migrate internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.51kB done
+#2 DONE 0.1s
+
+#3 [auth-service internal] load build definition from Dockerfile
+#3 transferring dockerfile: 586B done
+#3 DONE 0.1s
+
+#4 [financial-migrate internal] load build definition from Dockerfile
+#4 transferring dockerfile: 722B done
+#4 DONE 0.1s
+
+#5 [auth-migrate internal] load metadata for docker.io/library/golang:1.26-alpine
+#5 ...
+
+#6 [frontend internal] load build definition from Dockerfile
+#6 transferring dockerfile: 469B done
+#6 DONE 0.2s
+
+#7 [management-migrate internal] load metadata for docker.io/library/python:3.11-slim
+#7 DONE 0.2s
+
+#5 [financial-migrate internal] load metadata for docker.io/library/golang:1.26-alpine
+#5 ...
+
+#8 [management-migrate internal] load .dockerignore
+#8 transferring context: 916B done
+#8 DONE 0.1s
+
+#9 [management-service builder 1/6] FROM docker.io/library/python:3.11-slim@sha256:b7a9e5f6a93d6d4a31f129bbd4bdee69efccb6ded0fb230d78aafaf37af98377
+#9 resolve docker.io/library/python:3.11-slim@sha256:b7a9e5f6a93d6d4a31f129bbd4bdee69efccb6ded0fb230d78aafaf37af98377 0.0s done
+#9 DONE 0.0s
+
+#10 [management-service internal] load build context
+#10 transferring context: 6.41kB done
+#10 DONE 0.0s
+
+#11 [management-service builder 2/6] WORKDIR /app
+#11 CACHED
+
+#12 [management-service builder 3/6] RUN apt-get update && apt-get install -y --no-install-recommends     gcc libpq-dev     && rm -rf /var/lib/apt/lists/*
+#12 CACHED
+
+#13 [management-service builder 4/6] COPY pyproject.toml README.md ./
+#13 CACHED
+
+#14 [management-service builder 5/6] COPY src/ ./src/
+#14 CACHED
+
+#15 [management-service builder 6/6] RUN pip install --no-cache-dir --only-binary=:all: --prefix=/install .
+#15 1.221 Processing /app
+#15 ...
+
+#16 [auth-service internal] load metadata for docker.io/library/alpine:latest
+#16 DONE 1.5s
+
+#17 [frontend internal] load metadata for docker.io/library/node:24-alpine
+#17 DONE 1.5s
+
+#5 [auth-migrate internal] load metadata for docker.io/library/golang:1.26-alpine
+#5 DONE 1.5s
+
+#18 [frontend internal] load .dockerignore
+#18 transferring context: 101B done
+#18 DONE 0.0s
+
+#15 [management-service builder 6/6] RUN pip install --no-cache-dir --only-binary=:all: --prefix=/install .
+#15 1.223   Installing build dependencies: started
+#15 ...
+
+#19 [financial-service internal] load .dockerignore
+#19 transferring context: 2B done
+#19 DONE 0.0s
+
+#20 [frontend internal] load build context
+#20 DONE 0.0s
+
+#21 [auth-migrate internal] load .dockerignore
+#21 transferring context: 2B done
+#21 DONE 0.1s
+
+#22 [financial-migrate internal] load build context
+#22 DONE 0.0s
+
+#23 [auth-migrate internal] load build context
+#23 DONE 0.0s
+
+#24 [frontend 1/8] FROM docker.io/library/node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+#24 resolve docker.io/library/node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 0.1s done
+#24 DONE 0.1s
+
+#20 [frontend internal] load build context
+#20 transferring context: 42.13kB 0.0s done
+#20 DONE 0.0s
+
+#25 [frontend 3/8] COPY package.json package-lock.json ./
+#25 CACHED
+
+#26 [frontend 2/8] WORKDIR /app
+#26 CACHED
+
+#27 [frontend 4/8] COPY services/frontend/package.json ./services/frontend/package.json
+#27 CACHED
+
+#28 [auth-service stage-1 1/7] FROM docker.io/library/alpine:latest@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+#28 resolve docker.io/library/alpine:latest@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf 0.1s done
+#28 DONE 0.1s
+
+#29 [auth-migrate builder 1/6] FROM docker.io/library/golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
+#29 resolve docker.io/library/golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab 0.1s done
+#29 DONE 0.1s
+
+#23 [auth-migrate internal] load build context
+#23 transferring context: 159.77kB done
+#23 DONE 0.0s
+
+#22 [financial-service internal] load build context
+#22 transferring context: 525.54kB 0.0s done
+#22 DONE 0.1s
+
+#30 [auth-migrate stage-1 2/7] RUN apk --no-cache add ca-certificates
+#30 CACHED
+
+#31 [auth-migrate stage-1 4/7] WORKDIR /app
+#31 CACHED
+
+#32 [auth-migrate stage-1 6/7] COPY --from=builder /app/auth-migrate .
+#32 CACHED
+
+#33 [auth-migrate builder 6/6] RUN CGO_ENABLED=0 GOOS=linux go build -o auth-service -ldflags="-s -w" ./cmd/api &&     CGO_ENABLED=0 GOOS=linux go build -o auth-migrate -ldflags="-s -w" ./cmd/migrate
+#33 CACHED
+
+#34 [auth-migrate stage-1 3/7] RUN adduser -D -H -h /app appuser
+#34 CACHED
+
+#35 [auth-migrate builder 4/6] RUN go mod download
+#35 CACHED
+
+#36 [auth-migrate builder 5/6] COPY . .
+#36 CACHED
+
+#37 [auth-migrate stage-1 5/7] COPY --from=builder /app/auth-service .
+#37 CACHED
+
+#38 [auth-migrate builder 3/6] COPY go.mod go.sum ./
+#38 CACHED
+
+#39 [auth-migrate builder 2/6] WORKDIR /app
+#39 CACHED
+
+#40 [auth-migrate stage-1 7/7] RUN chown -R appuser:appuser /app
+#40 CACHED
+
+#41 [frontend 5/8] RUN npm ci --workspace=mdca-front --include-workspace-root=false --ignore-scripts
+#41 ...
+
+#37 [auth-service stage-1 5/7] COPY --from=builder /app/auth-service .
+#37 CACHED
+
+#34 [auth-service stage-1 3/7] RUN adduser -D -H -h /app appuser
+#34 CACHED
+
+#36 [auth-service builder 5/6] COPY . .
+#36 CACHED
+
+#33 [auth-service builder 6/6] RUN CGO_ENABLED=0 GOOS=linux go build -o auth-service -ldflags="-s -w" ./cmd/api &&     CGO_ENABLED=0 GOOS=linux go build -o auth-migrate -ldflags="-s -w" ./cmd/migrate
+#33 CACHED
+
+#35 [auth-service builder 4/6] RUN go mod download
+#35 CACHED
+
+#32 [auth-service stage-1 6/7] COPY --from=builder /app/auth-migrate .
+#32 CACHED
+
+#30 [auth-service stage-1 2/7] RUN apk --no-cache add ca-certificates
+#30 CACHED
+
+#31 [auth-service stage-1 4/7] WORKDIR /app
+#31 CACHED
+
+#38 [auth-service builder 3/6] COPY go.mod go.sum ./
+#38 CACHED
+
+#40 [auth-service stage-1 7/7] RUN chown -R appuser:appuser /app
+#40 CACHED
+
+#39 [financial-service builder 2/6] WORKDIR /app
+#39 CACHED
+
+#42 [financial-service builder 3/6] COPY go.mod go.sum ./
+#42 CACHED
+
+#43 [auth-migrate] exporting to image
+#43 exporting layers done
+#43 exporting manifest sha256:ec5befb5e0393f204aa166cb41b9a9c9a590321468c727215542696f02201220 0.0s done
+#43 exporting config sha256:bed09ed67c57b4e8e44dc034132cd1f10e02aa1618d0dfee3e8a46be26edeb7d 0.0s done
+#43 exporting attestation manifest sha256:bf01c8a3249b5a4c864f7a9729aa87d598db7b26a09deca3bf95025607c4283e
+#43 exporting attestation manifest sha256:bf01c8a3249b5a4c864f7a9729aa87d598db7b26a09deca3bf95025607c4283e 0.2s done
+#43 exporting manifest list sha256:d4a67c0708dd06037d738f832a316a1762138be178dcfd5784751c91f4f73422 0.1s done
+#43 naming to docker.io/library/mdca-audit-e2e-auth-migrate:latest
+#43 naming to docker.io/library/mdca-audit-e2e-auth-migrate:latest done
+#43 unpacking to docker.io/library/mdca-audit-e2e-auth-migrate:latest done
+#43 DONE 0.7s
+
+#44 [auth-service] exporting to image
+#44 exporting layers done
+#44 exporting manifest sha256:d7b4a60c87d0364ec7d2a7a8b73602f3558d9bda2b18c9a6a3dfade11be39a7b 0.0s done
+#44 exporting config sha256:74ab82c34ad5196a73e839e83799214f8e2f15f80218ce9369905b6437134f10 0.0s done
+#44 exporting attestation manifest sha256:16b002ac3e2407066902e88d1a3391ee588908170e2cafac7708ab88019a1513 0.2s done
+#44 exporting manifest list sha256:a0bea8726260f3742f7997e574850a5104ad2e683ff6214c5a8e4afdd4a27f6f 0.1s done
+#44 naming to docker.io/library/mdca-audit-e2e-auth-service:latest 0.0s done
+#44 unpacking to docker.io/library/mdca-audit-e2e-auth-service:latest 0.0s done
+#44 DONE 0.8s
+
+#45 [financial-service builder 4/6] RUN go mod download
+#45 ...
+
+#46 [auth-migrate] resolving provenance for metadata file
+#46 DONE 0.0s
+
+#47 [auth-service] resolving provenance for metadata file
+#47 DONE 0.0s
+
+#45 [financial-service builder 4/6] RUN go mod download
+#45 ...
+
+#15 [management-service builder 6/6] RUN pip install --no-cache-dir --only-binary=:all: --prefix=/install .
+#15 4.762   Installing build dependencies: finished with status 'done'
+#15 4.763   Getting requirements to build wheel: started
+#15 5.069   Getting requirements to build wheel: finished with status 'done'
+#15 5.071   Preparing metadata (pyproject.toml): started
+#15 5.397   Preparing metadata (pyproject.toml): finished with status 'done'
+#15 6.051 Collecting fastapi==0.115.0 (from management-service==1.0.0)
+#15 6.348   Downloading fastapi-0.115.0-py3-none-any.whl.metadata (27 kB)
+#15 6.446 Collecting uvicorn==0.32.0 (from uvicorn[standard]==0.32.0->management-service==1.0.0)
+#15 6.505   Downloading uvicorn-0.32.0-py3-none-any.whl.metadata (6.6 kB)
+#15 6.723 Collecting pydantic==2.9.2 (from management-service==1.0.0)
+#15 6.786   Downloading pydantic-2.9.2-py3-none-any.whl.metadata (149 kB)
+#15 6.962      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 149.4/149.4 kB 855.3 kB/s eta 0:00:00
+#15 7.071 Collecting pydantic-settings==2.5.0 (from management-service==1.0.0)
+#15 7.153   Downloading pydantic_settings-2.5.0-py3-none-any.whl.metadata (3.5 kB)
+#15 7.247 Collecting python-dotenv==1.0.1 (from management-service==1.0.0)
+#15 7.312   Downloading python_dotenv-1.0.1-py3-none-any.whl.metadata (23 kB)
+#15 7.406 Collecting psycopg==3.2.9 (from psycopg[binary,pool]==3.2.9->management-service==1.0.0)
+#15 7.465   Downloading psycopg-3.2.9-py3-none-any.whl.metadata (4.5 kB)
+#15 7.530 Collecting email-validator==2.2.0 (from management-service==1.0.0)
+#15 7.591   Downloading email_validator-2.2.0-py3-none-any.whl.metadata (25 kB)
+#15 7.858 Collecting structlog==24.4.0 (from management-service==1.0.0)
+#15 7.909   Downloading structlog-24.4.0-py3-none-any.whl.metadata (7.3 kB)
+#15 8.056 Collecting dnspython>=2.0.0 (from email-validator==2.2.0->management-service==1.0.0)
+#15 8.120   Downloading dnspython-2.9.2-py3-none-any.whl.metadata (5.8 kB)
+#15 8.215 Collecting idna>=2.0.0 (from email-validator==2.2.0->management-service==1.0.0)
+#15 8.299   Downloading idna-3.20-py3-none-any.whl.metadata (7.2 kB)
+#15 8.387 Collecting starlette<0.39.0,>=0.37.2 (from fastapi==0.115.0->management-service==1.0.0)
+#15 8.481   Downloading starlette-0.38.6-py3-none-any.whl.metadata (6.0 kB)
+#15 8.553 Collecting typing-extensions>=4.8.0 (from fastapi==0.115.0->management-service==1.0.0)
+#15 8.631   Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+#15 8.910 Collecting psycopg-binary==3.2.9 (from psycopg[binary,pool]==3.2.9->management-service==1.0.0)
+#15 9.006   Downloading psycopg_binary-3.2.9-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (2.9 kB)
+#15 9.256 Collecting psycopg-pool (from psycopg[binary,pool]==3.2.9->management-service==1.0.0)
+#15 9.444   Downloading psycopg_pool-3.3.3-py3-none-any.whl.metadata (2.8 kB)
+#15 9.555 Collecting annotated-types>=0.6.0 (from pydantic==2.9.2->management-service==1.0.0)
+#15 9.634   Downloading annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)
+#15 10.40 Collecting pydantic-core==2.23.4 (from pydantic==2.9.2->management-service==1.0.0)
+#15 10.45   Downloading pydantic_core-2.23.4-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (6.6 kB)
+#15 10.54 Collecting click>=7.0 (from uvicorn==0.32.0->uvicorn[standard]==0.32.0->management-service==1.0.0)
+#15 10.60   Downloading click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+#15 10.66 Collecting h11>=0.8 (from uvicorn==0.32.0->uvicorn[standard]==0.32.0->management-service==1.0.0)
+#15 10.73   Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+#15 10.84 Collecting httptools>=0.5.0 (from uvicorn[standard]==0.32.0->management-service==1.0.0)
+#15 10.89   Downloading httptools-0.9.0-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (3.5 kB)
+#15 10.98 Collecting pyyaml>=5.1 (from uvicorn[standard]==0.32.0->management-service==1.0.0)
+#15 11.03   Downloading pyyaml-6.0.3-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (2.4 kB)
+#15 11.15 Collecting uvloop!=0.15.0,!=0.15.1,>=0.14.0 (from uvicorn[standard]==0.32.0->management-service==1.0.0)
+#15 11.20   Downloading uvloop-0.23.0-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (5.1 kB)
+#15 11.32 Collecting watchfiles>=0.13 (from uvicorn[standard]==0.32.0->management-service==1.0.0)
+#15 11.36   Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (4.9 kB)
+#15 11.51 Collecting websockets>=10.4 (from uvicorn[standard]==0.32.0->management-service==1.0.0)
+#15 11.57   Downloading websockets-17.4-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (6.3 kB)
+#15 11.66 Collecting anyio<5,>=3.4.0 (from starlette<0.39.0,>=0.37.2->fastapi==0.115.0->management-service==1.0.0)
+#15 11.71   Downloading anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)
+#15 11.78 Downloading email_validator-2.2.0-py3-none-any.whl (33 kB)
+#15 11.89 Downloading fastapi-0.115.0-py3-none-any.whl (94 kB)
+#15 11.92    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 94.6/94.6 kB 8.1 MB/s eta 0:00:00
+#15 11.97 Downloading psycopg-3.2.9-py3-none-any.whl (202 kB)
+#15 12.05    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 202.7/202.7 kB 2.8 MB/s eta 0:00:00
+#15 12.09 Downloading pydantic-2.9.2-py3-none-any.whl (434 kB)
+#15 12.22    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 434.9/434.9 kB 3.4 MB/s eta 0:00:00
+#15 12.27 Downloading pydantic_settings-2.5.0-py3-none-any.whl (26 kB)
+#15 12.33 Downloading python_dotenv-1.0.1-py3-none-any.whl (19 kB)
+#15 12.39 Downloading structlog-24.4.0-py3-none-any.whl (67 kB)
+#15 12.42    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 67.2/67.2 kB 3.7 MB/s eta 0:00:00
+#15 12.46 Downloading uvicorn-0.32.0-py3-none-any.whl (63 kB)
+#15 12.48    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 63.7/63.7 kB 3.7 MB/s eta 0:00:00
+#15 12.52 Downloading psycopg_binary-3.2.9-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (4.7 MB)
+#15 13.47    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.7/4.7 MB 5.0 MB/s eta 0:00:00
+#15 13.52 Downloading pydantic_core-2.23.4-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (1.8 MB)
+#15 13.78    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.8/1.8 MB 6.9 MB/s eta 0:00:00
+#15 13.83 Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+#15 13.89 Downloading click-8.5.1-py3-none-any.whl (126 kB)
+#15 13.94    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 126.2/126.2 kB 3.1 MB/s eta 0:00:00
+#15 14.05 Downloading dnspython-2.9.2-py3-none-any.whl (360 kB)
+#15 14.14    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 360.5/360.5 kB 3.8 MB/s eta 0:00:00
+#15 14.23 Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+#15 14.26 Downloading httptools-0.9.0-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (498 kB)
+#15 14.34    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 498.1/498.1 kB 6.3 MB/s eta 0:00:00
+#15 14.41 Downloading idna-3.20-py3-none-any.whl (69 kB)
+#15 14.42    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 69.6/69.6 kB 34.1 MB/s eta 0:00:00
+#15 14.52 Downloading pyyaml-6.0.3-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (775 kB)
+#15 14.73    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 775.6/775.6 kB 8.4 MB/s eta 0:00:00
+#15 14.80 Downloading starlette-0.38.6-py3-none-any.whl (71 kB)
+#15 14.81    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 71.5/71.5 kB 16.3 MB/s eta 0:00:00
+#15 14.86 Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+#15 14.86    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 45.6/45.6 kB 169.6 MB/s eta 0:00:00
+#15 14.96 Downloading uvloop-0.23.0-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (3.9 MB)
+#15 16.28    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.9/3.9 MB 3.0 MB/s eta 0:00:00
+#15 16.44 Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (454 kB)
+#15 16.52    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 455.0/455.0 kB 5.9 MB/s eta 0:00:00
+#15 16.64 Downloading websockets-17.4-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (227 kB)
+#15 16.72    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 227.3/227.3 kB 3.1 MB/s eta 0:00:00
+#15 16.95 Downloading psycopg_pool-3.3.3-py3-none-any.whl (40 kB)
+#15 16.97    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 40.3/40.3 kB 2.6 MB/s eta 0:00:00
+#15 17.21 Downloading anyio-4.16.0-py3-none-any.whl (134 kB)
+#15 17.23    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 134.5/134.5 kB 6.3 MB/s eta 0:00:00
+#15 17.25 Building wheels for collected packages: management-service
+#15 17.25   Building wheel for management-service (pyproject.toml): started
+#15 17.56   Building wheel for management-service (pyproject.toml): finished with status 'done'
+#15 17.56   Created wheel for management-service: filename=management_service-1.0.0-py3-none-any.whl size=47775 sha256=7d8c9dbbdf67e010070f0ab37a8a473c08e9b43e353a8337ee5156c8a03c8ef7
+#15 17.56   Stored in directory: /tmp/pip-ephem-wheel-cache-ph5l20ut/wheels/57/0f/98/bb57b2b57b95807699b822a35c022f139d38a02c27922f27ce
+#15 17.56 Successfully built management-service
+#15 17.65 Installing collected packages: websockets, uvloop, typing-extensions, structlog, pyyaml, python-dotenv, psycopg-binary, idna, httptools, h11, dnspython, click, annotated-types, uvicorn, pydantic-core, psycopg-pool, psycopg, email-validator, anyio, watchfiles, starlette, pydantic, pydantic-settings, fastapi, management-service
+#15 22.59 Successfully installed annotated-types-0.8.0 anyio-4.16.0 click-8.5.1 dnspython-2.9.2 email-validator-2.2.0 fastapi-0.115.0 h11-0.16.0 httptools-0.9.0 idna-3.20 management-service-1.0.0 psycopg-3.2.9 psycopg-binary-3.2.9 psycopg-pool-3.3.3 pydantic-2.9.2 pydantic-core-2.23.4 pydantic-settings-2.5.0 python-dotenv-1.0.1 pyyaml-6.0.3 starlette-0.38.6 structlog-24.4.0 typing-extensions-4.16.0 uvicorn-0.32.0 uvloop-0.23.0 watchfiles-1.3.0 websockets-17.4
+#15 22.59 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+#15 DONE 25.6s
+
+#45 [financial-service builder 4/6] RUN go mod download
+#45 ...
+
+#48 [management-migrate runtime 3/6] RUN addgroup --system appgroup && adduser --system --ingroup appgroup --home /home/appuser --disabled-password --disabled-login appuser
+#48 CACHED
+
+#49 [management-migrate runtime 2/6] RUN apt-get update && apt-get install -y --no-install-recommends     libpq5 curl     && rm -rf /var/lib/apt/lists/*
+#49 CACHED
+
+#50 [management-migrate runtime 4/6] WORKDIR /app
+#50 CACHED
+
+#51 [management-migrate runtime 5/6] COPY --from=builder /install/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+#51 ...
+
+#49 [management-service runtime 2/6] RUN apt-get update && apt-get install -y --no-install-recommends     libpq5 curl     && rm -rf /var/lib/apt/lists/*
+#49 CACHED
+
+#48 [management-service runtime 3/6] RUN addgroup --system appgroup && adduser --system --ingroup appgroup --home /home/appuser --disabled-password --disabled-login appuser
+#48 CACHED
+
+#50 [management-service runtime 4/6] WORKDIR /app
+#50 CACHED
+
+#51 [management-service runtime 5/6] COPY --from=builder /install/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+#51 DONE 0.9s
+
+#52 [management-migrate runtime 6/6] COPY --from=builder /install/bin /usr/local/bin
+#52 DONE 0.7s
+
+#53 [management-service] exporting to image
+#53 exporting layers
+#53 exporting layers 2.2s done
+#53 exporting manifest sha256:f4c9e9fd17e1a6e97728432034ccb16dda96451b5fca6891d1bcb75c27ad860b
+#53 exporting manifest sha256:f4c9e9fd17e1a6e97728432034ccb16dda96451b5fca6891d1bcb75c27ad860b 0.1s done
+#53 exporting config sha256:3b2a03549674ef50e5442b11f052c8be1400820b0d98b5cd6665c19f46966b82 0.1s done
+#53 exporting attestation manifest sha256:f01920644cc25ce8ec71f7805e2882f0057c9fe62d51d60f757b23a725851036 0.1s done
+#53 exporting manifest list sha256:45ec422794f6d25f07e45ba2aba66ea457f10fcf6123e5db4aa720064e73ce3d
+#53 exporting manifest list sha256:45ec422794f6d25f07e45ba2aba66ea457f10fcf6123e5db4aa720064e73ce3d 0.3s done
+#53 naming to docker.io/library/mdca-audit-e2e-management-service:latest
+#53 naming to docker.io/library/mdca-audit-e2e-management-service:latest 0.1s done
+#53 unpacking to docker.io/library/mdca-audit-e2e-management-service:latest
+#53 unpacking to docker.io/library/mdca-audit-e2e-management-service:latest 1.0s done
+#53 DONE 3.8s
+
+#54 [management-migrate] exporting to image
+#54 exporting layers 2.2s done
+#54 exporting manifest sha256:6fc6d0f36a608cf2200d7d82b07082899c097bb37f761e419ac23c584c339c23 0.1s done
+#54 exporting config sha256:060fdb34a353b70676680a87e213cd4058818ab55480a753a261f8de763a6126 0.1s done
+#54 exporting attestation manifest sha256:eb351f0dc0dc05c0c30bc3038e4ff7adea62f8b03ab3886291582eef295836ed 0.2s done
+#54 exporting manifest list sha256:4d0f93de86327d15eea21f094f681d0e7ae63fffaa1632234b0d3bb6a6655672 0.3s done
+#54 naming to docker.io/library/mdca-audit-e2e-management-migrate:latest 0.0s done
+#54 unpacking to docker.io/library/mdca-audit-e2e-management-migrate:latest 0.9s done
+#54 DONE 3.8s
+
+#41 [frontend 5/8] RUN npm ci --workspace=mdca-front --include-workspace-root=false --ignore-scripts
+#41 ...
+
+#55 [management-service] resolving provenance for metadata file
+#55 DONE 0.3s
+
+#41 [frontend 5/8] RUN npm ci --workspace=mdca-front --include-workspace-root=false --ignore-scripts
+#41 ...
+
+#56 [management-migrate] resolving provenance for metadata file
+#56 DONE 0.0s
+
+#45 [financial-service builder 4/6] RUN go mod download
+#45 DONE 40.7s
+
+#57 [financial-service builder 5/6] COPY . .
+#57 DONE 0.8s
+
+#58 [financial-migrate builder 6/6] RUN CGO_ENABLED=0 GOOS=linux go build -o financial-service -ldflags="-s -w" ./cmd/api &&     CGO_ENABLED=0 GOOS=linux go build -o financial-migrate -ldflags="-s -w" ./cmd/migrate
+#58 ...
+
+#41 [frontend 5/8] RUN npm ci --workspace=mdca-front --include-workspace-root=false --ignore-scripts
+#41 48.15 
+#41 48.15 added 249 packages, and audited 251 packages in 48s
+#41 48.15 
+#41 48.15 71 packages are looking for funding
+#41 48.15   run `npm fund` for details
+#41 48.38 
+#41 48.38 12 vulnerabilities (10 moderate, 2 high)
+#41 48.38 
+#41 48.38 To address all issues, run:
+#41 48.38   npm audit fix
+#41 48.38 
+#41 48.38 Run `npm audit` for details.
+#41 48.40 npm notice
+#41 48.40 npm notice New major version of npm available! 11.19.1 -> 12.2.3
+#41 48.40 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#41 48.40 npm notice To update run: npm install -g npm@12.2.3
+#41 48.40 npm notice
+#41 DONE 49.7s
+
+#58 [financial-migrate builder 6/6] RUN CGO_ENABLED=0 GOOS=linux go build -o financial-service -ldflags="-s -w" ./cmd/api &&     CGO_ENABLED=0 GOOS=linux go build -o financial-migrate -ldflags="-s -w" ./cmd/migrate
+#58 ...
+
+#59 [frontend 6/8] COPY services/frontend ./services/frontend
+#59 DONE 0.7s
+
+#58 [financial-migrate builder 6/6] RUN CGO_ENABLED=0 GOOS=linux go build -o financial-service -ldflags="-s -w" ./cmd/api &&     CGO_ENABLED=0 GOOS=linux go build -o financial-migrate -ldflags="-s -w" ./cmd/migrate
+#58 ...
+
+#60 [frontend 7/8] RUN npm run build --workspace=mdca-front
+#60 0.565 
+#60 0.565 > mdca-front@0.0.0 build
+#60 0.565 > tsc -b && vite build
+#60 0.565 
+#60 7.204 vite v8.3.2 building client environment for production...
+#60 7.215 transforming...
+#60 7.483 /*! 🌼 daisyUI 5.7.47 */
+#60 7.828 ✓ 310 modules transformed.
+#60 7.888 rendering chunks...
+#60 7.943 computing gzip size...
+#60 7.948 dist/index.html                   0.83 kB │ gzip:   0.44 kB
+#60 7.948 dist/assets/index-DAHptvuH.css  140.17 kB │ gzip:  20.55 kB
+#60 7.948 dist/assets/index-DXYY6xE6.js   513.85 kB │ gzip: 150.82 kB
+#60 7.948 
+#60 7.950 [plugin builtin:vite-reporter] 
+#60 7.950 (!) Some chunks are larger than 500 kB after minification. Consider:
+#60 7.950 - Using dynamic import() to code-split the application
+#60 7.950 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+#60 7.950 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+#60 7.951 ✓ built in 748ms
+#60 DONE 8.4s
+
+#58 [financial-migrate builder 6/6] RUN CGO_ENABLED=0 GOOS=linux go build -o financial-service -ldflags="-s -w" ./cmd/api &&     CGO_ENABLED=0 GOOS=linux go build -o financial-migrate -ldflags="-s -w" ./cmd/migrate
+#58 ...
+
+#61 [frontend 8/8] WORKDIR /app/services/frontend
+#61 ...
+
+#58 [financial-migrate builder 6/6] RUN CGO_ENABLED=0 GOOS=linux go build -o financial-service -ldflags="-s -w" ./cmd/api &&     CGO_ENABLED=0 GOOS=linux go build -o financial-migrate -ldflags="-s -w" ./cmd/migrate
+#58 DONE 41.3s
+
+#61 [frontend 8/8] WORKDIR /app/services/frontend
+#61 DONE 24.1s
+
+#62 [financial-migrate stage-1 3/7] RUN adduser -D -H -h /app appuser
+#62 CACHED
+
+#63 [financial-migrate stage-1 2/7] RUN apk --no-cache add ca-certificates tzdata
+#63 CACHED
+
+#64 [financial-migrate stage-1 4/7] WORKDIR /app
+#64 CACHED
+
+#65 [frontend] exporting to image
+#65 exporting layers
+#65 ...
+
+#66 [financial-service stage-1 5/7] COPY --from=builder /app/financial-service .
+#66 DONE 5.7s
+
+#67 [financial-service stage-1 6/7] COPY --from=builder /app/financial-migrate .
+#67 DONE 1.7s
+
+#68 [financial-migrate stage-1 7/7] RUN chown -R appuser:appuser /app
+#68 DONE 0.7s
+
+#69 [financial-service] exporting to image
+#69 exporting layers
+#69 exporting layers 1.3s done
+#69 exporting manifest sha256:8d28a97afd6f233c6a8a578820836927009598f20371d0a272aea6baaac021a1 0.1s done
+#69 exporting config sha256:0d6a6f968510532b4baf634b4623496bb30a5e4d549842c5c0f08447c75fdc44 0.0s done
+#69 exporting attestation manifest sha256:93ec054eb9d9740387d78b67e4d558a6b4513624040544d64b79e61ae97cd02e 0.1s done
+#69 exporting manifest list sha256:b85e394945efcfc61c0a994c411ee27ce0b38e8195621bfe3e909b10d80eae63
+#69 exporting manifest list sha256:b85e394945efcfc61c0a994c411ee27ce0b38e8195621bfe3e909b10d80eae63 0.1s done
+#69 naming to docker.io/library/mdca-audit-e2e-financial-service:latest done
+#69 unpacking to docker.io/library/mdca-audit-e2e-financial-service:latest
+#69 unpacking to docker.io/library/mdca-audit-e2e-financial-service:latest 0.5s done
+#69 DONE 2.2s
+
+#70 [financial-migrate] exporting to image
+#70 exporting layers 1.3s done
+#70 exporting manifest sha256:f7de631d9730a0dc7f45f5544c0b861da9776f796330ef3d8c7300b871f1ad65 0.0s done
+#70 exporting config sha256:d35a5ed1dcd67adb31da75f873fb954e90b662f59f3d11a44e435f86dba58138 0.0s done
+#70 exporting attestation manifest sha256:272eda41983ddc4737eb097ebf83e999d34d762b735c037656b9b8b990651086 0.1s done
+#70 exporting manifest list sha256:ee00b41636fdcc2bc8cced6a228fe7782433e9a80b072c0142670044818c5f35 0.0s done
+#70 naming to docker.io/library/mdca-audit-e2e-financial-migrate:latest 0.0s done
+#70 unpacking to docker.io/library/mdca-audit-e2e-financial-migrate:latest 0.6s done
+#70 DONE 2.3s
+
+#65 [frontend] exporting to image
+#65 exporting layers 11.1s done
+#65 exporting manifest sha256:80db416137405ee082a566abbe4cdc704ef3d23ddc06992d26b33ed315bf44d9 0.0s done
+#65 exporting config sha256:61b93cbe62e1f8d67d3bfb28dc7551b3315b21144d77de4977011a420ed1dbe6 0.0s done
+#65 exporting attestation manifest sha256:9b9e91a749fd71a7f1bc0e33efa299521c1f7b6a8886f38c1bae81356f2e8e3f
+#65 ...
+
+#71 [financial-service] resolving provenance for metadata file
+#71 DONE 0.1s
+
+#65 [frontend] exporting to image
+#65 exporting attestation manifest sha256:9b9e91a749fd71a7f1bc0e33efa299521c1f7b6a8886f38c1bae81356f2e8e3f 0.0s done
+#65 exporting manifest list sha256:ae1b068b94cfa1d228da4765ddf8476d36125f7e5f464116012826ab26ee6280 0.0s done
+#65 naming to docker.io/library/mdca-audit-e2e-frontend:latest done
+#65 unpacking to docker.io/library/mdca-audit-e2e-frontend:latest
+#65 ...
+
+#72 [financial-migrate] resolving provenance for metadata file
+#72 DONE 0.0s
+
+#65 [frontend] exporting to image
+#65 unpacking to docker.io/library/mdca-audit-e2e-frontend:latest 2.4s done
+#65 DONE 13.6s
+
+#73 [frontend] resolving provenance for metadata file
+#73 DONE 0.0s
+ Image mdca-audit-e2e-frontend Built 
+ Image mdca-audit-e2e-auth-migrate Built 
+ Image mdca-audit-e2e-auth-service Built 
+ Image mdca-audit-e2e-financial-migrate Built 
+ Image mdca-audit-e2e-financial-service Built 
+ Image mdca-audit-e2e-management-migrate Built 
+ Image mdca-audit-e2e-management-service Built 
+ Network mdca-audit-e2e_default Creating 
+ Volume mdca-audit-e2e_db_data Creating 
+ Volume mdca-audit-e2e_storage_data Creating 
+ Volume mdca-audit-e2e_db_data Creating 
+ Network mdca-audit-e2e_default Creating 
+ Volume mdca-audit-e2e_storage_data Creating 
+ Volume mdca-audit-e2e_db_data Created 
+ Volume mdca-audit-e2e_db_data Created 
+ Volume mdca-audit-e2e_storage_data Created 
+ Volume mdca-audit-e2e_storage_data Created 
+ Network mdca-audit-e2e_default Created 
+ Network mdca-audit-e2e_default Created 
+ Container audit_e2e_storage Creating 
+ Container audit_e2e_db Creating 
+ Container audit_e2e_storage Created 
+ Container audit_e2e_db Created 
+ Container mdca-audit-e2e-auth-migrate-1 Creating 
+ Container mdca-audit-e2e-management-migrate-1 Creating 
+ Container audit_e2e_frontend Creating 
+ Container mdca-audit-e2e-management-migrate-1 Created 
+ Container audit_e2e_management Creating 
+ Container mdca-audit-e2e-auth-migrate-1 Created 
+ Container audit_e2e_auth Creating 
+ Container mdca-audit-e2e-financial-migrate-1 Creating 
+ Container audit_e2e_frontend Created 
+ Container audit_e2e_management Created 
+ Container mdca-audit-e2e-financial-migrate-1 Created 
+ Container audit_e2e_auth Created 
+ Container audit_e2e_financial Creating 
+ Container audit_e2e_financial Created 
+ Container audit_e2e_storage Starting 
+ Container audit_e2e_db Starting 
+ Container audit_e2e_storage Started 
+ Container audit_e2e_db Started 
+ Container audit_e2e_db Waiting 
+ Container audit_e2e_db Waiting 
+ Container audit_e2e_db Waiting 
+ Container audit_e2e_db Healthy 
+ Container audit_e2e_db Healthy 
+ Container mdca-audit-e2e-management-migrate-1 Starting 
+ Container mdca-audit-e2e-auth-migrate-1 Starting 
+ Container audit_e2e_db Healthy 
+ Container audit_e2e_frontend Starting 
+ Container mdca-audit-e2e-management-migrate-1 Started 
+ Container audit_e2e_db Waiting 
+ Container mdca-audit-e2e-management-migrate-1 Waiting 
+ Container mdca-audit-e2e-auth-migrate-1 Started 
+ Container mdca-audit-e2e-auth-migrate-1 Waiting 
+ Container audit_e2e_db Waiting 
+ Container mdca-audit-e2e-auth-migrate-1 Waiting 
+ Container audit_e2e_db Waiting 
+ Container audit_e2e_frontend Started 
+ Container audit_e2e_db Healthy 
+ Container audit_e2e_db Healthy 
+ Container audit_e2e_db Healthy 
+ Container mdca-audit-e2e-auth-migrate-1 Exited 
+ Container audit_e2e_auth Starting 
+ Container mdca-audit-e2e-auth-migrate-1 Exited 
+ Container mdca-audit-e2e-financial-migrate-1 Starting 
+ Container mdca-audit-e2e-financial-migrate-1 Started 
+ Container audit_e2e_auth Started 
+ Container mdca-audit-e2e-financial-migrate-1 Waiting 
+ Container audit_e2e_auth Waiting 
+ Container audit_e2e_db Waiting 
+ Container mdca-audit-e2e-management-migrate-1 Exited 
+ Container audit_e2e_management Starting 
+ Container audit_e2e_management Started 
+ Container mdca-audit-e2e-financial-migrate-1 Exited 
+ Container audit_e2e_db Healthy 
+ Container audit_e2e_auth Healthy 
+ Container audit_e2e_financial Starting 
+ Container audit_e2e_financial Started 

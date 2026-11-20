@@ -1,0 +1,157 @@
+[
+  {
+    "id": "C1",
+    "titulo": "Banco novo: Auditoria vazia, lida do financial-service (sem mock)",
+    "ok": true,
+    "detalhes": {
+      "linhas": 0,
+      "semMock": true,
+      "requisicoes": [
+        {
+          "url": "/api/financeiro/audit-log/search",
+          "status": 200
+        }
+      ]
+    }
+  },
+  {
+    "id": "C2",
+    "titulo": "Criar lançamento gera \"Criado\" com o admin como autor",
+    "ok": true,
+    "detalhes": {
+      "linhas": [
+        "19/11/2026 22:59 admin admin@example.com Criado #1 Licenças SaaS Ferramentas —"
+      ]
+    }
+  },
+  {
+    "id": "C3",
+    "titulo": "Editar mostra o que mudou (valor e categoria, pelo nome)",
+    "ok": true,
+    "detalhes": {
+      "primeira": "19/11/2026 22:59 admin admin@example.com Editado #1 Licenças SaaS Ferramentas Valor: R$ 4.320,00 → R$ 4.500,00 Categoria: Serviços → Licenças"
+    }
+  },
+  {
+    "id": "C4",
+    "titulo": "Cancelar grava o motivo",
+    "ok": true,
+    "detalhes": {
+      "primeira": "19/11/2026 22:59 admin admin@example.com Cancelado #1 Licenças SaaS Ferramentas Motivo: Fornecedor reajustou o contrato"
+    }
+  },
+  {
+    "id": "C5",
+    "titulo": "Reativar gera \"Reativado\"",
+    "ok": true,
+    "detalhes": {
+      "primeira": "19/11/2026 22:59 admin admin@example.com Reativado #1 Licenças SaaS Ferramentas —"
+    }
+  },
+  {
+    "id": "C6",
+    "titulo": "Pagar em Pendências: \"Pago\" no pendente e \"Criado\" no lançamento gerado",
+    "ok": true,
+    "detalhes": {
+      "primeiras": [
+        "19/11/2026 22:59 admin admin@example.com Pago #1 Licenças SaaS Ferramentas —",
+        "19/11/2026 22:59 admin admin@example.com Criado #2 Licenças SaaS Ferramentas —"
+      ]
+    }
+  },
+  {
+    "id": "C7",
+    "titulo": "Excluir: some da lista, motivo na Auditoria, sem \"Restaurar\" (backend ainda exclui de vez)",
+    "ok": true,
+    "detalhes": {
+      "saiu": true,
+      "primeira": "19/11/2026 23:00 admin admin@example.com Excluído #3 Coffee break — duplicado Motivo: Lançado em duplicidade",
+      "botoesRestaurar": 0,
+      "aviso": "✕ Excluir lançamento Coffee break — duplicado — R$ 180,00. O registro sai da lista. A exclusão e o motivo ficam registrados na auditoria. Motivo Voltar Excluir fechar"
+    }
+  },
+  {
+    "id": "C8",
+    "titulo": "Filtros: pílulas com contagem, ação, busca sem acento e período",
+    "ok": true,
+    "detalhes": {
+      "contagem": [
+        "Criado (3)",
+        "Editado (1)",
+        "Pago (1)",
+        "Cancelado (1)",
+        "Reativado (1)",
+        "Excluído (1)",
+        "Restaurado (0)"
+      ],
+      "soExcluidos": 1,
+      "busca": 6,
+      "futuro": 0
+    }
+  },
+  {
+    "id": "C9",
+    "titulo": "Outra usuária (finance): a edição sai com ela como autora",
+    "ok": true,
+    "detalhes": {
+      "primeira": "19/11/2026 23:00 ana.financeiro ana.financeiro@mdca.test Editado #2 Licenças SaaS — Ferramentas de gestão Descrição: Licenças SaaS Ferramentas → Licenças SaaS — Ferramentas de gestão"
+    }
+  },
+  {
+    "id": "C10",
+    "titulo": "Gestão: escritas do management-service no mesmo log, com o autor do token",
+    "ok": true,
+    "detalhes": {
+      "count": 2,
+      "entries": [
+        {
+          "id": 2,
+          "action": "criado",
+          "entity": {
+            "domain": "gestao",
+            "type": "projeto",
+            "id": "1"
+          },
+          "user": "admin@example.com",
+          "description": "Tecnologia na Escola"
+        },
+        {
+          "id": 1,
+          "action": "criado",
+          "entity": {
+            "domain": "gestao",
+            "type": "financiador",
+            "id": "12345678000190"
+          },
+          "user": "admin@example.com",
+          "description": "Instituto Horizonte"
+        }
+      ]
+    }
+  },
+  {
+    "id": "C11",
+    "titulo": "financial-service fora do ar: erro na tela; volta e \"Tentar de novo\" carrega",
+    "ok": true,
+    "detalhes": {
+      "linhas": 9
+    }
+  },
+  {
+    "id": "JS",
+    "titulo": "Sem erros de JavaScript e sem mock server na página",
+    "ok": true,
+    "detalhes": {
+      "erros": [],
+      "mockServer": []
+    }
+  },
+  {
+    "id": "C12",
+    "titulo": "Banco: uma linha por escrita, com autor, motivo e antes/depois",
+    "ok": true,
+    "detalhes": {
+      "linhas": 11
+    }
+  }
+]

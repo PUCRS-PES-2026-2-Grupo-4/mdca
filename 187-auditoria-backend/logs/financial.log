@@ -1,0 +1,156 @@
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/http.health (3 handlers)
+[GIN-debug] GET    /swagger/*any             --> github.com/swaggo/gin-swagger.CustomWrapHandler.func1 (3 handlers)
+[GIN-debug] GET    /api/v1/categories        --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category.(*Handler).list-fm (5 handlers)
+[GIN-debug] POST   /api/v1/categories        --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category.(*Handler).create-fm (5 handlers)
+[GIN-debug] GET    /api/v1/categories/:id    --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category.(*Handler).get-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/categories/:id    --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category.(*Handler).update-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/categories/:id    --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category.(*Handler).delete-fm (5 handlers)
+[GIN-debug] GET    /api/v1/transactions/search --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).search-fm (5 handlers)
+[GIN-debug] GET    /api/v1/transactions/pending/search --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).pendingSearch-fm (5 handlers)
+[GIN-debug] POST   /api/v1/transactions/pending/export.ics --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).exportICS-fm (5 handlers)
+[GIN-debug] GET    /api/v1/transactions      --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).list-fm (5 handlers)
+[GIN-debug] POST   /api/v1/transactions      --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).create-fm (5 handlers)
+[GIN-debug] GET    /api/v1/transactions/:id  --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).get-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/transactions/:id  --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).update-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/transactions/:id  --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).delete-fm (5 handlers)
+[GIN-debug] POST   /api/v1/transactions/:id/cancellation --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).cancel-fm (5 handlers)
+2026/11/19 22:59:00 financial-service listening on :8080
+[GIN-debug] DELETE /api/v1/transactions/:id/cancellation --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).reactivate-fm (5 handlers)
+[GIN-debug] POST   /api/v1/transactions/:id/payment --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).payment-fm (5 handlers)
+[GIN-debug] GET    /api/v1/projects/:projectId/accounts --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).list-fm (5 handlers)
+[GIN-debug] POST   /api/v1/projects/:projectId/accounts --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).create-fm (5 handlers)
+[GIN-debug] GET    /api/v1/projects/:projectId/accounts/:id --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).get-fm (5 handlers)
+[GIN-debug] PATCH  /api/v1/projects/:projectId/accounts/:id --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).update-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/projects/:projectId/accounts/:id --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).delete-fm (5 handlers)
+[GIN-debug] GET    /api/v1/accounts          --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).listLookups-fm (5 handlers)
+[GIN-debug] GET    /api/v1/budgets/search    --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).search-fm (5 handlers)
+[GIN-debug] GET    /api/v1/budgets           --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).list-fm (5 handlers)
+[GIN-debug] POST   /api/v1/budgets           --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).create-fm (5 handlers)
+[GIN-debug] GET    /api/v1/budgets/:id       --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).get-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/budgets/:id       --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).update-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/budgets/:id       --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).delete-fm (5 handlers)
+[GIN-debug] GET    /api/v1/budgets/:id/items --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).listItems-fm (5 handlers)
+[GIN-debug] POST   /api/v1/budgets/:id/items --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).createItem-fm (5 handlers)
+[GIN-debug] GET    /api/v1/budgets/:id/items/:categoryId --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).getItem-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/budgets/:id/items/:categoryId --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).updateItem-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/budgets/:id/items/:categoryId --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).deleteItem-fm (5 handlers)
+[GIN-debug] GET    /api/v1/partners          --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/partner.(*Handler).list-fm (5 handlers)
+[GIN-debug] POST   /api/v1/partners          --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/partner.(*Handler).create-fm (5 handlers)
+[GIN-debug] GET    /api/v1/today             --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/reference.(*Handler).today-fm (5 handlers)
+[GIN-debug] GET    /api/v1/projects          --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/reference.(*Handler).listProjects-fm (5 handlers)
+[GIN-debug] GET    /api/v1/pages/visao-geral --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/page.(*Handler).visaoGeral-fm (5 handlers)
+[GIN-debug] POST   /api/v1/transactions/:id/attachments --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/attachment.(*Handler).create-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/transactions/:id/attachments/:attachmentId --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/attachment.(*Handler).delete-fm (5 handlers)
+[GIN-debug] GET    /api/v1/audit-log/search  --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/audit.(*Handler).search-fm (5 handlers)
+[GIN] 2026/11/19 - 22:59:10 | 200 |   5.97ms |             ::1 | GET      "/health"
+[GIN] 2026/11/19 - 22:59:20 | 201 |   8.03ms |   192.168.163.6 | POST     "/api/v1/projects/1/accounts"
+[GIN] 2026/11/19 - 22:59:20 | 201 |   5.99ms |   192.168.163.6 | POST     "/api/v1/categories"
+[GIN] 2026/11/19 - 22:59:20 | 201 |   4.72ms |   192.168.163.6 | POST     "/api/v1/categories"
+[GIN] 2026/11/19 - 22:59:20 | 200 | 63.083µs |             ::1 | GET      "/health"
+[GIN] 2026/11/19 - 22:59:23 | 200 |   4.98ms |   192.168.163.6 | GET      "/api/v1/today"
+[GIN] 2026/11/19 - 22:59:23 | 200 |   25.3ms |   192.168.163.6 | GET      "/api/v1/pages/visao-geral?month=2026-11"
+[GIN] 2026/11/19 - 22:59:24 | 200 |   4.32ms |   192.168.163.6 | GET      "/api/v1/audit-log/search"
+[GIN] 2026/11/19 - 22:59:28 | 200 |   9.59ms |   192.168.163.6 | GET      "/api/v1/projects"
+[GIN] 2026/11/19 - 22:59:28 | 200 |  18.15ms |   192.168.163.6 | GET      "/api/v1/accounts"
+[GIN] 2026/11/19 - 22:59:28 | 200 |  23.52ms |   192.168.163.6 | GET      "/api/v1/categories"
+[GIN] 2026/11/19 - 22:59:28 | 200 |  26.28ms |   192.168.163.6 | GET      "/api/v1/partners"
+[GIN] 2026/11/19 - 22:59:28 | 200 |  26.78ms |   192.168.163.6 | GET      "/api/v1/transactions/search?month=2026-11"
+[GIN] 2026/11/19 - 22:59:30 | 200 | 181.041µs |             ::1 | GET      "/health"
+[GIN] 2026/11/19 - 22:59:32 | 201 |    2.18s |   192.168.163.6 | POST     "/api/v1/transactions"
+[GIN] 2026/11/19 - 22:59:32 | 200 |    9.9ms |   192.168.163.6 | GET      "/api/v1/transactions/search?month=2026-11"
+[GIN] 2026/11/19 - 22:59:35 | 200 |  11.15ms |   192.168.163.6 | GET      "/api/v1/audit-log/search"
+[GIN] 2026/11/19 - 22:59:39 | 200 |  49.56ms |   192.168.163.6 | PUT      "/api/v1/transactions/1"
+[GIN] 2026/11/19 - 22:59:39 | 200 |   1.49ms |   192.168.163.6 | GET      "/api/v1/transactions/search?month=2026-11"
+[GIN] 2026/11/19 - 22:59:41 | 200 | 308.667µs |             ::1 | GET      "/health"
+[GIN] 2026/11/19 - 22:59:43 | 200 |   17.7ms |   192.168.163.6 | GET      "/api/v1/audit-log/search"
+[GIN] 2026/11/19 - 22:59:47 | 200 |  11.53ms |   192.168.163.6 | POST     "/api/v1/transactions/1/cancellation"
+[GIN] 2026/11/19 - 22:59:47 | 200 | 865.125µs |   192.168.163.6 | GET      "/api/v1/transactions/search?month=2026-11"
+[GIN] 2026/11/19 - 22:59:49 | 200 |   8.69ms |   192.168.163.6 | GET      "/api/v1/audit-log/search"
+[GIN] 2026/11/19 - 22:59:51 | 200 | 252.958µs |             ::1 | GET      "/health"
+[GIN] 2026/11/19 - 22:59:54 | 200 |    1.71s |   192.168.163.6 | DELETE   "/api/v1/transactions/1/cancellation"
+[GIN] 2026/11/19 - 22:59:54 | 200 |   1.25ms |   192.168.163.6 | GET      "/api/v1/audit-log/search"
+[GIN] 2026/11/19 - 22:59:57 | 200 |   3.79ms |   192.168.163.6 | GET      "/api/v1/transactions/pending/search?period=30d"
+[GIN] 2026/11/19 - 22:59:58 | 200 |  38.01ms |   192.168.163.6 | POST     "/api/v1/transactions/1/payment"
+[GIN] 2026/11/19 - 22:59:58 | 200 | 979.167µs |   192.168.163.6 | GET      "/api/v1/transactions/pending/search?period=30d"
+[GIN] 2026/11/19 - 23:00:00 | 200 |   1.57ms |   192.168.163.6 | GET      "/api/v1/audit-log/search"
+[GIN] 2026/11/19 - 23:00:01 | 200 | 120.416µs |             ::1 | GET      "/health"
+[GIN] 2026/11/19 - 23:00:04 | 200 | 758.94ms |   192.168.163.6 | GET      "/api/v1/transactions/search?month=2026-11"
+[GIN] 2026/11/19 - 23:00:05 | 201 |  13.06ms |   192.168.163.6 | POST     "/api/v1/transactions"
+[GIN] 2026/11/19 - 23:00:05 | 200 |   1.17ms |   192.168.163.6 | GET      "/api/v1/transactions/search?month=2026-11"
+[GIN] 2026/11/19 - 23:00:08 | 204 |  17.05ms |   192.168.163.6 | DELETE   "/api/v1/transactions/3?reason=Lan%C3%A7ado+em+duplicidade"
+[GIN] 2026/11/19 - 23:00:08 | 200 |   2.24ms |   192.168.163.6 | GET      "/api/v1/transactions/search?month=2026-11"
+[GIN] 2026/11/19 - 23:00:10 | 200 |   8.99ms |   192.168.163.6 | GET      "/api/v1/audit-log/search"
+[GIN] 2026/11/19 - 23:00:11 | 200 |  125.5µs |             ::1 | GET      "/health"
+[GIN] 2026/11/19 - 23:00:13 | 200 |  19.65ms |   192.168.163.6 | GET      "/api/v1/audit-log/search?action=excluido"
+[GIN] 2026/11/19 - 23:00:15 | 200 |  83.55ms |   192.168.163.6 | GET      "/api/v1/audit-log/search?search=licencas"
+[GIN] 2026/11/19 - 23:00:16 | 200 |  20.02ms |   192.168.163.6 | GET      "/api/v1/audit-log/search?from=2030-01-01&search=licencas"
+[GIN] 2026/11/19 - 23:00:16 | 200 |    3.9ms |   192.168.163.6 | GET      "/api/v1/audit-log/search?from=2030-01-01"
+[GIN] 2026/11/19 - 23:00:21 | 200 |   2.83ms |   192.168.163.6 | GET      "/api/v1/today"
+[GIN] 2026/11/19 - 23:00:21 | 200 |   5.15ms |   192.168.163.6 | GET      "/api/v1/pages/visao-geral?month=2026-11"
+[GIN] 2026/11/19 - 23:00:21 | 200 |   1.54ms |   192.168.163.6 | GET      "/api/v1/projects"
+[GIN] 2026/11/19 - 23:00:21 | 200 |   2.38ms |   192.168.163.6 | GET      "/api/v1/partners"
+[GIN] 2026/11/19 - 23:00:21 | 200 |   2.67ms |   192.168.163.6 | GET      "/api/v1/accounts"
+[GIN] 2026/11/19 - 23:00:21 | 200 |   3.59ms |   192.168.163.6 | GET      "/api/v1/categories"
+[GIN] 2026/11/19 - 23:00:21 | 200 |  14.42ms |   192.168.163.6 | GET      "/api/v1/transactions/search?month=2026-11"
+[GIN] 2026/11/19 - 23:00:21 | 200 | 64.958µs |             ::1 | GET      "/health"
+[GIN] 2026/11/19 - 23:00:22 | 200 |   27.5ms |   192.168.163.6 | PUT      "/api/v1/transactions/2"
+[GIN] 2026/11/19 - 23:00:22 | 200 |   2.74ms |   192.168.163.6 | GET      "/api/v1/transactions/search?month=2026-11"
+[GIN] 2026/11/19 - 23:00:24 | 200 |  24.22ms |   192.168.163.6 | GET      "/api/v1/audit-log/search"
+[GIN] 2026/11/19 - 23:00:27 | 200 |   6.06ms |   192.168.163.6 | GET      "/api/v1/audit-log/search?domain=gestao"
+[GIN] 2026/11/19 - 23:00:31 | 200 | 241.459µs |             ::1 | GET      "/health"
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/http.health (3 handlers)
+[GIN-debug] GET    /swagger/*any             --> github.com/swaggo/gin-swagger.CustomWrapHandler.func1 (3 handlers)
+[GIN-debug] GET    /api/v1/categories        --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category.(*Handler).list-fm (5 handlers)
+[GIN-debug] POST   /api/v1/categories        --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category.(*Handler).create-fm (5 handlers)
+[GIN-debug] GET    /api/v1/categories/:id    --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category.(*Handler).get-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/categories/:id    --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category.(*Handler).update-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/categories/:id    --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category.(*Handler).delete-fm (5 handlers)
+[GIN-debug] GET    /api/v1/transactions/search --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).search-fm (5 handlers)
+[GIN-debug] GET    /api/v1/transactions/pending/search --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).pendingSearch-fm (5 handlers)
+[GIN-debug] POST   /api/v1/transactions/pending/export.ics --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).exportICS-fm (5 handlers)
+[GIN-debug] GET    /api/v1/transactions      --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).list-fm (5 handlers)
+[GIN-debug] POST   /api/v1/transactions      --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).create-fm (5 handlers)
+[GIN-debug] GET    /api/v1/transactions/:id  --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).get-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/transactions/:id  --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).update-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/transactions/:id  --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).delete-fm (5 handlers)
+[GIN-debug] POST   /api/v1/transactions/:id/cancellation --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).cancel-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/transactions/:id/cancellation --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).reactivate-fm (5 handlers)
+[GIN-debug] POST   /api/v1/transactions/:id/payment --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/transaction.(*Handler).payment-fm (5 handlers)
+[GIN-debug] GET    /api/v1/projects/:projectId/accounts --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).list-fm (5 handlers)
+[GIN-debug] POST   /api/v1/projects/:projectId/accounts --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).create-fm (5 handlers)
+[GIN-debug] GET    /api/v1/projects/:projectId/accounts/:id --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).get-fm (5 handlers)
+[GIN-debug] PATCH  /api/v1/projects/:projectId/accounts/:id --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).update-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/projects/:projectId/accounts/:id --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).delete-fm (5 handlers)
+[GIN-debug] GET    /api/v1/accounts          --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account.(*Handler).listLookups-fm (5 handlers)
+[GIN-debug] GET    /api/v1/budgets/search    --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).search-fm (5 handlers)
+[GIN-debug] GET    /api/v1/budgets           --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).list-fm (5 handlers)
+[GIN-debug] POST   /api/v1/budgets           --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).create-fm (5 handlers)
+[GIN-debug] GET    /api/v1/budgets/:id       --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).get-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/budgets/:id       --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).update-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/budgets/:id       --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).delete-fm (5 handlers)
+[GIN-debug] GET    /api/v1/budgets/:id/items --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).listItems-fm (5 handlers)
+[GIN-debug] POST   /api/v1/budgets/:id/items --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).createItem-fm (5 handlers)
+[GIN-debug] GET    /api/v1/budgets/:id/items/:categoryId --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).getItem-fm (5 handlers)
+[GIN-debug] PUT    /api/v1/budgets/:id/items/:categoryId --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).updateItem-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/budgets/:id/items/:categoryId --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget.(*Handler).deleteItem-fm (5 handlers)
+[GIN-debug] GET    /api/v1/partners          --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/partner.(*Handler).list-fm (5 handlers)
+[GIN-debug] POST   /api/v1/partners          --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/partner.(*Handler).create-fm (5 handlers)
+[GIN-debug] GET    /api/v1/today             --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/reference.(*Handler).today-fm (5 handlers)
+[GIN-debug] GET    /api/v1/projects          --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/reference.(*Handler).listProjects-fm (5 handlers)
+[GIN-debug] GET    /api/v1/pages/visao-geral --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/page.(*Handler).visaoGeral-fm (5 handlers)
+[GIN-debug] POST   /api/v1/transactions/:id/attachments --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/attachment.(*Handler).create-fm (5 handlers)
+[GIN-debug] DELETE /api/v1/transactions/:id/attachments/:attachmentId --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/attachment.(*Handler).delete-fm (5 handlers)
+2026/11/19 23:00:35 financial-service listening on :8080
+[GIN-debug] GET    /api/v1/audit-log/search  --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/audit.(*Handler).search-fm (5 handlers)
+[GIN] 2026/11/19 - 23:00:35 | 200 |   5.49ms |   192.168.163.6 | GET      "/api/v1/today"
+[GIN] 2026/11/19 - 23:00:36 | 200 |  75.57ms |   192.168.163.6 | GET      "/api/v1/audit-log/search"
+[GIN] 2026/11/19 - 23:00:44 | 200 | 310.458µs |             ::1 | GET      "/health"
+[GIN] 2026/11/19 - 23:00:54 | 200 | 474.25µs |             ::1 | GET      "/health"

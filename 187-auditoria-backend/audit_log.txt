@@ -1,0 +1,15 @@
+ seq |   domain   | entity_type |   entity_id    |  action   |       actor_email        |              description              |             reason              | tem_antes | tem_depois 
+-----+------------+-------------+----------------+-----------+--------------------------+---------------------------------------+---------------------------------+-----------+------------
+   1 | gestao     | financiador | 12345678000190 | criado    | admin@example.com        | Instituto Horizonte                   |                                 | f         | t
+   2 | gestao     | projeto     | 1              | criado    | admin@example.com        | Tecnologia na Escola                  |                                 | f         | t
+   3 | financeiro | transaction | 1              | criado    | admin@example.com        | Licenças SaaS Ferramentas             |                                 | f         | t
+   4 | financeiro | transaction | 1              | editado   | admin@example.com        | Licenças SaaS Ferramentas             |                                 | t         | t
+   5 | financeiro | transaction | 1              | cancelado | admin@example.com        | Licenças SaaS Ferramentas             | Fornecedor reajustou o contrato | t         | t
+   6 | financeiro | transaction | 1              | reativado | admin@example.com        | Licenças SaaS Ferramentas             |                                 | t         | t
+   7 | financeiro | transaction | 2              | criado    | admin@example.com        | Licenças SaaS Ferramentas             |                                 | f         | t
+   8 | financeiro | transaction | 1              | pago      | admin@example.com        | Licenças SaaS Ferramentas             |                                 | t         | f
+   9 | financeiro | transaction | 3              | criado    | admin@example.com        | Coffee break — duplicado              |                                 | f         | t
+  10 | financeiro | transaction | 3              | excluido  | admin@example.com        | Coffee break — duplicado              | Lançado em duplicidade          | t         | f
+  11 | financeiro | transaction | 2              | editado   | ana.financeiro@mdca.test | Licenças SaaS — Ferramentas de gestão |                                 | t         | t
+(11 rows)
+

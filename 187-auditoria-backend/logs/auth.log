@@ -1,0 +1,86 @@
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/platform/http.health (3 handlers)
+2026/11/20 01:58:50 auth-service listening on :8082
+[GIN-debug] POST   /api/v1/register          --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/auth.(*Handler).register-fm (3 handlers)
+[GIN-debug] POST   /api/v1/login             --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/auth.(*Handler).login-fm (3 handlers)
+[GIN-debug] POST   /api/v1/logout            --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/auth.(*Handler).logout-fm (3 handlers)
+[GIN-debug] POST   /api/v1/refresh           --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/auth.(*Handler).refresh-fm (3 handlers)
+[GIN-debug] GET    /api/v1/me                --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/auth.(*Handler).me-fm (3 handlers)
+[GIN-debug] GET    /api/v1/users             --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/auth.(*Handler).listUsers-fm (3 handlers)
+[GIN-debug] GET    /api/v1/users/:id         --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/auth.(*Handler).getUser-fm (3 handlers)
+[GIN-debug] PATCH  /api/v1/users/:id/role    --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/auth.(*Handler).updateUserRole-fm (3 handlers)
+[GIN-debug] PATCH  /api/v1/users/:id/status  --> github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/auth.(*Handler).updateUserStatus-fm (3 handlers)
+[GIN-debug] GET    /swagger/*any             --> github.com/swaggo/gin-swagger.CustomWrapHandler.func1 (3 handlers)
+[GIN] 2026/11/20 - 01:59:00 | 200 |   3.63ms |             ::1 | GET      "/health"
+[GIN] 2026/11/20 - 01:59:10 | 200 |   3.55ms |             ::1 | GET      "/health"
+[GIN] 2026/11/20 - 01:59:20 | 200 | 192.417µs |             ::1 | GET      "/health"
+[GIN] 2026/11/20 - 01:59:20 | 200 |  72.34ms |   192.168.163.6 | POST     "/api/v1/login"
+[GIN] 2026/11/20 - 01:59:20 | 201 | 104.01ms |   192.168.163.6 | POST     "/api/v1/register"
+[GIN] 2026/11/20 - 01:59:20 | 200 |  329.5µs |   192.168.163.4 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:20 | 200 | 237.125µs |   192.168.163.4 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:20 | 200 | 248.458µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:20 | 200 | 200.459µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:20 | 200 | 194.333µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:23 | 200 |  63.28ms |   192.168.163.6 | POST     "/api/v1/login"
+[GIN] 2026/11/20 - 01:59:23 | 200 | 400.792µs |   192.168.163.6 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:23 | 200 | 746.667µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:23 | 200 | 320.791µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:24 | 200 |   1.44ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:28 | 200 |   5.57ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:28 | 200 |  12.52ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:28 | 200 |  12.59ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:28 | 200 |  12.92ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:28 | 200 |  16.07ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:30 | 200 |  220.5µs |             ::1 | GET      "/health"
+[GIN] 2026/11/20 - 01:59:30 | 200 |   6.13ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:32 | 200 |   1.53ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:35 | 200 |   1.26ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:39 | 200 |   2.67ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:39 | 200 | 299.25µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:40 | 200 | 428.584µs |             ::1 | GET      "/health"
+[GIN] 2026/11/20 - 01:59:43 | 200 |   4.33ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:47 | 200 |   1.61ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:47 | 200 | 255.125µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:49 | 200 |   1.72ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:50 | 200 | 185.916µs |             ::1 | GET      "/health"
+[GIN] 2026/11/20 - 01:59:53 | 200 |   3.51ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:54 | 200 | 273.167µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:57 | 200 |   1.06ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:58 | 200 | 266.458µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 01:59:58 | 200 | 340.375µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:00 | 200 | 117.125µs |             ::1 | GET      "/health"
+[GIN] 2026/11/20 - 02:00:00 | 200 | 413.416µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:04 | 200 | 754.61ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:05 | 200 | 289.459µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:05 | 200 | 297.083µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:08 | 200 |   5.49ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:08 | 200 | 388.084µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:10 | 200 |   2.39ms |             ::1 | GET      "/health"
+[GIN] 2026/11/20 - 02:00:10 | 200 |   1.02ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:13 | 200 |   8.76ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:14 | 200 | 760.666µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:16 | 200 |   4.23ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:16 | 200 |      2ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:20 | 200 | 319.041µs |             ::1 | GET      "/health"
+[GIN] 2026/11/20 - 02:00:21 | 200 |   55.1ms |   192.168.163.6 | POST     "/api/v1/login"
+[GIN] 2026/11/20 - 02:00:21 | 200 | 257.584µs |   192.168.163.6 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:21 | 200 | 573.666µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:21 | 200 | 271.583µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:21 | 200 | 886.917µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:21 | 200 | 307.209µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:21 | 200 |   2.32ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:21 | 200 | 320.875µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:21 | 200 | 88.333µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:22 | 200 |   8.06ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:22 | 200 | 452.542µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:24 | 200 |   6.12ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:27 | 200 |   2.29ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:30 | 200 | 223.584µs |             ::1 | GET      "/health"
+[GIN] 2026/11/20 - 02:00:32 | 200 |   5.15ms |   192.168.163.6 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:35 | 200 |   1.92ms |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:35 | 200 |    291µs |   192.168.163.5 | GET      "/api/v1/me"
+[GIN] 2026/11/20 - 02:00:40 | 200 | 342.083µs |             ::1 | GET      "/health"
+[GIN] 2026/11/20 - 02:00:50 | 200 | 291.542µs |             ::1 | GET      "/health"
