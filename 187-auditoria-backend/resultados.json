@@ -16,58 +16,91 @@
   },
   {
     "id": "C2",
-    "titulo": "Criar lançamento gera \"Criado\" com o admin como autor",
+    "titulo": "Criar lançamento gera \"Criado\"; o detalhe mostra cada campo como — → valor",
     "ok": true,
     "detalhes": {
       "linhas": [
-        "19/11/2026 22:59 admin admin@example.com Criado #1 Licenças SaaS Ferramentas —"
+        "19/11/2026 23:24 admin admin@example.com Criado #1 Licenças SaaS Ferramentas 8 campos Ver detalhes ›"
+      ],
+      "detalhe": [
+        "Descrição|—|Licenças SaaS Ferramentas",
+        "Tipo|—|Saída",
+        "Status|—|Pendente",
+        "Valor|—|R$ 4.320,00",
+        "Data|—|19/11/2026",
+        "Categoria|—|Serviços",
+        "Projeto|—|Tecnologia na Escola",
+        "Conta|—|Conta Projeto"
       ]
     }
   },
   {
     "id": "C3",
-    "titulo": "Editar mostra o que mudou (valor e categoria, pelo nome)",
+    "titulo": "Editar: a lista resume os campos e o detalhe mostra antes → depois (valor e categoria, pelo nome)",
     "ok": true,
     "detalhes": {
-      "primeira": "19/11/2026 22:59 admin admin@example.com Editado #1 Licenças SaaS Ferramentas Valor: R$ 4.320,00 → R$ 4.500,00 Categoria: Serviços → Licenças"
+      "primeira": "19/11/2026 23:24 admin admin@example.com Editado #1 Licenças SaaS Ferramentas Valor, Categoria Ver detalhes ›",
+      "detalhe": [
+        "Valor|R$ 4.320,00|R$ 4.500,00",
+        "Categoria|Serviços|Licenças"
+      ]
     }
   },
   {
     "id": "C4",
-    "titulo": "Cancelar grava o motivo",
+    "titulo": "Cancelar grava o motivo; o detalhe mostra Status: Pendente → Cancelado",
     "ok": true,
     "detalhes": {
-      "primeira": "19/11/2026 22:59 admin admin@example.com Cancelado #1 Licenças SaaS Ferramentas Motivo: Fornecedor reajustou o contrato"
+      "primeira": "19/11/2026 23:24 admin admin@example.com Cancelado #1 Licenças SaaS Ferramentas Motivo: Fornecedor reajustou o contrato Ver detalhes ›",
+      "detalhe": [
+        "Status|Pendente|Cancelado"
+      ]
     }
   },
   {
     "id": "C5",
-    "titulo": "Reativar gera \"Reativado\"",
+    "titulo": "Reativar gera \"Reativado\"; o detalhe mostra Status: Cancelado → Pendente",
     "ok": true,
     "detalhes": {
-      "primeira": "19/11/2026 22:59 admin admin@example.com Reativado #1 Licenças SaaS Ferramentas —"
+      "primeira": "19/11/2026 23:24 admin admin@example.com Reativado #1 Licenças SaaS Ferramentas Status Ver detalhes ›",
+      "detalhe": [
+        "Status|Cancelado|Pendente"
+      ]
     }
   },
   {
     "id": "C6",
-    "titulo": "Pagar em Pendências: \"Pago\" no pendente e \"Criado\" no lançamento gerado",
+    "titulo": "Pagar em Pendências: \"Pago\" (Status: Pendente → Pago) e \"Criado\" no lançamento gerado",
     "ok": true,
     "detalhes": {
       "primeiras": [
-        "19/11/2026 22:59 admin admin@example.com Pago #1 Licenças SaaS Ferramentas —",
-        "19/11/2026 22:59 admin admin@example.com Criado #2 Licenças SaaS Ferramentas —"
+        "19/11/2026 23:24 admin admin@example.com Pago #1 Licenças SaaS Ferramentas Status Ver detalhes ›",
+        "19/11/2026 23:24 admin admin@example.com Criado #2 Licenças SaaS Ferramentas 8 campos Ver detalhes ›"
+      ],
+      "detalhe": [
+        "Status|Pendente|Pago"
       ]
     }
   },
   {
     "id": "C7",
-    "titulo": "Excluir: some da lista, motivo na Auditoria, sem \"Restaurar\" (backend ainda exclui de vez)",
+    "titulo": "Excluir: some da lista, motivo na Auditoria, o detalhe mostra valor → —, sem \"Restaurar\"",
     "ok": true,
     "detalhes": {
       "saiu": true,
-      "primeira": "19/11/2026 23:00 admin admin@example.com Excluído #3 Coffee break — duplicado Motivo: Lançado em duplicidade",
+      "primeira": "19/11/2026 23:25 admin admin@example.com Excluído #3 Coffee break — duplicado Motivo: Lançado em duplicidade Ver detalhes ›",
       "botoesRestaurar": 0,
-      "aviso": "✕ Excluir lançamento Coffee break — duplicado — R$ 180,00. O registro sai da lista. A exclusão e o motivo ficam registrados na auditoria. Motivo Voltar Excluir fechar"
+      "aviso": "✕ Excluir lançamento Coffee break — duplicado — R$ 180,00. O registro sai da lista. A exclusão e o motivo ficam registrados na auditoria. Motivo Voltar Excluir fechar",
+      "detalhe": [
+        "Descrição|Coffee break — duplicado|—",
+        "Tipo|Saída|—",
+        "Status|Pendente|—",
+        "Valor|R$ 180,00|—",
+        "Data|19/11/2026|—",
+        "Categoria|Serviços|—",
+        "Projeto|Tecnologia na Escola|—",
+        "Conta|Conta Projeto|—"
+      ]
     }
   },
   {
@@ -91,10 +124,13 @@
   },
   {
     "id": "C9",
-    "titulo": "Outra usuária (finance): a edição sai com ela como autora",
+    "titulo": "Outra usuária (finance): a edição sai com ela como autora; detalhe pelo teclado",
     "ok": true,
     "detalhes": {
-      "primeira": "19/11/2026 23:00 ana.financeiro ana.financeiro@mdca.test Editado #2 Licenças SaaS — Ferramentas de gestão Descrição: Licenças SaaS Ferramentas → Licenças SaaS — Ferramentas de gestão"
+      "primeira": "19/11/2026 23:25 ana.financeiro ana.financeiro@mdca.test Editado #2 Licenças SaaS — Ferramentas de gestão Descrição Ver detalhes ›",
+      "detalhe": [
+        "Descrição|Licenças SaaS Ferramentas|Licenças SaaS — Ferramentas de gestão"
+      ]
     }
   },
   {

@@ -1,24 +1,37 @@
 Started server process [1]
 Waiting for application startup.
-{"event": "application_startup", "logger": "management_service.main", "level": "info", "timestamp": "2026-11-20T01:58:51.070287Z"}
+{"event": "application_startup", "logger": "management_service.main", "level": "info", "timestamp": "2026-11-20T02:23:34.968802Z"}
 Application startup complete.
 Uvicorn running on http://0.0.0.0:8081 (Press CTRL+C to quit)
-127.0.0.1:45944 - "GET /health HTTP/1.1" 200
-127.0.0.1:44690 - "GET /health HTTP/1.1" 200
-127.0.0.1:56028 - "GET /health HTTP/1.1" 200
-{"cnpj": "12345678000190", "event": "financiador_criado", "logger": "management_service.services.projeto", "level": "info", "timestamp": "2026-11-20T01:59:20.688115Z"}
-192.168.163.6:46732 - "POST /financiadores/ HTTP/1.1" 201
-{"projeto_id": 1, "event": "projeto_criado", "logger": "management_service.services.projeto", "level": "info", "timestamp": "2026-11-20T01:59:20.701302Z"}
-192.168.163.6:46740 - "POST /projetos/ HTTP/1.1" 201
-192.168.163.5:57154 - "GET /projetos/ HTTP/1.1" 200
-127.0.0.1:60846 - "GET /health HTTP/1.1" 200
-127.0.0.1:54486 - "GET /health HTTP/1.1" 200
-127.0.0.1:34434 - "GET /health HTTP/1.1" 200
-192.168.163.5:50170 - "GET /projetos/ HTTP/1.1" 200
-127.0.0.1:58942 - "GET /health HTTP/1.1" 200
-127.0.0.1:51364 - "GET /health HTTP/1.1" 200
-127.0.0.1:51218 - "GET /health HTTP/1.1" 200
-127.0.0.1:41786 - "GET /health HTTP/1.1" 200
-192.168.163.5:60066 - "GET /projetos/ HTTP/1.1" 200
-127.0.0.1:37676 - "GET /health HTTP/1.1" 200
-127.0.0.1:55444 - "GET /health HTTP/1.1" 200
+127.0.0.1:57230 - "GET /health HTTP/1.1" 200
+127.0.0.1:44984 - "GET /health HTTP/1.1" 200
+{"cnpj": "12345678000190", "event": "financiador_criado", "logger": "management_service.services.projeto", "level": "info", "timestamp": "2026-11-20T02:23:56.948372Z"}
+192.168.148.5:49620 - "POST /financiadores/ HTTP/1.1" 201
+{"projeto_id": 1, "event": "projeto_criado", "logger": "management_service.services.projeto", "level": "info", "timestamp": "2026-11-20T02:23:56.963286Z"}
+192.168.148.5:49626 - "POST /projetos/ HTTP/1.1" 201
+127.0.0.1:49970 - "GET /health HTTP/1.1" 200
+192.168.148.6:54782 - "GET /projetos/ HTTP/1.1" 200
+127.0.0.1:41392 - "GET /health HTTP/1.1" 200
+127.0.0.1:44156 - "GET /health HTTP/1.1" 200
+127.0.0.1:56964 - "GET /health HTTP/1.1" 200
+192.168.148.6:45148 - "GET /projetos/ HTTP/1.1" 200
+127.0.0.1:48022 - "GET /health HTTP/1.1" 200
+127.0.0.1:35520 - "GET /health HTTP/1.1" 200
+127.0.0.1:43788 - "GET /health HTTP/1.1" 200
+192.168.148.6:46726 - "GET /projetos/ HTTP/1.1" 200
+127.0.0.1:53578 - "GET /health HTTP/1.1" 200
+127.0.0.1:53394 - "GET /health HTTP/1.1" 200
+127.0.0.1:38506 - "GET /health HTTP/1.1" 200
+127.0.0.1:59112 - "GET /health HTTP/1.1" 200
+127.0.0.1:55816 - "GET /health HTTP/1.1" 200
+127.0.0.1:57908 - "GET /health HTTP/1.1" 200
+127.0.0.1:45814 - "GET /health HTTP/1.1" 200
+192.168.148.6:39070 - "GET /projetos/ HTTP/1.1" 200
+127.0.0.1:46080 - "GET /health HTTP/1.1" 200
+127.0.0.1:57260 - "GET /health HTTP/1.1" 200
+127.0.0.1:59506 - "GET /health HTTP/1.1" 200
+127.0.0.1:40454 - "GET /health HTTP/1.1" 200
+127.0.0.1:52048 - "GET /health HTTP/1.1" 200
+127.0.0.1:52206 - "GET /health HTTP/1.1" 200
+127.0.0.1:59632 - "GET /health HTTP/1.1" 200
+127.0.0.1:35536 - "GET /health HTTP/1.1" 200

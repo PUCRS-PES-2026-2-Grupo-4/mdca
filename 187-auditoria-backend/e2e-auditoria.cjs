@@ -104,6 +104,38 @@ async function textoDasLinhas(page) {
   const linhas = await page.locator('table tbody tr').allInnerTexts()
   return linhas.map((l) => l.replace(/ /g, ' ').replace(/\s+/g, ' ').trim()).filter((l) => !/Nenhum registro/i.test(l))
 }
+/**
+ * Clica no registro `indice` da lista e lê o detalhe: o texto do modal e cada linha
+ * da tabela "O que mudou" como `Campo|Antes|Depois`. Fecha com Esc (ou `teclado`: abre com Enter).
+ */
+async function abrirDetalhe(page, indice, { foto: nome, teclado = false } = {}) {
+  const linha = page.locator('table tbody tr').nth(indice)
+  await linha.scrollIntoViewIfNeeded()
+  await linha.hover()
+  await pausa(page, 400)
+  if (teclado) {
+    await linha.focus()
+    await pausa(page, 400)
+    await page.keyboard.press('Enter')
+  } else {
+    await linha.click()
+  }
+  const detalhe = page.getByTestId('detalhe-auditoria')
+  await detalhe.waitFor()
+  await pausa(page, 1800)
+  const texto = (await detalhe.innerText()).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim()
+  const mudancas = (
+    await detalhe.locator('tbody tr').evaluateAll((trs) =>
+      trs.map((tr) => [...tr.children].filter((c) => c.getAttribute('aria-hidden') !== 'true').map((c) => c.textContent.trim()).join('|')),
+    )
+  ).map((m) => m.replace(/\u00a0/g, ' '))
+  const restaurar = await detalhe.getByRole('button', { name: /^Restaurar/ }).count()
+  if (nome) await foto(page, nome)
+  await page.keyboard.press('Escape')
+  await detalhe.waitFor({ state: 'hidden' })
+  await pausa(page, 400)
+  return { texto, mudancas, restaurar }
+}
 const pilula = (page, nome) => page.getByRole('button', { name: new RegExp(`^${nome} \\(\\d+\\)$`) })
 async function acaoNaLinha(page, descricao, rotulo) {
   const linha = page.getByRole('listitem').filter({ hasText: descricao }).first()
@@ -186,21 +218,26 @@ async function main() {
   })
 
   // C2 — criar
-  await executar('C2', 'Criar lançamento gera "Criado" com o admin como autor', async () => {
+  await executar('C2', 'Criar lançamento gera "Criado"; o detalhe mostra cada campo como — → valor', async () => {
     await capitulo(page, 'C2 · Crio um lançamento pendente em Lançamentos…')
     await irPara(page, 'Lançamentos')
     await novoLancamento(page, { descricao: 'Licenças SaaS Ferramentas', centavos: '432000', categoria: 'Serviços' })
     await capitulo(page, 'C2 · …e a Auditoria registra quem criou')
     await irPara(page, 'Auditoria')
     const linhas = await textoDasLinhas(page)
-    registrar('C2', 'Criar lançamento gera "Criado" com o admin como autor',
-      linhas.length === 1 && /Criado/.test(linhas[0]) && /admin@example\.com/.test(linhas[0]) && /Licenças SaaS Ferramentas/.test(linhas[0]),
-      { linhas })
     await foto(page, 'C2')
+    await capitulo(page, 'C2 · Clico no registro: o detalhe mostra os campos criados (— → valor)')
+    const d = await abrirDetalhe(page, 0, { foto: 'C2-detalhe' })
+    registrar('C2', 'Criar lançamento gera "Criado"; o detalhe mostra cada campo como — → valor',
+      linhas.length === 1 && /Criado/.test(linhas[0]) && /admin@example\.com/.test(linhas[0]) && /Licenças SaaS Ferramentas/.test(linhas[0]) &&
+        /\d+ campos/.test(linhas[0]) &&
+        d.mudancas.includes('Descrição|—|Licenças SaaS Ferramentas') && d.mudancas.includes('Valor|—|R$ 4.320,00') &&
+        d.mudancas.includes('Categoria|—|Serviços') && d.mudancas.includes('Status|—|Pendente'),
+      { linhas, detalhe: d.mudancas })
   })
 
   // C3 — editar valor e categoria
-  await executar('C3', 'Editar mostra o que mudou (valor e categoria, pelo nome)', async () => {
+  await executar('C3', 'Editar: a lista resume os campos e o detalhe mostra antes → depois (valor e categoria, pelo nome)', async () => {
     await capitulo(page, 'C3 · Edito o valor e a categoria…')
     await irPara(page, 'Lançamentos')
     await acaoNaLinha(page, 'Licenças SaaS Ferramentas', 'Editar lançamento')
@@ -210,17 +247,19 @@ async function main() {
     await form(page).getByRole('button', { name: 'Salvar' }).click()
     await page.getByRole('dialog').waitFor({ state: 'hidden' }).catch(() => {})
     await pausa(page)
-    await capitulo(page, 'C3 · …e a Auditoria mostra cada campo: de → para')
+    await capitulo(page, 'C3 · …a lista resume os campos; o clique abre o antes → depois')
     await irPara(page, 'Auditoria')
     const linhas = await textoDasLinhas(page)
-    registrar('C3', 'Editar mostra o que mudou (valor e categoria, pelo nome)',
-      /Editado/.test(linhas[0]) && /Valor: R\$ 4\.320,00 → R\$ 4\.500,00/.test(linhas[0]) && /Categoria: Serviços → Licenças/.test(linhas[0]),
-      { primeira: linhas[0] })
     await foto(page, 'C3')
+    const d = await abrirDetalhe(page, 0, { foto: 'C3-detalhe' })
+    registrar('C3', 'Editar: a lista resume os campos e o detalhe mostra antes → depois (valor e categoria, pelo nome)',
+      /Editado/.test(linhas[0]) && /Valor, Categoria/.test(linhas[0]) && !/→/.test(linhas[0]) &&
+        d.mudancas.length === 2 && d.mudancas.includes('Valor|R$ 4.320,00|R$ 4.500,00') && d.mudancas.includes('Categoria|Serviços|Licenças'),
+      { primeira: linhas[0], detalhe: d.mudancas })
   })
 
   // C4 — cancelar com motivo
-  await executar('C4', 'Cancelar grava o motivo', async () => {
+  await executar('C4', 'Cancelar grava o motivo; o detalhe mostra Status: Pendente → Cancelado', async () => {
     await capitulo(page, 'C4 · Cancelo com motivo')
     await irPara(page, 'Lançamentos')
     await acaoNaLinha(page, 'Licenças SaaS Ferramentas', 'Cancelar lançamento')
@@ -229,25 +268,31 @@ async function main() {
     await pausa(page, 1200)
     await irPara(page, 'Auditoria')
     const linhas = await textoDasLinhas(page)
-    registrar('C4', 'Cancelar grava o motivo',
-      /Cancelado/.test(linhas[0]) && /Motivo: Fornecedor reajustou o contrato/.test(linhas[0]), { primeira: linhas[0] })
     await foto(page, 'C4')
+    const d = await abrirDetalhe(page, 0, { foto: 'C4-detalhe' })
+    registrar('C4', 'Cancelar grava o motivo; o detalhe mostra Status: Pendente → Cancelado',
+      /Cancelado/.test(linhas[0]) && /Motivo: Fornecedor reajustou o contrato/.test(linhas[0]) &&
+        /Motivo Fornecedor reajustou o contrato/i.test(d.texto) && d.mudancas.join() === 'Status|Pendente|Cancelado',
+      { primeira: linhas[0], detalhe: d.mudancas })
   })
 
   // C5 — reativar
-  await executar('C5', 'Reativar gera "Reativado"', async () => {
+  await executar('C5', 'Reativar gera "Reativado"; o detalhe mostra Status: Cancelado → Pendente', async () => {
     await capitulo(page, 'C5 · Reativo o lançamento cancelado')
     await irPara(page, 'Lançamentos')
     await acaoNaLinha(page, 'Licenças SaaS Ferramentas', 'Reativar')
     await pausa(page, 1200)
     await irPara(page, 'Auditoria')
     const linhas = await textoDasLinhas(page)
-    registrar('C5', 'Reativar gera "Reativado"', /Reativado/.test(linhas[0]) && /Licenças SaaS Ferramentas/.test(linhas[0]), { primeira: linhas[0] })
     await foto(page, 'C5')
+    const d = await abrirDetalhe(page, 0, { foto: 'C5-detalhe' })
+    registrar('C5', 'Reativar gera "Reativado"; o detalhe mostra Status: Cancelado → Pendente',
+      /Reativado/.test(linhas[0]) && /Licenças SaaS Ferramentas/.test(linhas[0]) && d.mudancas.join() === 'Status|Cancelado|Pendente',
+      { primeira: linhas[0], detalhe: d.mudancas })
   })
 
   // C6 — pagar a pendência
-  await executar('C6', 'Pagar em Pendências: "Pago" no pendente e "Criado" no lançamento gerado', async () => {
+  await executar('C6', 'Pagar em Pendências: "Pago" (Status: Pendente → Pago) e "Criado" no lançamento gerado', async () => {
     await capitulo(page, 'C6 · Em Pendências, marco como pago…')
     await irPara(page, 'Pendências')
     const item = page.locator('li', { hasText: 'Licenças SaaS Ferramentas' }).first()
@@ -258,15 +303,16 @@ async function main() {
     await capitulo(page, 'C6 · …a Auditoria registra o pagamento e o lançamento gerado')
     await irPara(page, 'Auditoria')
     const linhas = await textoDasLinhas(page)
-    registrar('C6', 'Pagar em Pendências: "Pago" no pendente e "Criado" no lançamento gerado',
-      /Pago/.test(linhas[0]) && /Criado/.test(linhas[1]) && linhas.slice(0, 2).every((l) => /Licenças SaaS Ferramentas/.test(l)) &&
-        !/Restaurar/.test(linhas[0]),
-      { primeiras: linhas.slice(0, 2) })
     await foto(page, 'C6')
+    const d = await abrirDetalhe(page, 0, { foto: 'C6-detalhe' })
+    registrar('C6', 'Pagar em Pendências: "Pago" (Status: Pendente → Pago) e "Criado" no lançamento gerado',
+      /Pago/.test(linhas[0]) && /Criado/.test(linhas[1]) && linhas.slice(0, 2).every((l) => /Licenças SaaS Ferramentas/.test(l)) &&
+        !/Restaurar/.test(linhas[0]) && d.mudancas.join() === 'Status|Pendente|Pago',
+      { primeiras: linhas.slice(0, 2), detalhe: d.mudancas })
   })
 
   // C7 — excluir com motivo (exclusão ainda definitiva: sem promessa de restaurar, sem botão)
-  await executar('C7', 'Excluir: some da lista, motivo na Auditoria, sem "Restaurar" (backend ainda exclui de vez)', async () => {
+  await executar('C7', 'Excluir: some da lista, motivo na Auditoria, o detalhe mostra valor → —, sem "Restaurar"', async () => {
     await capitulo(page, 'C7 · Excluo um lançamento duplicado…')
     await irPara(page, 'Lançamentos')
     await novoLancamento(page, { descricao: 'Coffee break — duplicado', centavos: '18000', categoria: 'Serviços' })
@@ -277,16 +323,19 @@ async function main() {
     await page.getByRole('dialog').getByLabel('Motivo').pressSequentially('Lançado em duplicidade', { delay: 20 })
     await page.getByRole('button', { name: 'Excluir', exact: true }).click()
     await pausa(page, 1200)
-    const saiu = (await page.getByRole('listitem').filter({ hasText: 'Coffee break — duplicado' }).count()) === 0
+    const saiu = await page.getByRole('listitem').filter({ hasText: 'Coffee break — duplicado' }).first()
+      .waitFor({ state: 'detached', timeout: 10000 }).then(() => true).catch(() => false)
     await capitulo(page, 'C7 · …a exclusão fica na Auditoria com o motivo')
     await irPara(page, 'Auditoria')
     const linhas = await textoDasLinhas(page)
     const botoes = await page.getByRole('button', { name: /^Restaurar/ }).count()
-    registrar('C7', 'Excluir: some da lista, motivo na Auditoria, sem "Restaurar" (backend ainda exclui de vez)',
-      saiu && /Excluído/.test(linhas[0]) && /Motivo: Lançado em duplicidade/.test(linhas[0]) && botoes === 0 &&
-        /ficam registrados na auditoria/.test(aviso) && !/restaurado/.test(aviso),
-      { saiu, primeira: linhas[0], botoesRestaurar: botoes, aviso })
     await foto(page, 'C7')
+    const d = await abrirDetalhe(page, 0, { foto: 'C7-detalhe' })
+    registrar('C7', 'Excluir: some da lista, motivo na Auditoria, o detalhe mostra valor → —, sem "Restaurar"',
+      saiu && /Excluído/.test(linhas[0]) && /Motivo: Lançado em duplicidade/.test(linhas[0]) && botoes === 0 && d.restaurar === 0 &&
+        /ficam registrados na auditoria/.test(aviso) && !/restaurado/.test(aviso) &&
+        d.mudancas.includes('Descrição|Coffee break — duplicado|—') && d.mudancas.includes('Valor|R$ 180,00|—'),
+      { saiu, primeira: linhas[0], botoesRestaurar: botoes + d.restaurar, aviso, detalhe: d.mudancas })
   })
 
   // C8 — filtros
@@ -316,7 +365,7 @@ async function main() {
   })
 
   // C9 — outra usuária (papel finance)
-  await executar('C9', 'Outra usuária (finance): a edição sai com ela como autora', async () => {
+  await executar('C9', 'Outra usuária (finance): a edição sai com ela como autora; detalhe pelo teclado', async () => {
     await capitulo(page, 'C9 · Entro como Ana (papel finance) e edito a descrição')
     await sair(page)
     await entrar(page, ANA)
@@ -330,11 +379,13 @@ async function main() {
     await pausa(page)
     await irPara(page, 'Auditoria')
     const linhas = await textoDasLinhas(page)
-    registrar('C9', 'Outra usuária (finance): a edição sai com ela como autora',
-      /Editado/.test(linhas[0]) && /ana\.financeiro@mdca\.test/.test(linhas[0]) &&
-        /Descrição: Licenças SaaS Ferramentas → Licenças SaaS — Ferramentas de gestão/.test(linhas[0]),
-      { primeira: linhas[0] })
     await foto(page, 'C9')
+    await capitulo(page, 'C9 · Abro o detalhe pelo teclado (Enter) e fecho com Esc')
+    const d = await abrirDetalhe(page, 0, { foto: 'C9-detalhe', teclado: true })
+    registrar('C9', 'Outra usuária (finance): a edição sai com ela como autora; detalhe pelo teclado',
+      /Editado/.test(linhas[0]) && /ana\.financeiro@mdca\.test/.test(linhas[0]) && /ana\.financeiro@mdca\.test/.test(d.texto) &&
+        d.mudancas.join() === 'Descrição|Licenças SaaS Ferramentas|Licenças SaaS — Ferramentas de gestão',
+      { primeira: linhas[0], detalhe: d.mudancas })
   })
 
   // C10 — gestão: as escritas do management-service caem na mesma tabela, com autor
