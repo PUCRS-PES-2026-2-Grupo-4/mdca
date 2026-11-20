@@ -4,6 +4,7 @@ package audit
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"net/http"
 	"strconv"
@@ -145,26 +146,33 @@ func (h *Handler) search(c *gin.Context) {
 	c.JSON(http.StatusOK, SearchResponseDTO{Entries: matched, Count: len(matched), Totals: totals})
 }
 
-// entries turns rows into the contract shape. An editado whose visible
-// fields did not change (e.g. a budget delete nulling budget_id) is dropped.
+// entries turns rows into the contract shape. Every action carries its
+// field diff: criado is "— → value", excluido "value → —", and pago, whose
+// pending row is consumed by the payment, shows the status it was paid from.
+// An editado whose visible fields did not change (e.g. a budget delete
+// nulling budget_id) is dropped.
 func (h *Handler) entries(ctx context.Context, domain string, rows []Row) ([]EntryDTO, error) {
 	type images struct{ before, after snapshot }
 	parsed := make([]images, len(rows))
-	var edited []snapshot
+	var all []snapshot
 	for i, row := range rows {
-		parsed[i] = images{parseSnapshot(row.Before), parseSnapshot(row.After)}
-		if row.Action == "editado" {
-			edited = append(edited, parsed[i].before, parsed[i].after)
+		before, after := parseSnapshot(row.Before), parseSnapshot(row.After)
+		if row.Action == "pago" && after == nil && before != nil {
+			after = paidImage(before)
 		}
+		parsed[i] = images{before, after}
+		all = append(all, before, after)
 	}
 
 	var refs Refs
-	if domain == "financeiro" && len(edited) > 0 {
-		categories, accounts, partners := referencedIDs(edited...)
-		var err error
-		refs, err = h.store.Refs(ctx, categories, accounts, partners)
-		if err != nil {
-			return nil, err
+	if domain == "financeiro" && len(all) > 0 {
+		categories, accounts, partners := referencedIDs(all...)
+		if len(categories)+len(accounts)+len(partners) > 0 {
+			var err error
+			refs, err = h.store.Refs(ctx, categories, accounts, partners)
+			if err != nil {
+				return nil, err
+			}
 		}
 		if len(accounts) > 0 && h.projects != nil {
 			refs.Projects = h.projects.Names(ctx)
@@ -173,16 +181,14 @@ func (h *Handler) entries(ctx context.Context, domain string, rows []Row) ([]Ent
 
 	out := make([]EntryDTO, 0, len(rows))
 	for i, row := range rows {
-		changes := []Change{}
-		if row.Action == "editado" {
-			if row.EntityType == "transaction" {
-				changes = TransactionChanges(parsed[i].before, parsed[i].after, refs)
-			} else {
-				changes = GenericChanges(parsed[i].before, parsed[i].after)
-			}
-			if len(changes) == 0 {
-				continue
-			}
+		var changes []Change
+		if row.EntityType == "transaction" {
+			changes = TransactionChanges(parsed[i].before, parsed[i].after, refs)
+		} else {
+			changes = GenericChanges(parsed[i].before, parsed[i].after)
+		}
+		if row.Action == "editado" && len(changes) == 0 {
+			continue
 		}
 		var transactionID int64
 		if row.EntityID != nil {
@@ -208,6 +214,17 @@ func (h *Handler) entries(ctx context.Context, domain string, rows []Row) ([]Ent
 		})
 	}
 	return out, nil
+}
+
+// paidImage is the pending row as it would read once paid: only the status
+// moves, so the diff says "status: pendente → pago" instead of a deletion.
+func paidImage(before snapshot) snapshot {
+	after := make(snapshot, len(before))
+	for column, value := range before {
+		after[column] = value
+	}
+	after["status"] = json.RawMessage(`"pago"`)
+	return after
 }
 
 func deref(s *string) string {
