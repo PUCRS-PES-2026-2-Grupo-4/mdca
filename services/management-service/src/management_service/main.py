@@ -1,7 +1,7 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -18,6 +18,7 @@ from management_service.api import (
     responsabilidade_router,
     responsavel_router,
 )
+from management_service.core.audit import audit_actor
 from management_service.core.config import settings
 from management_service.core.exceptions import (
     ManagementServiceError,
@@ -42,6 +43,7 @@ app = FastAPI(
     description="API para gerenciamento de educandos, funcionários, projetos e atividades",
     version="1.0.0",
     lifespan=lifespan,
+    dependencies=[Depends(audit_actor)],
 )
 
 app.add_middleware(

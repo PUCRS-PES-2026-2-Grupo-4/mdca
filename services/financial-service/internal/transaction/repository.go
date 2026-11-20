@@ -11,6 +11,7 @@ import (
 	"github.com/uptrace/bun/driver/pgdriver"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/audit"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/date"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/storage"
 )
@@ -56,6 +57,9 @@ type Store interface {
 	ReassignAttachments(ctx context.Context, fromTxID, toTxID int64) error
 	ListByProjects(ctx context.Context, projectIDs []int64) ([]finance.TxRow, error)
 	Transaction(ctx context.Context, fn func(Store) error) error
+	// SetAudit describes the writes that follow for the audit trigger; call
+	// it inside Transaction.
+	SetAudit(ctx context.Context, a audit.Context) error
 }
 
 type Repository struct {
@@ -325,6 +329,13 @@ func (r *Repository) Transaction(ctx context.Context, fn func(Store) error) erro
 		repo := &Repository{db: tx, urls: r.urls}
 		return fn(repo)
 	})
+}
+
+func (r *Repository) SetAudit(ctx context.Context, a audit.Context) error {
+	if err := audit.Apply(ctx, r.db, a); err != nil {
+		return fmt.Errorf("set audit context: %w", err)
+	}
+	return nil
 }
 
 func toTxRow(t Transaction) finance.TxRow {

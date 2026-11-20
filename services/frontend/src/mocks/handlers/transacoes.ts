@@ -90,7 +90,7 @@ export const transacoes = [
     try {
       const dados = validarTransactionInput(await request.json().catch(() => null))
       const criada = db.transacoes.inserir({ ...dados, cancelReason: null })
-      registrarAuditoria(request, 'criado', criada)
+      registrarAuditoria(request, 'criado', criada, { changes: mudancasEntre(null, criada) })
 
       return HttpResponse.json(paraTransactionDetail(criada), { status: 201 })
     } catch (falha) {
@@ -131,7 +131,7 @@ export const transacoes = [
       return recusar(falha)
     }
     db.transacoes.excluir(atual.id)
-    registrarAuditoria(request, 'excluido', atual, { reason: motivo })
+    registrarAuditoria(request, 'excluido', atual, { reason: motivo, changes: mudancasEntre(atual, null) })
 
     return new HttpResponse(null, { status: 204 })
   }),
@@ -147,7 +147,7 @@ export const transacoes = [
       const corpo = (await request.json().catch(() => null)) as { reason?: unknown } | null
       const motivo = motivoObrigatorio(corpo?.reason)
       const cancelada = db.transacoes.atualizar(atual.id, { status: 'cancelado', cancelReason: motivo })
-      registrarAuditoria(request, 'cancelado', cancelada!, { reason: motivo })
+      registrarAuditoria(request, 'cancelado', cancelada!, { reason: motivo, changes: mudancasEntre(atual, cancelada!) })
 
       return HttpResponse.json(paraTransactionDetail(cancelada!))
     } catch (falha) {
@@ -164,7 +164,7 @@ export const transacoes = [
     if (atual.status !== 'cancelado') return erro(409, 'Lançamento não está cancelado.')
 
     const reativada = db.transacoes.atualizar(atual.id, { status: 'pendente', cancelReason: null })
-    registrarAuditoria(request, 'reativado', reativada!)
+    registrarAuditoria(request, 'reativado', reativada!, { changes: mudancasEntre(atual, reativada!) })
 
     return HttpResponse.json(paraTransactionDetail(reativada!))
   }),
@@ -174,7 +174,7 @@ export const transacoes = [
 
     const restaurada = db.transacoes.restaurar(Number(params.id))
     if (!restaurada) return erro(404, 'Lançamento excluído não encontrado.')
-    registrarAuditoria(request, 'restaurado', restaurada)
+    registrarAuditoria(request, 'restaurado', restaurada, { changes: mudancasEntre(null, restaurada) })
 
     return HttpResponse.json(paraTransactionDetail(restaurada))
   }),
@@ -194,7 +194,9 @@ export const transacoes = [
       return erro(400, 'date inválida. Use yyyy-mm-dd.')
     }
 
-    registrarAuditoria(request, 'pago', pendente)
+    registrarAuditoria(request, 'pago', pendente, {
+      changes: mudancasEntre(pendente, { ...pendente, status: 'pago' }),
+    })
     const pagamento = registrarPagamento(pendente, data)
     const paga = db.transacoes.inserir(pagamento.paga)
     let restante: LinhaTransacao | undefined

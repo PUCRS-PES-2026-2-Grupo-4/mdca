@@ -6,6 +6,7 @@ import (
 	_ "github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/docs"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/account"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/attachment"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/audit"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/budget"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/category"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/auth"
@@ -56,6 +57,7 @@ func NewRouter(
 	reference.NewHandler(resolver).RegisterRoutes(api)
 	page.NewHandler(page.NewRepository(db), resolver).RegisterRoutes(api)
 	attachment.NewHandler(attachment.NewRepository(db), objects).RegisterRoutes(api)
+	audit.NewHandler(audit.NewRepository(db), resolver).RegisterRoutes(api)
 
 	return router
 }
