@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,7 +75,7 @@ func sampleRows() []Row {
 			Seq: 1, CreatedAt: at("2026-08-24T12:00:00Z"), EntityType: "transaction", EntityID: ptr("12"),
 			Action: "excluido", ActorID: ptr(int64(1)), ActorName: ptr("admin"), ActorEmail: ptr("admin@mdca.org"),
 			Description: ptr("Doação mensal — Ação"), Reason: ptr("duplicado"),
-			Before: []byte(`{"id":12}`), Deleted: true,
+			Before: []byte(`{"id":12,"description":"Doação mensal — Ação","amount":180}`), Deleted: true,
 		},
 	}
 }
@@ -107,7 +108,8 @@ func TestSearchShapesTheContract(t *testing.T) {
 		}
 	}
 	deleted := body.Entries[1]
-	if !deleted.Transaction.Deleted || *deleted.Reason != "duplicado" || len(deleted.Changes) != 0 {
+	if !deleted.Transaction.Deleted || *deleted.Reason != "duplicado" || len(deleted.Changes) != 2 ||
+		deleted.Changes[0].Field != "description" || deleted.Changes[1].To != nil || *deleted.Changes[1].From != "180.00" {
 		t.Fatalf("unexpected delete entry: %+v", deleted)
 	}
 	if body.Totals["editado"] != 1 || body.Totals["excluido"] != 1 || body.Totals["pago"] != 0 {
@@ -149,5 +151,39 @@ func TestGenericChangesUseColumnNames(t *testing.T) {
 	)
 	if len(changes) != 2 || changes[0].Field != "ativo" || *changes[1].To != "Ana Souza" {
 		t.Fatalf("got %+v", changes)
+	}
+}
+
+func TestEveryActionCarriesItsDiff(t *testing.T) {
+	rows := []Row{
+		{
+			Seq: 2, CreatedAt: at("2026-08-25T13:00:00Z"), EntityType: "transaction", EntityID: ptr("5"),
+			Action: "pago", Description: ptr("Luz"),
+			Before: []byte(`{"id":5,"description":"Luz","status":"pendente","amount":90}`),
+		},
+		{
+			Seq: 1, CreatedAt: at("2026-08-25T12:00:00Z"), EntityType: "transaction", EntityID: ptr("5"),
+			Action: "criado", Description: ptr("Luz"),
+			After: []byte(`{"id":5,"description":"Luz","status":"pendente","amount":90,"category_id":1,"notes":null}`),
+		},
+	}
+	_, body := search(t, &fakeStore{rows: rows}, "")
+	if body.Count != 2 {
+		t.Fatalf("got %+v", body.Entries)
+	}
+	paid := body.Entries[0].Changes
+	if len(paid) != 1 || paid[0].Field != "status" || *paid[0].From != "pendente" || *paid[0].To != "pago" {
+		t.Fatalf("pago: %+v", paid)
+	}
+	created := body.Entries[1].Changes
+	fields := []string{}
+	for _, c := range created {
+		if c.From != nil {
+			t.Fatalf("criado has a before: %+v", c)
+		}
+		fields = append(fields, c.Field)
+	}
+	if strings.Join(fields, ",") != "description,status,amount,category" || *created[3].To != "Serviços" {
+		t.Fatalf("criado: %v %+v", fields, created)
 	}
 }
