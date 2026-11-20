@@ -23,29 +23,18 @@ import SearchField from '../../../components/inputs/search-field/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
 import { useDebouncedValue } from '../../../lib/use-debounced-value.ts'
-import { ACOES, dataHora, descreverMudanca } from './apresentacao.ts'
+import { ACOES, dataHora, resumir } from './apresentacao.ts'
+import DetalheDoRegistro from './detalhe.tsx'
 import './styles.css'
 
 const ACAO = Object.fromEntries(ACOES.map((acao) => [acao.value, acao])) as Record<AcaoDeAuditoria, (typeof ACOES)[number]>
-
-function Detalhes({ registro }: { registro: RegistroDeAuditoria }) {
-  if (registro.motivo) return <span>Motivo: {registro.motivo}</span>
-  if (registro.mudancas.length === 0) return <span className="text-base-content/40">—</span>
-
-  return (
-    <ul className="space-y-0.5">
-      {registro.mudancas.map((mudanca) => (
-        <li key={mudanca.campo}>{descreverMudanca(mudanca)}</li>
-      ))}
-    </ul>
-  )
-}
 
 function FinanceiroAuditoria() {
   const [acoes, setAcoes] = useState<AcaoDeAuditoria[]>([])
   const [busca, setBusca] = useState('')
   const [de, setDe] = useState('')
   const [ate, setAte] = useState('')
+  const [aberto, setAberto] = useState<RegistroDeAuditoria | null>(null)
   const buscaAtrasada = useDebouncedValue(busca)
   const queryClient = useQueryClient()
   const { showToast } = useToast()
@@ -61,6 +50,7 @@ function FinanceiroAuditoria() {
   const restaurar = useMutation({
     mutationFn: (registro: RegistroDeAuditoria) => restaurarLancamento(registro.lancamento.id),
     onSuccess: async (lancamento) => {
+      setAberto(null)
       await invalidarFinanceiro(queryClient)
       showToast(`"${lancamento.descricao}" voltou para os lançamentos.`)
     },
@@ -116,37 +106,21 @@ function FinanceiroAuditoria() {
       key: 'detalhes',
       header: 'Detalhes/Motivo',
       render: (registro) => (
-        <div className="text-sm">
-          <Detalhes registro={registro} />
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span className={registro.mudancas.length === 0 && !registro.motivo ? 'text-base-content/40' : 'line-clamp-1'}>
+            {resumir(registro)}
+          </span>
+          <span className="shrink-0 text-xs font-medium text-secondary" aria-hidden="true">
+            Ver detalhes ›
+          </span>
         </div>
       ),
-    },
-    {
-      key: 'restaurar',
-      header: <span className="sr-only">Ações</span>,
-      align: 'right',
-      render: (registro) =>
-        RESTAURACAO_DISPONIVEL &&
-        registro.acao === 'excluido' &&
-        registro.lancamento.excluido && (
-          <Button
-            size="sm"
-            variant="outline"
-            color="secondary"
-            loading={restaurar.isPending && restaurar.variables?.id === registro.id}
-            disabled={restaurar.isPending}
-            onClick={() => restaurar.mutate(registro)}
-            aria-label={`Restaurar ${registro.lancamento.descricao}`}
-          >
-            Restaurar
-          </Button>
-        ),
     },
   ]
 
   return (
     <div className="flex flex-col gap-6 p-6 md:p-8 max-w-7xl mx-auto">
-      <PageHeader title="Auditoria" subtitle="Quem fez o quê nos lançamentos, e quando." />
+      <PageHeader title="Auditoria" subtitle="Quem fez o quê nos lançamentos, e quando. Clique num registro para ver o antes → depois." />
 
       <FilterBar activeCount={ativos} onClear={limpar}>
         <SearchField
@@ -189,6 +163,7 @@ function FinanceiroAuditoria() {
             columns={colunas}
             rows={data?.registros ?? []}
             getRowId={(registro) => registro.id}
+            onRowClick={setAberto}
             loading={isPending}
             emptyMessage={ativos > 0 ? 'Nenhum registro com esses filtros.' : 'Nenhum registro ainda.'}
             emptyAction={
@@ -201,6 +176,29 @@ function FinanceiroAuditoria() {
           />
         </Card>
       )}
+
+      <DetalheDoRegistro
+        registro={aberto}
+        onClose={() => setAberto(null)}
+        acoes={
+          aberto &&
+          RESTAURACAO_DISPONIVEL &&
+          aberto.acao === 'excluido' &&
+          aberto.lancamento.excluido && (
+            <Button
+              size="sm"
+              variant="outline"
+              color="secondary"
+              loading={restaurar.isPending}
+              disabled={restaurar.isPending}
+              onClick={() => restaurar.mutate(aberto)}
+              aria-label={`Restaurar ${aberto.lancamento.descricao}`}
+            >
+              Restaurar
+            </Button>
+          )
+        }
+      />
     </div>
   )
 }

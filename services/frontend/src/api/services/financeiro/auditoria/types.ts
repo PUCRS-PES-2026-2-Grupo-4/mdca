@@ -15,8 +15,9 @@ export type CampoAuditado =
   | 'recorrencia'
 
 /**
- * Um campo alterado numa edição. Os valores chegam como texto: `valor` em decimal
- * (`"4320.00"`), `data` em ISO e as referências já pelo nome.
+ * Um campo que a ação mudou, em toda ação: no criado `de` é `null`, no excluído `para`.
+ * Os valores chegam como texto: `valor` em decimal (`"4320.00"`), `data` em ISO e as
+ * referências já pelo nome.
  */
 export type Mudanca = {
   campo: CampoAuditado
@@ -39,7 +40,7 @@ export type RegistroDeAuditoria = {
   }
   /** Motivo de cancelar ou excluir. */
   motivo: string | null
-  /** Só em `editado`. */
+  /** Antes → depois de cada campo que a ação mudou. */
   mudancas: Mudanca[]
 }
 
