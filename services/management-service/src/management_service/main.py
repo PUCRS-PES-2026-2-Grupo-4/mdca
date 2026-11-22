@@ -9,6 +9,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from management_service.api import (
     atividades_router,
+    auditoria_router,
     educandos_router,
     financiadores_router,
     funcionarios_router,
@@ -119,6 +120,7 @@ app.include_router(projeto_router)
 app.include_router(participacao_projeto_router)
 app.include_router(atividades_router)
 app.include_router(participacao_atividade_router)
+app.include_router(auditoria_router)
 
 
 if __name__ == "__main__":

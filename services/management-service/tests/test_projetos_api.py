@@ -135,7 +135,7 @@ class TestProjetosAPI:
     def test_deletar_inexistente_responde_404(self, mock_deletar: MagicMock, client: TestClient) -> None:
         mock_deletar.side_effect = NotFoundError("Projeto", "99")
 
-        response = client.delete("/projetos/99")
+        response = client.delete("/projetos/99", params={"reason": "teste"})
 
         assert response.status_code == 404
         assert response.json() == {"error": "Projeto não encontrado: 99"}
@@ -170,6 +170,6 @@ class TestFinanciadoresAPI:
     def test_deletar_com_projetos_responde_409(self, mock_deletar: MagicMock, client: TestClient) -> None:
         mock_deletar.side_effect = ConflictError("Financiador", "12345678000190", "Há projetos vinculados.")
 
-        response = client.delete("/financiadores/12345678000190")
+        response = client.delete("/financiadores/12345678000190", params={"reason": "teste"})
 
         assert response.status_code == 409
