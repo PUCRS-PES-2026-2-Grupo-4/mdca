@@ -68,7 +68,7 @@ func tag(name string) gin.HandlerFunc {
 
 func TestSwaggerDocumentsAllRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router := NewRouter(nil, "").(*gin.Engine)
+	router := NewRouter(nil, nil, "", nil).(*gin.Engine)
 
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/swagger/doc.json", nil))
