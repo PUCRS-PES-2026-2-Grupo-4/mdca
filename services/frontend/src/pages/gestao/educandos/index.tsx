@@ -1,38 +1,36 @@
 import './styles.css'
 import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import Card from '../../../components/cards/card/index.tsx'
 import { Modal } from '../../../components/modals/modal/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
+import ChipGroup from '../../../components/filters/chip-group'
 import Select from '../../../components/inputs/select/index.tsx'
 import TextField from '../../../components/inputs/text-field/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
 import StatusBadge, { type StatusBadgeColor } from '../../../components/badges/status-badge/index.tsx'
+import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
-import ThemeToggle from '../../../components/toggles/theme-toggle/index.tsx'
-import { useTheme } from '../../../lib/use-theme.ts'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import FilterMenu from '../../../components/filters/filter-menu/index.tsx'
+import { useToast } from '../../../components/feedback/toast/toast-context.ts'
+import { mensagemDeErro } from '../../../api/client/index.ts'
+import { educandosQueryOptions } from '../../../api/services/gestao/educandos/listar-educandos.ts'
+import { criarEducando } from '../../../api/services/gestao/educandos/criar-educandos.ts'
+import { atualizarEducando, paraEntrada } from '../../../api/services/gestao/educandos/atualizar-educandos.ts'
+import type {
+  AtualizarEducando,
+  Educando,
+  ResponsavelInput,
+  StatusEducando,
+} from '../../../api/services/gestao/educandos/types.ts'
+import { projetosQueryOptions } from '../../../api/services/gestao/projetos/listar-projetos.ts'
+import { invalidarGestao } from '../../../api/services/gestao/invalidar.ts'
+import { formatarCpf } from '../../../lib/format.ts'
 
-
-
-type StatusEducandos = 'ativo' | 'inativo'
-
-type Educando = {
-  id: number
-  nome: string
-  dataNascimento: string // AAAA-MM-DD
-  projeto: string
-  responsavelNome: string
-  parentesco: string
-  contato: string
-  ingresso: string // AAAA-MM-DD
-  status: StatusEducandos
-  observacoes?: string
-}
-
-const statusConfig: Record<StatusEducandos, { label: string; color: StatusBadgeColor }> = {
+const statusConfig: Record<StatusEducando, { label: string; color: StatusBadgeColor }> = {
   ativo: { label: 'Ativo', color: 'info' },
   inativo: { label: 'Inativo', color: 'error' },
 }
@@ -52,58 +50,53 @@ const faixaEtariaOptions = faixasEtarias.map(({ value, label }) => ({ value, lab
 function normalizarTexto(texto: string): string {
   return texto
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
 }
 
-const parentescoOptions = ['Mãe', 'Pai', 'Avó', 'Avô', 'Tia', 'Tio', 'Outro'].map((valor) => ({
-  value: valor,
-  label: valor,
-}))
+const parentescos = ['Mãe', 'Pai', 'Avó', 'Avô', 'Tia', 'Tio', 'Outro']
 
-// Mock local dos projetos existentes, só para preencher o campo "Projeto".
-const projetosDisponiveis = [
-  { value: '', label: 'Selecione um projeto' },
-  { value: 'Reforço Escolar', label: 'Reforço Escolar' },
-  { value: 'Futsal Comunitário', label: 'Futsal Comunitário' },
-  { value: 'Oficina de Teatro', label: 'Oficina de Teatro' },
-  { value: 'Inclusão Digital', label: 'Inclusão Digital' },
-  { value: 'Saúde em Movimento', label: 'Saúde em Movimento' },
-]
+// O vínculo é texto livre no backend: um valor fora da lista entra como opção para não sumir do select.
+function parentescoOptions(atual: string) {
+  const valores = atual && !parentescos.includes(atual) ? [...parentescos, atual] : parentescos
+  return valores.map((valor) => ({ value: valor, label: valor }))
+}
 
-// Mock local só para a tela funcionar antes de existir a API.
-const educandosIniciais: Educando[] = [
-  { id: 1, nome: 'Lucas Oliveira', dataNascimento: '2014-11-05', projeto: 'Reforço Escolar', responsavelNome: 'Maria Oliveira', parentesco: 'Mãe', contato: '(11) 98765-4321', ingresso: '2026-03-10', status: 'ativo', observacoes: 'Dificuldade em matemática' },
-  { id: 2, nome: 'Sofia Ramos', dataNascimento: '2013-11-12', projeto: 'Reforço Escolar', responsavelNome: 'João Ramos', parentesco: 'Pai', contato: '(11) 91234-5678', ingresso: '2026-03-10', status: 'ativo' },
-  { id: 3, nome: 'Pedro Lima', dataNascimento: '2013-11-20', projeto: 'Reforço Escolar', responsavelNome: 'Claudia Lima', parentesco: 'Mãe', contato: '(11) 99988-7766', ingresso: '2026-03-15', status: 'ativo' },
-  { id: 4, nome: 'Beatriz Santos', dataNascimento: '2011-11-03', projeto: 'Futsal Comunitário', responsavelNome: 'Roberto Santos', parentesco: 'Pai', contato: '(11) 97654-3210', ingresso: '2026-01-15', status: 'ativo' },
-  { id: 5, nome: 'Gabriel Ferreira', dataNascimento: '2010-11-18', projeto: 'Futsal Comunitário', responsavelNome: 'Ana Ferreira', parentesco: 'Tia', contato: '(11) 95555-6666', ingresso: '2026-01-20', status: 'ativo' },
-  { id: 6, nome: 'Laura Mendes', dataNascimento: '2012-11-25', projeto: 'Inclusão Digital', responsavelNome: 'Paulo Mendes', parentesco: 'Pai', contato: '(11) 93333-4444', ingresso: '2026-02-02', status: 'ativo' },
-  { id: 7, nome: 'Matheus Costa', dataNascimento: '2013-11-08', projeto: 'Inclusão Digital', responsavelNome: 'Silvia Costa', parentesco: 'Mãe', contato: '(11) 92222-1111', ingresso: '2026-02-10', status: 'inativo' },
-]
+// Placeholder visual único pra célula sem valor (mesmo padrão de Projetos).
+function celulaOuPlaceholder(valor?: string | null) {
+  return valor ? valor : <span className="text-base-content/40">—</span>
+}
+
+function soDigitos(texto: string): string {
+  return texto.replace(/\D/g, '')
+}
 
 type EducandoFormState = {
+  cpf: string
   nome: string
-  dataNascimento: string
-  projeto: string
+  nascimento: string
+  projetoIds: string[]
+  responsavelCpf: string
   responsavelNome: string
   parentesco: string
-  contato: string
-  ingresso: string
-  status: StatusEducandos
+  celular: string
+  dataIngresso: string
+  status: StatusEducando
   observacoes: string
 }
 
 function criarFormVazio(): EducandoFormState {
   return {
+    cpf: '',
     observacoes: '',
     nome: '',
-    dataNascimento: '',
-    projeto: '',
+    nascimento: '',
+    projetoIds: [],
+    responsavelCpf: '',
     responsavelNome: '',
     parentesco: 'Mãe',
-    contato: '',
-    ingresso: new Date().toLocaleDateString('sv-SE'), // AAAA-MM-DD no fuso local
+    celular: '',
+    dataIngresso: new Date().toLocaleDateString('sv-SE'), // AAAA-MM-DD no fuso local
     status: 'ativo',
   }
 }
@@ -136,21 +129,57 @@ function esmaecer(educando: Educando): string {
 }
 
 function GestaoEducandos() {
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
   const [busca, setBusca] = useState('')
   const [filtroFaixas, setFiltroFaixas] = useState<string[]>([])
   const [filtroStatus, setFiltroStatus] = useState<string[]>([])
-  const [theme, setTheme] = useTheme()
-  const [educandos, setEducandos] = useState<Educando[]>(educandosIniciais)
   const [modalAberto, setModalAberto] = useState(false)
-  const [idEmEdicao, setIdEmEdicao] = useState<number | null>(null)
+  // O educando em edição inteiro: o PUT substitui tudo, então os campos fora do formulário saem dele.
+  const [educandoEmEdicao, setEducandoEmEdicao] = useState<Educando | null>(null)
   const [form, setForm] = useState<EducandoFormState>(criarFormVazio)
   const [erros, setErros] = useState<Partial<Record<keyof EducandoFormState, string>>>({})
+
+  const educandosQuery = useQuery(educandosQueryOptions())
+  const educandos = educandosQuery.data ?? []
+  const { data: projetos = [] } = useQuery(projetosQueryOptions())
+  const projetoOptions = projetos.map((projeto) => ({ value: String(projeto.id), label: projeto.nome }))
+
+  const fecharModal = () => setModalAberto(false)
+  const avisarErro = (padrao: string) => (erro: unknown) => showToast(mensagemDeErro(erro, padrao), 'error')
+
+  const criar = useMutation({
+    mutationFn: criarEducando,
+    onSuccess: async () => {
+      await invalidarGestao(queryClient)
+      fecharModal()
+      showToast('Educando cadastrado.')
+    },
+    onError: avisarErro('Erro ao cadastrar educando.'),
+  })
+
+  const atualizar = useMutation({
+    mutationFn: ({ cpf, dados }: { cpf: string; dados: AtualizarEducando }) => atualizarEducando(cpf, dados),
+    onSuccess: async () => {
+      await invalidarGestao(queryClient)
+      fecharModal()
+      showToast('Educando atualizado.')
+    },
+    onError: avisarErro('Erro ao atualizar educando.'),
+  })
 
   const alternarItem = (valor: string, setLista: (fn: (atual: string[]) => string[]) => void) =>
     setLista((atual) => (atual.includes(valor) ? atual.filter((item) => item !== valor) : [...atual, valor]))
 
   const alternarFiltroFaixa = (valor: string) => alternarItem(valor, setFiltroFaixas)
   const alternarFiltroStatus = (valor: string) => alternarItem(valor, setFiltroStatus)
+  const alternarProjeto = (valor: string) =>
+    setForm((atual) => ({
+      ...atual,
+      projetoIds: atual.projetoIds.includes(valor)
+        ? atual.projetoIds.filter((item) => item !== valor)
+        : [...atual.projetoIds, valor],
+    }))
 
   const limparFiltros = () => {
     setBusca('')
@@ -166,43 +195,53 @@ function GestaoEducandos() {
 
     const passaStatus = filtroStatus.length === 0 || filtroStatus.includes(educando.status)
 
-    const idade = calcularIdade(educando.dataNascimento)
+    const idade = educando.nascimento ? calcularIdade(educando.nascimento) : null
     const passaFaixa =
       filtroFaixas.length === 0 ||
-      faixasEtarias.some(
-        (faixa) => filtroFaixas.includes(faixa.value) && idade >= faixa.min && idade <= faixa.max,
-      )
+      (idade !== null &&
+        faixasEtarias.some(
+          (faixa) => filtroFaixas.includes(faixa.value) && idade >= faixa.min && idade <= faixa.max,
+        ))
 
     return passaBusca && passaStatus && passaFaixa
   })
 
   const totalAtivos = educandos.filter((item) => item.status === 'ativo').length
 
+  /**
+   * O backend substitui o responsável inteiro com o que vai no corpo. Se o CPF já é de um
+   * responsável conhecido (deste ou de outro educando), parte dos dados dele para não apagar
+   * RG, profissão etc., que a tela não mostra.
+   */
+  const responsavelConhecido = (cpf: string) =>
+    educandos.flatMap((educando) => educando.responsaveis).find((responsavel) => responsavel.cpf === cpf)
+
   const abrirModalCriacao = () => {
-    setIdEmEdicao(null)
+    setEducandoEmEdicao(null)
     setForm(criarFormVazio())
     setErros({})
     setModalAberto(true)
   }
 
   const abrirModalEdicao = (educando: Educando) => {
-    setIdEmEdicao(educando.id)
+    const responsavel = educando.responsaveis[0]
+    setEducandoEmEdicao(educando)
     setForm({
+      cpf: formatarCpf(educando.cpf),
       nome: educando.nome,
-      dataNascimento: educando.dataNascimento,
-      projeto: educando.projeto,
-      responsavelNome: educando.responsavelNome,
-      parentesco: educando.parentesco,
-      contato: educando.contato,
-      ingresso: educando.ingresso,
+      nascimento: educando.nascimento ?? '',
+      projetoIds: educando.projetos.map((projeto) => String(projeto.id)),
+      responsavelCpf: responsavel ? formatarCpf(responsavel.cpf) : '',
+      responsavelNome: responsavel?.nome ?? '',
+      parentesco: responsavel?.vinculo ?? 'Mãe',
+      celular: educando.celular ?? '',
+      dataIngresso: educando.dataIngresso ?? '',
       status: educando.status,
       observacoes: educando.observacoes ?? '',
     })
     setErros({})
     setModalAberto(true)
   }
-
-  const fecharModal = () => setModalAberto(false)
 
   function atualizarCampo<K extends keyof EducandoFormState>(campo: K) {
     return (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -214,9 +253,14 @@ function GestaoEducandos() {
   const validar = (): boolean => {
     const novosErros: Partial<Record<keyof EducandoFormState, string>> = {}
     if (!form.nome.trim()) novosErros.nome = 'Informe o nome completo.'
-    if (!form.dataNascimento) novosErros.dataNascimento = 'Informe a data de nascimento.'
-    if (!form.projeto) novosErros.projeto = 'Selecione o projeto.'
+    if (!form.cpf.trim()) novosErros.cpf = 'Informe o CPF.'
+    else if (soDigitos(form.cpf).length !== 11) novosErros.cpf = 'O CPF deve ter 11 dígitos.'
+    if (!form.nascimento) novosErros.nascimento = 'Informe a data de nascimento.'
+    if (form.projetoIds.length === 0) novosErros.projetoIds = 'Selecione ao menos um projeto.'
     if (!form.responsavelNome.trim()) novosErros.responsavelNome = 'Informe o responsável.'
+    if (!form.responsavelCpf.trim()) novosErros.responsavelCpf = 'Informe o CPF do responsável.'
+    else if (soDigitos(form.responsavelCpf).length !== 11)
+      novosErros.responsavelCpf = 'O CPF deve ter 11 dígitos.'
     setErros(novosErros)
     return Object.keys(novosErros).length === 0
   }
@@ -225,32 +269,32 @@ function GestaoEducandos() {
     event.preventDefault()
     if (!validar()) return
 
-    const dadosDoFormulario = {
+    const base = educandoEmEdicao ? paraEntrada(educandoEmEdicao) : undefined
+    const responsavelCpf = soDigitos(form.responsavelCpf)
+    const responsavel: ResponsavelInput = {
+      ...responsavelConhecido(responsavelCpf),
+      cpf: responsavelCpf,
+      nome: form.responsavelNome.trim(),
+      vinculo: form.parentesco,
+    }
+    const dadosDoFormulario: AtualizarEducando = {
+      ...base,
       nome: form.nome.trim(),
-      dataNascimento: form.dataNascimento,
-      projeto: form.projeto,
-      responsavelNome: form.responsavelNome.trim(),
-      parentesco: form.parentesco,
-      contato: form.contato.trim(),
-      ingresso: form.ingresso,
+      nascimento: form.nascimento,
+      celular: form.celular.trim() || null,
+      dataIngresso: form.dataIngresso || null,
       status: form.status,
-      observacoes: form.observacoes.trim() || undefined,
+      observacoes: form.observacoes.trim() || null,
+      // Um responsável por educando: salvar deixa só este vínculo.
+      responsaveis: [responsavel],
+      projetoIds: form.projetoIds.map(Number),
     }
 
-    if (idEmEdicao !== null) {
-      // TODO: trocar pelo PUT/PATCH de api/services/gestao/educandos quando existir.
-      setEducandos((atual) =>
-        atual.map((item) => (item.id === idEmEdicao ? { ...dadosDoFormulario, id: idEmEdicao } : item)),
-      )
+    if (educandoEmEdicao !== null) {
+      atualizar.mutate({ cpf: educandoEmEdicao.cpf, dados: dadosDoFormulario })
     } else {
-      // TODO: trocar pelo POST de api/services/gestao/educandos quando existir.
-      setEducandos((atual) => {
-        const proximoId = Math.max(0, ...atual.map((item) => item.id)) + 1
-        return [{ ...dadosDoFormulario, id: proximoId }, ...atual]
-      })
+      criar.mutate({ ...dadosDoFormulario, cpf: form.cpf.trim() })
     }
-
-    setModalAberto(false)
   }
 
   const columns: DataTableColumn<Educando>[] = [
@@ -263,34 +307,50 @@ function GestaoEducandos() {
       key: 'idade',
       header: 'Idade',
       render: (row) => (
-        <span className={`text-base-content/70 ${esmaecer(row)}`}>{formatarIdade(row.dataNascimento)}</span>
+        <span className={`text-base-content/70 ${esmaecer(row)}`}>
+          {row.nascimento ? formatarIdade(row.nascimento) : '—'}
+        </span>
       ),
     },
     {
       key: 'projeto',
       header: 'Projeto',
-      render: (row) => <span className={`text-sm text-base-content/60 ${esmaecer(row)}`}>{row.projeto}</span>,
+      render: (row) => (
+        <span className={`text-sm text-base-content/60 ${esmaecer(row)}`}>
+          {celulaOuPlaceholder(row.projetos.map((projeto) => projeto.nome).join(', '))}
+        </span>
+      ),
     },
     {
       key: 'responsavel',
       header: 'Responsável',
-      render: (row) => (
-        <div className={esmaecer(row)}>
-          <p className="text-xs font-semibold">{row.responsavelNome}</p>
-          <p className="text-xs text-base-content/50">{row.parentesco}</p>
-        </div>
-      ),
+      render: (row) => {
+        // Um responsável por educando: é o que o formulário edita.
+        const [responsavel] = row.responsaveis
+        if (!responsavel) return celulaOuPlaceholder(null)
+
+        return (
+          <div className={esmaecer(row)}>
+            <p className="text-xs font-semibold">{responsavel.nome}</p>
+            <p className="text-xs text-base-content/50">{responsavel.vinculo}</p>
+          </div>
+        )
+      },
     },
     {
       key: 'contato',
       header: 'Contato',
-      render: (row) => <span className={`text-sm text-base-content/60 ${esmaecer(row)}`}>{row.contato}</span>,
+      render: (row) => (
+        <span className={`text-sm text-base-content/60 ${esmaecer(row)}`}>{celulaOuPlaceholder(row.celular)}</span>
+      ),
     },
     {
       key: 'ingresso',
       header: 'Ingresso',
       render: (row) => (
-        <span className={`text-sm text-base-content/80 ${esmaecer(row)}`}>{formatarData(row.ingresso)}</span>
+        <span className={`text-sm text-base-content/80 ${esmaecer(row)}`}>
+          {celulaOuPlaceholder(row.dataIngresso && formatarData(row.dataIngresso))}
+        </span>
       ),
     },
     {
@@ -317,7 +377,7 @@ function GestaoEducandos() {
 
   return (
     <main className="min-h-screen space-y-5 bg-base-100 px-4 py-6 sm:px-6">
-      <PageHeader title="Educandos" subtitle={obterMesAnoAtual()} />     
+      <PageHeader title="Educandos" subtitle={obterMesAnoAtual()} />
       <ActionBar
         leftContent={
           <div className="flex min-w-0 flex-1 flex-nowrap items-center justify-start gap-2">
@@ -353,7 +413,6 @@ function GestaoEducandos() {
         }
         rightContent={
           <>
-            <ThemeToggle theme={theme} onChange={setTheme} />
             <Button color="primary" onClick={abrirModalCriacao} className="self-start sm:self-auto">
               + Cadastrar
             </Button>
@@ -361,43 +420,53 @@ function GestaoEducandos() {
         }
       />
 
-      <Card
-        title={<span className="text-sm font-semibold uppercase tracking-wide">Crianças e jovens cadastrados</span>}
-        actions={
-          <span className="text-sm text-info">
-            {educandosFiltrados.length} de {educandos.length}{' '}
-            {educandos.length === 1 ? 'registro' : 'registros'} · {totalAtivos}{' '}
-            {totalAtivos === 1 ? 'ativo' : 'ativos'}
-          </span>
-        }
-      >
-        <DataTable
-          columns={columns}
-          rows={educandosFiltrados}
-          getRowId={(row) => String(row.id)}
-          emptyMessage={
-            totalFiltrosAtivos > 0
-              ? 'Nenhum educando encontrado com esses filtros.'
-              : 'Nenhum educando cadastrado ainda.'
-          }
-          emptyAction={
-            totalFiltrosAtivos > 0 ? (
-              <Button size="sm" variant="outline" onClick={limparFiltros}>
-                Limpar filtros
-              </Button>
-            ) : (
-              <Button color="primary" size="sm" onClick={abrirModalCriacao}>
-                + Cadastrar
-              </Button>
-            )
-          }
+      {educandosQuery.isError ? (
+        <ErrorState
+          title="Não foi possível carregar os educandos"
+          message={mensagemDeErro(educandosQuery.error)}
+          retrying={educandosQuery.isFetching}
+          onRetry={() => void educandosQuery.refetch()}
         />
-      </Card>
+      ) : (
+        <Card
+          title={<span className="text-sm font-semibold uppercase tracking-wide">Crianças e jovens cadastrados</span>}
+          actions={
+            <span className="text-sm text-info">
+              {educandosFiltrados.length} de {educandos.length}{' '}
+              {educandos.length === 1 ? 'registro' : 'registros'} · {totalAtivos}{' '}
+              {totalAtivos === 1 ? 'ativo' : 'ativos'}
+            </span>
+          }
+        >
+          <DataTable
+            columns={columns}
+            rows={educandosFiltrados}
+            getRowId={(row) => row.cpf}
+            loading={educandosQuery.isPending}
+            emptyMessage={
+              totalFiltrosAtivos > 0
+                ? 'Nenhum educando encontrado com esses filtros.'
+                : 'Nenhum educando cadastrado ainda.'
+            }
+            emptyAction={
+              totalFiltrosAtivos > 0 ? (
+                <Button size="sm" variant="outline" onClick={limparFiltros}>
+                  Limpar filtros
+                </Button>
+              ) : (
+                <Button color="primary" size="sm" onClick={abrirModalCriacao}>
+                  + Cadastrar
+                </Button>
+              )
+            }
+          />
+        </Card>
+      )}
 
       <Modal
         isOpen={modalAberto}
         onClose={fecharModal}
-        title={idEmEdicao === null ? 'Cadastrar Educando' : 'Editar Educando'}
+        title={educandoEmEdicao === null ? 'Cadastrar Educando' : 'Editar Educando'}
       >
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -409,26 +478,52 @@ function GestaoEducandos() {
               error={erros.nome}
             />
             <TextField
+              label="CPF *"
+              placeholder="000.000.000-00"
+              value={form.cpf}
+              onChange={atualizarCampo('cpf')}
+              error={erros.cpf}
+              disabled={educandoEmEdicao !== null}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <TextField
               label="Data de nascimento *"
               type="date"
-              value={form.dataNascimento}
-              onChange={atualizarCampo('dataNascimento')}
-              error={erros.dataNascimento}
+              value={form.nascimento}
+              onChange={atualizarCampo('nascimento')}
+              error={erros.nascimento}
+            />
+            <TextField
+              label="Contato"
+              placeholder="(00) 00000-0000"
+              value={form.celular}
+              onChange={atualizarCampo('celular')}
             />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Select
-              label="Projeto *"
-              options={projetosDisponiveis}
-              value={form.projeto}
-              onChange={atualizarCampo('projeto')}
-              error={erros.projeto}
-            />
             <Select label="Status" options={statusOptions} value={form.status} onChange={atualizarCampo('status')} />
+            <TextField
+              label="Data de ingresso"
+              type="date"
+              value={form.dataIngresso}
+              onChange={atualizarCampo('dataIngresso')}
+            />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <ChipGroup
+              label="Projetos *"
+              options={projetoOptions}
+              selected={form.projetoIds}
+              onToggle={alternarProjeto}
+            />
+            {erros.projetoIds && <p className="mt-1 text-xs text-error">{erros.projetoIds}</p>}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <TextField
               label="Responsável *"
               placeholder="Nome do responsável"
@@ -436,26 +531,18 @@ function GestaoEducandos() {
               onChange={atualizarCampo('responsavelNome')}
               error={erros.responsavelNome}
             />
+            <TextField
+              label="CPF do responsável *"
+              placeholder="000.000.000-00"
+              value={form.responsavelCpf}
+              onChange={atualizarCampo('responsavelCpf')}
+              error={erros.responsavelCpf}
+            />
             <Select
               label="Parentesco"
-              options={parentescoOptions}
+              options={parentescoOptions(form.parentesco)}
               value={form.parentesco}
               onChange={atualizarCampo('parentesco')}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <TextField
-              label="Contato"
-              placeholder="(00) 00000-0000"
-              value={form.contato}
-              onChange={atualizarCampo('contato')}
-            />
-            <TextField
-              label="Data de ingresso"
-              type="date"
-              value={form.ingresso}
-              onChange={atualizarCampo('ingresso')}
             />
           </div>
 
@@ -468,9 +555,14 @@ function GestaoEducandos() {
               onChange={atualizarCampo('observacoes')}
             />
           </label>
-          
+
           <div className="mt-2 flex gap-3">
-            <Button type="submit" color="primary" className="flex-1">
+            <Button
+              type="submit"
+              color="primary"
+              className="flex-1"
+              loading={criar.isPending || atualizar.isPending}
+            >
               Salvar
             </Button>
             <Button type="button" variant="outline" className="flex-1" onClick={fecharModal}>

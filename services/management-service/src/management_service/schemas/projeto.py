@@ -1,113 +1,79 @@
+"""Financiadores, projetos e participação de pessoas em projetos."""
+
 from datetime import date
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field, model_validator
+
+from management_service.schemas.base import CamelModel, Cnpj, Cpf
+
+SituacaoProjeto = Literal["nao_iniciado", "em_andamento", "encerrado"]
 
 
-class FinanciadorBase(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class FinanciadorInput(CamelModel):
+    """Corpo do PUT (o CNPJ vem no caminho)."""
 
-    cnpj: str = Field(..., pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
+    nome: str = Field(..., min_length=1, max_length=100)
     representante: str | None = Field(None, max_length=100)
     telefone: str | None = Field(None, max_length=20)
-    nome: str = Field(..., max_length=100)
     endereco_cep: str | None = Field(None, max_length=10)
     endereco_bairro: str | None = Field(None, max_length=100)
     endereco_numero: str | None = Field(None, max_length=10)
 
 
-class FinanciadorCreate(FinanciadorBase):
-    pass
+class FinanciadorCreate(FinanciadorInput):
+    """Corpo do POST."""
+
+    cnpj: Cnpj
 
 
-class FinanciadorUpdate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    representante: str | None = Field(None, max_length=100)
-    telefone: str | None = Field(None, max_length=20)
-    nome: str | None = Field(None, max_length=100)
-    endereco_cep: str | None = Field(None, max_length=10)
-    endereco_bairro: str | None = Field(None, max_length=100)
-    endereco_numero: str | None = Field(None, max_length=10)
-
-
-class FinanciadorResponse(FinanciadorBase):
-    pass
-
-
-class FinanciadorListResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class FinanciadorResponse(CamelModel):
     cnpj: str
     nome: str
     representante: str | None = None
     telefone: str | None = None
+    endereco_cep: str | None = None
+    endereco_bairro: str | None = None
+    endereco_numero: str | None = None
 
 
-class ProjetoBase(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class ProjetoInput(CamelModel):
+    """Corpo do POST e do PUT. `situacao` é calculada e não faz parte da entrada."""
 
+    nome: str = Field(..., min_length=1, max_length=100)
+    tipo: str | None = Field(None, max_length=50)
+    data_inicio: date
+    data_fim: date | None = None
+    financiador_cnpj: Cnpj | None = None
+
+    @model_validator(mode="after")
+    def fim_depois_do_inicio(self) -> "ProjetoInput":
+        if self.data_fim is not None and self.data_fim < self.data_inicio:
+            raise ValueError("dataFim deve ser igual ou posterior a dataInicio")
+        return self
+
+
+class ProjetoResponse(CamelModel):
     id: int
-    nome: str = Field(..., max_length=100)
-    data_inicio: date
-    data_fim: date | None = None
-    tipo: str | None = Field(None, max_length=50)
-    financiador_cnpj: str | None = Field(None, pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
-
-
-class ProjetoCreate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    nome: str = Field(..., max_length=100)
-    data_inicio: date
-    data_fim: date | None = None
-    tipo: str | None = Field(None, max_length=50)
-    financiador_cnpj: str | None = Field(None, pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
-
-
-class ProjetoUpdate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    nome: str | None = Field(None, max_length=100)
+    nome: str
+    tipo: str | None = None
     data_inicio: date | None = None
     data_fim: date | None = None
-    tipo: str | None = Field(None, max_length=50)
-    financiador_cnpj: str | None = Field(None, pattern=r"^\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}$")
-
-
-class ProjetoResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    nome: str
-    data_inicio: date
-    data_fim: date | None = None
-    tipo: str | None = None
+    situacao: SituacaoProjeto
     financiador_cnpj: str | None = None
     financiador_nome: str | None = None
-    financiador_representante: str | None = None
+    total_participantes: int
 
 
-class ProjetoListResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    nome: str
-    tipo: str | None = None
-    data_inicio: date
-    data_fim: date | None = None
-    financiador_nome: str | None = None
+# ---- Rotas auxiliares (/participacoes-projeto) ----
 
 
-class ParticipacaoPessoaProjetoCreate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    pessoa_cpf: str = Field(..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
-    projeto_id: int
+class ParticipacaoPessoaProjetoCreate(CamelModel):
+    pessoa_cpf: Cpf
+    projeto_id: int = Field(..., gt=0)
 
 
-class ParticipacaoPessoaProjetoResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class ParticipacaoPessoaProjetoResponse(CamelModel):
     projeto_id: int
     cpf: str
     nome: str

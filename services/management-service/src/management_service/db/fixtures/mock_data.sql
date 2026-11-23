@@ -15,7 +15,7 @@ INSERT INTO pessoa (
     escolaridade_instituicao, escolaridade_curso
 ) VALUES
 (
-    '111.111.111-11', '1985-03-15', 'Parda', 'Casado',
+    '11111111111', '1985-03-15', 'Parda', 'Casado',
     'Carlos Eduardo Silva', 'Masculino',
     '(51) 3333-1001', '(51) 99999-1001',
     'carlos.silva@example.com', '1234567890',
@@ -25,7 +25,7 @@ INSERT INTO pessoa (
     'Universidade Federal do Rio Grande do Sul', 'Administração'
 ),
 (
-    '222.222.222-22', '1990-07-22', 'Branca', 'Solteira',
+    '22222222222', '1990-07-22', 'Branca', 'Solteira',
     'Ana Paula Souza', 'Feminino',
     '(51) 3333-1002', '(51) 99999-1002',
     'ana.souza@example.com', '2345678901',
@@ -35,7 +35,7 @@ INSERT INTO pessoa (
     'PUCRS', 'Pedagogia'
 ),
 (
-    '333.333.333-33', '2008-01-10', 'Parda', 'Solteiro',
+    '33333333333', '2008-01-10', 'Parda', 'Solteiro',
     'Lucas Henrique Santos', 'Masculino',
     NULL, '(51) 99999-1003',
     'lucas.santos@example.com', '3456789012',
@@ -45,7 +45,7 @@ INSERT INTO pessoa (
     'Escola Municipal Porto Alegre', NULL
 ),
 (
-    '444.444.444-44', '2009-05-18', 'Preta', 'Solteira',
+    '44444444444', '2009-05-18', 'Preta', 'Solteira',
     'Mariana Oliveira Costa', 'Feminino',
     NULL, '(51) 99999-1004',
     'mariana.costa@example.com', '4567890123',
@@ -55,7 +55,7 @@ INSERT INTO pessoa (
     'Escola Estadual Farroupilha', NULL
 ),
 (
-    '555.555.555-55', '1982-11-30', 'Branca', 'Casado',
+    '55555555555', '1982-11-30', 'Branca', 'Casado',
     'Roberto Almeida', 'Masculino',
     '(51) 3333-1005', '(51) 99999-1005',
     'roberto.almeida@example.com', '5678901234',
@@ -65,7 +65,7 @@ INSERT INTO pessoa (
     'Universidade Federal do Rio Grande do Sul', 'Educação Física'
 ),
 (
-    '666.666.666-66', '1978-09-12', 'Parda', 'Casada',
+    '66666666666', '1978-09-12', 'Parda', 'Casada',
     'Fernanda Martins', 'Feminino',
     '(51) 3333-1006', '(51) 99999-1006',
     'fernanda.martins@example.com', '6789012345',
@@ -75,7 +75,7 @@ INSERT INTO pessoa (
     'Universidade do Vale do Rio dos Sinos', 'Serviço Social'
 ),
 (
-    '777.777.777-77', '2007-03-25', 'Indígena', 'Solteiro',
+    '77777777777', '2007-03-25', 'Indígena', 'Solteiro',
     'Gabriel Rodrigues Lima', 'Masculino',
     NULL, '(51) 99999-1007',
     'gabriel.lima@example.com', '7890123456',
@@ -85,7 +85,7 @@ INSERT INTO pessoa (
     'Escola Municipal Monteiro Lobato', NULL
 ),
 (
-    '888.888.888-88', '1988-06-05', 'Parda', 'Divorciada',
+    '88888888888', '1988-06-05', 'Parda', 'Divorciada',
     'Juliana Ferreira', 'Feminino',
     '(51) 3333-1008', '(51) 99999-1008',
     'juliana.ferreira@example.com', '8901234567',
@@ -95,7 +95,7 @@ INSERT INTO pessoa (
     'Centro Universitário Ritter dos Reis', 'Psicologia'
 ),
 (
-    '999.999.999-99', '2008-12-14', 'Branca', 'Solteira',
+    '99999999999', '2008-12-14', 'Branca', 'Solteira',
     'Beatriz Mendes Rocha', 'Feminino',
     NULL, '(51) 99999-1009',
     'beatriz.rocha@example.com', '9012345678',
@@ -105,7 +105,7 @@ INSERT INTO pessoa (
     'Escola Estadual Monteiro', NULL
 ),
 (
-    '123.456.789-00', '1995-02-28', 'Preta', 'Solteira',
+    '12345678900', '1995-02-28', 'Preta', 'Solteira',
     'Camila Barbosa', 'Feminino',
     '(51) 3333-1010', '(51) 99999-1010',
     'camila.barbosa@example.com', '0123456789',
@@ -124,27 +124,27 @@ INSERT INTO funcionario (
     cpf, tipo, cnpj, ctps
 ) VALUES
 (
-    '111.111.111-11',
+    '11111111111',
     'clt',
-    '12.345.678/0001-01',
+    '12345678000101',
     '1234567/001'
 ),
 (
-    '222.222.222-22',
+    '22222222222',
     'clt',
-    '12.345.678/0001-01',
+    '12345678000101',
     '2345678/002'
 ),
 (
-    '555.555.555-55',
+    '55555555555',
     'pj',
-    '98.765.432/0001-02',
+    '98765432000102',
     '3456789/003'
 ),
 (
-    '666.666.666-66',
+    '66666666666',
     'voluntario',
-    '98.765.432/0001-02',
+    '98765432000102',
     '4567890/004'
 );
 
@@ -160,7 +160,7 @@ INSERT INTO educando (
     motivo_ingresso
 ) VALUES
 (
-    '333.333.333-33',
+    '33333333333',
     'ativo',
     CURRENT_DATE - INTERVAL '8 months',
     'Participa das atividades no contraturno escolar.',
@@ -172,7 +172,7 @@ INSERT INTO educando (
     'Interesse em atividades esportivas e educacionais'
 ),
 (
-    '444.444.444-44',
+    '44444444444',
     'ativo',
     CURRENT_DATE - INTERVAL '7 months',
     'Acompanhamento pedagógico mensal.',
@@ -184,7 +184,7 @@ INSERT INTO educando (
     'Busca por reforço escolar e atividades culturais'
 ),
 (
-    '777.777.777-77',
+    '77777777777',
     'ativo',
     CURRENT_DATE - INTERVAL '6 months',
     'Encaminhado pela rede de assistência social.',
@@ -196,7 +196,7 @@ INSERT INTO educando (
     'Interesse em tecnologia e formação profissional'
 ),
 (
-    '999.999.999-99',
+    '99999999999',
     'inativo',
     CURRENT_DATE - INTERVAL '5 months',
     'Afastada temporariamente por mudança de endereço.',
@@ -212,23 +212,14 @@ INSERT INTO educando (
 -- =========================================================
 -- 4. RESPONSÁVEIS
 -- =========================================================
+-- Um responsável por educando: é o que a tela de Educandos edita.
 
 INSERT INTO responsavel (
     cpf, nome, rg, profissao, tipo_trabalho,
     local_trabalho, telefone_trabalho, escolaridade
 ) VALUES
 (
-    '101.101.101-01',
-    'Marcos Santos',
-    '1122334455',
-    'Motorista',
-    'Assalariado',
-    'Transportadora Sul Ltda.',
-    '(51) 3333-2001',
-    'Ensino Médio Completo'
-),
-(
-    '202.202.202-02',
+    '20220220202',
     'Juliana Santos',
     '2233445566',
     'Auxiliar de serviços gerais',
@@ -238,17 +229,7 @@ INSERT INTO responsavel (
     'Ensino Médio Completo'
 ),
 (
-    '303.303.303-03',
-    'Paulo Costa',
-    '3344556677',
-    'Pedreiro',
-    'Autônomo',
-    'Trabalho autônomo',
-    '(51) 3333-2003',
-    'Ensino Fundamental Completo'
-),
-(
-    '404.404.404-04',
+    '40440440404',
     'Renata Oliveira',
     '4455667788',
     'Costureira',
@@ -258,17 +239,7 @@ INSERT INTO responsavel (
     'Ensino Médio Completo'
 ),
 (
-    '505.505.505-05',
-    'André Lima',
-    '5566778899',
-    'Eletricista',
-    'Autônomo',
-    'Trabalho autônomo',
-    '(51) 3333-2005',
-    'Ensino Médio Completo'
-),
-(
-    '606.606.606-06',
+    '60660660606',
     'Patrícia Rodrigues',
     '6677889900',
     'Cozinheira',
@@ -278,17 +249,7 @@ INSERT INTO responsavel (
     'Ensino Fundamental Completo'
 ),
 (
-    '707.707.707-07',
-    'Ricardo Rocha',
-    '7788990011',
-    'Comerciante',
-    'Autônomo',
-    'Comércio local',
-    '(51) 3333-2007',
-    'Ensino Médio Completo'
-),
-(
-    '808.808.808-08',
+    '80880880808',
     'Cláudia Mendes',
     '8899001122',
     'Auxiliar administrativa',
@@ -308,7 +269,7 @@ INSERT INTO financiador (
     endereco_cep, endereco_bairro, endereco_numero
 ) VALUES
 (
-    '11.222.333/0001-10',
+    '11222333000110',
     'Ricardo Mendes',
     '(51) 3222-3001',
     'Instituto Futuro Melhor',
@@ -317,7 +278,7 @@ INSERT INTO financiador (
     '500'
 ),
 (
-    '22.333.444/0001-20',
+    '22333444000120',
     'Patrícia Almeida',
     '(51) 3222-3002',
     'Fundação Educação para Todos',
@@ -326,7 +287,7 @@ INSERT INTO financiador (
     '750'
 ),
 (
-    '33.444.555/0001-30',
+    '33444555000130',
     'Marcelo Ferreira',
     '(51) 3222-3003',
     'Empresa Social RS',
@@ -349,7 +310,7 @@ INSERT INTO projeto (
     CURRENT_DATE - INTERVAL '60 days',
     CURRENT_DATE + INTERVAL '305 days',
     'Projeto',
-    '11.222.333/0001-10'
+    '11222333000110'
 ),
 (
     2,
@@ -357,7 +318,7 @@ INSERT INTO projeto (
     CURRENT_DATE - INTERVAL '45 days',
     CURRENT_DATE + INTERVAL '290 days',
     'Programas',
-    '22.333.444/0001-20'
+    '22333444000120'
 ),
 (
     3,
@@ -365,7 +326,7 @@ INSERT INTO projeto (
     CURRENT_DATE - INTERVAL '30 days',
     CURRENT_DATE + INTERVAL '300 days',
     'Projeto',
-    '33.444.555/0001-30'
+    '33444555000130'
 ),
 (
     4,
@@ -373,7 +334,7 @@ INSERT INTO projeto (
     CURRENT_DATE - INTERVAL '50 days',
     CURRENT_DATE + INTERVAL '275 days',
     'Serviços públicos',
-    '11.222.333/0001-10'
+    '11222333000110'
 );
 
 
@@ -437,39 +398,34 @@ INSERT INTO atividade (
 -- =========================================================
 -- 8. PARTICIPAÇÃO PESSOA / ATIVIDADE
 -- =========================================================
+-- Só educandos participam de atividades, e só das do próprio projeto: a equipe fica de fora.
 
 INSERT INTO participacao_pessoa_atividade (
     pessoa_cpf, atividade_id, presenca
 ) VALUES
 -- Lucas
-('333.333.333-33', 1, TRUE),
-('333.333.333-33', 3, TRUE),
-('333.333.333-33', 5, TRUE),
-('333.333.333-33', 6, FALSE),
+('33333333333', 1, TRUE),
+('33333333333', 3, TRUE),
+('33333333333', 5, TRUE),
+('33333333333', 6, FALSE),
 
 -- Mariana
-('444.444.444-44', 1, TRUE),
-('444.444.444-44', 3, TRUE),
-('444.444.444-44', 4, TRUE),
-('444.444.444-44', 7, TRUE),
+('44444444444', 1, TRUE),
+('44444444444', 3, TRUE),
+('44444444444', 4, TRUE),
+('44444444444', 7, TRUE),
 
 -- Gabriel
-('777.777.777-77', 2, TRUE),
-('777.777.777-77', 5, TRUE),
-('777.777.777-77', 6, TRUE),
-('777.777.777-77', 8, FALSE),
+('77777777777', 2, TRUE),
+('77777777777', 5, TRUE),
+('77777777777', 6, TRUE),
+('77777777777', 8, FALSE),
 
 -- Beatriz
-('999.999.999-99', 3, FALSE),
-('999.999.999-99', 4, TRUE),
-('999.999.999-99', 7, TRUE),
-('999.999.999-99', 8, TRUE),
-
--- Funcionários
-('111.111.111-11', 1, TRUE),
-('222.222.222-22', 3, TRUE),
-('555.555.555-55', 5, TRUE),
-('666.666.666-66', 7, TRUE);
+('99999999999', 3, FALSE),
+('99999999999', 4, TRUE),
+('99999999999', 7, TRUE),
+('99999999999', 8, TRUE);
 
 
 -- =========================================================
@@ -480,26 +436,26 @@ INSERT INTO participacao_pessoa_projeto (
     pessoa_cpf, projeto_id
 ) VALUES
 -- Educandos
-('333.333.333-33', 1),
-('333.333.333-33', 2),
-('333.333.333-33', 3),
+('33333333333', 1),
+('33333333333', 2),
+('33333333333', 3),
 
-('444.444.444-44', 1),
-('444.444.444-44', 2),
-('444.444.444-44', 4),
+('44444444444', 1),
+('44444444444', 2),
+('44444444444', 4),
 
-('777.777.777-77', 1),
-('777.777.777-77', 3),
-('777.777.777-77', 4),
+('77777777777', 1),
+('77777777777', 3),
+('77777777777', 4),
 
-('999.999.999-99', 2),
-('999.999.999-99', 4),
+('99999999999', 2),
+('99999999999', 4),
 
 -- Funcionários
-('111.111.111-11', 1),
-('222.222.222-22', 2),
-('555.555.555-55', 3),
-('666.666.666-66', 4);
+('11111111111', 1),
+('22222222222', 2),
+('55555555555', 3),
+('66666666666', 4);
 
 
 -- =========================================================
@@ -510,43 +466,23 @@ INSERT INTO responsabilidade (
     educando_cpf, responsavel_cpf, vinculo
 ) VALUES
 (
-    '333.333.333-33',
-    '101.101.101-01',
-    'Pai'
-),
-(
-    '333.333.333-33',
-    '202.202.202-02',
+    '33333333333',
+    '20220220202',
     'Mãe'
 ),
 (
-    '444.444.444-44',
-    '303.303.303-03',
-    'Pai'
-),
-(
-    '444.444.444-44',
-    '404.404.404-04',
+    '44444444444',
+    '40440440404',
     'Mãe'
 ),
 (
-    '777.777.777-77',
-    '505.505.505-05',
-    'Pai'
-),
-(
-    '777.777.777-77',
-    '606.606.606-06',
+    '77777777777',
+    '60660660606',
     'Mãe'
 ),
 (
-    '999.999.999-99',
-    '707.707.707-07',
-    'Pai'
-),
-(
-    '999.999.999-99',
-    '808.808.808-08',
+    '99999999999',
+    '80880880808',
     'Mãe'
 );
 

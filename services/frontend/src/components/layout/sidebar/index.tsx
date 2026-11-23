@@ -6,6 +6,8 @@ import { GridIcon } from '../../icons/grid-icon'
 import { MoneyIcon } from '../../icons/money-icon'
 import { SwitchIcon } from '../../icons/switch-icon'
 import { LogoutIcon } from '../../icons/logout-icon'
+import ThemeToggle from '../../toggles/theme-toggle/index.tsx'
+import { useTheme } from '../../../lib/use-theme.ts'
 
 export interface SidebarItem {
   label: string
@@ -31,6 +33,7 @@ interface SidebarProps {
 
 export function Sidebar({ items, basePath, user, canSwitchModule = true, onLogout }: SidebarProps) {
   const navigate = useNavigate()
+  const [theme, setTheme] = useTheme()
 
   // Define dinamicamente o contexto do módulo
   const isFinanceiro = basePath.startsWith('/financeiro')
@@ -110,6 +113,8 @@ export function Sidebar({ items, basePath, user, canSwitchModule = true, onLogou
               variant="ghost"
             />
           )}
+
+          <ThemeToggle theme={theme} onChange={setTheme} />
 
           <IconButton
             icon={<LogoutIcon />}

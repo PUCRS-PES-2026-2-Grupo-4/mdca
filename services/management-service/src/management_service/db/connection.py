@@ -9,6 +9,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from management_service.core import audit
 from management_service.core.config import settings
 
 _pool: ConnectionPool[psycopg.Connection[dict[str, Any]]] | None = None
@@ -37,6 +38,9 @@ def get_connection() -> Generator[psycopg.Connection[dict[str, Any]], None, None
 def get_cursor(commit: bool = True) -> Generator[psycopg.Cursor[dict[str, Any]], None, None]:
     with get_connection() as conn, conn.cursor() as cur:
         try:
+            if commit:
+                # Quem escreve e por quê, para o trigger de auditoria (mesma transação).
+                audit.apply(cur)
             yield cur
             if commit:
                 conn.commit()

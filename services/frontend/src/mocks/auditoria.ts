@@ -52,10 +52,15 @@ function camposDe(linha: LinhaTransacao): Record<string, string | null> {
   }
 }
 
-/** O que mudou de `antes` para `depois`, na ordem dos campos do formulário. */
-export function mudancasEntre(antes: LinhaTransacao, depois: LinhaTransacao): MudancaDeAuditoria[] {
-  const de = camposDe(antes)
-  const para = camposDe(depois)
+/**
+ * O que mudou de `antes` para `depois`, na ordem dos campos do formulário. Sem `antes`
+ * (criado) cada campo vem de `null`; sem `depois` (excluído), vai para `null`.
+ */
+export function mudancasEntre(antes: LinhaTransacao | null, depois: LinhaTransacao | null): MudancaDeAuditoria[] {
+  const vazio = (campos: Record<string, string | null>) =>
+    Object.fromEntries(Object.keys(campos).map((campo) => [campo, null])) as Record<string, string | null>
+  const de = antes ? camposDe(antes) : vazio(camposDe(depois!))
+  const para = depois ? camposDe(depois) : vazio(de)
 
   return Object.keys(de)
     .filter((campo) => de[campo] !== para[campo])

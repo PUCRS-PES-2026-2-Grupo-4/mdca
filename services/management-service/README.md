@@ -30,7 +30,8 @@ Camadas (orientadas a domínio):
 - **Educando**: `status` (`ativo`/`inativo`), `data_ingresso` e `observacoes`; condições de saúde ficaram consolidadas em `observacoes` (tabela de doenças removida).
 - **Funcionário**: `tipo` (`clt`/`pj`/`voluntario`).
 - **Transações**: `get_cursor()` gerencia commit/rollback automaticamente.
-- **Exceções**: `ManagementServiceError` (404/409/422/500) mapeadas para JSON padronizado no `main.py`.
+- **Exceções**: `ManagementServiceError` (400/404/409/422/500) mapeadas no `main.py` para `{ "error": "mensagem" }`, o formato do contrato; erros internos nunca expõem detalhes do banco.
+- **JSON**: camelCase na entrada e na saída (`schemas/base.py`); CPF e CNPJ aceitos com ou sem máscara e guardados só com dígitos.
 - **Migrations**: versionadas em `db/migrations/` com tabela `schema_migrations`, checksum, advisory lock e CLI (`up/down/status/--baseline`).
 - **Seed**: dados de exemplo em `db/fixtures/mock_data.sql`, executados apenas em desenvolvimento/teste via `python -m management_service.db.seed`.
 
@@ -132,21 +133,22 @@ pytest --cov=management_service --cov-report=html
 
 ## Endpoints
 
-Base: `http://localhost:8081` | Swagger: `http://localhost:8081/docs`
+Base: `http://localhost:8081` | Swagger: `http://localhost:8081/docs` | Contrato: [../../docs/api/gestao-rotas.md](../../docs/api/gestao-rotas.md)
 
 | Grupo | Rotas |
 | --- | --- |
 | Health | `GET /health` |
-| Funcionários | `POST/GET/PATCH/DELETE /funcionarios` |
-| Educandos | `POST/GET/PATCH/DELETE /educandos` (+ responsáveis, responsabilidades) |
-| Responsáveis | CRUD em `/responsaveis` |
-| Responsabilidades | CRUD em `/responsabilidades` |
-| Financiadores | CRUD em `/financiadores` |
-| Projetos | CRUD em `/projetos` + participações em `/participacoes-projeto` |
-| Atividades | CRUD em `/atividades` + participações em `/participacoes-atividade` |
+| Projetos | `GET/POST /projetos/`, `GET/PUT/DELETE /projetos/{id}` |
+| Financiadores | `GET/POST /financiadores/`, `GET/PUT/DELETE /financiadores/{cnpj}` |
+| Atividades | `GET/POST /atividades/`, `GET/PUT/DELETE /atividades/{id}` |
+| Funcionários | `GET/POST /funcionarios/`, `GET/PUT/DELETE /funcionarios/{cpf}` |
+| Educandos | `GET/POST /educandos/`, `GET/PUT/DELETE /educandos/{cpf}` |
+| Auxiliares | `/responsaveis`, `/responsabilidades`, `/participacoes-projeto`, `/participacoes-atividade` |
+
+`GET /projetos/` também é usada pelo financial-service (lê `id` e `nome`): continua sendo uma lista simples.
 
 ## Notas
 
-- API usa JSON padronizado para erros via handler em `main.py`.
+- Erros sempre como `{ "error": "mensagem" }` (handlers em `main.py`).
 - CORS liberado (`*`) para facilitar integração com frontend.
 - Pool de conexões gerenciado globalmente e fechado no shutdown.

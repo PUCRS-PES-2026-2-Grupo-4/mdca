@@ -1,9 +1,11 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from management_service.api import (
     atividades_router,
@@ -16,6 +18,7 @@ from management_service.api import (
     responsabilidade_router,
     responsavel_router,
 )
+from management_service.core.audit import audit_actor
 from management_service.core.config import settings
 from management_service.core.exceptions import (
     ManagementServiceError,
@@ -40,6 +43,7 @@ app = FastAPI(
     description="API para gerenciamento de educandos, funcionários, projetos e atividades",
     version="1.0.0",
     lifespan=lifespan,
+    dependencies=[Depends(audit_actor)],
 )
 
 app.add_middleware(
@@ -51,25 +55,54 @@ app.add_middleware(
 )
 
 
+# Contrato (docs/api/gestao-rotas.md): todo erro é `{ "error": "mensagem" }`.
+STATUS_POR_CODIGO = {
+    "VALIDATION_ERROR": 400,
+    "NOT_FOUND": 404,
+    "CONFLICT": 409,
+    "INVALID_REFERENCE": 422,
+    "NOT_ALLOWED": 422,
+}
+MENSAGEM_ERRO_INTERNO = "Erro interno do servidor."
+
+
+def _erro(status_code: int, mensagem: str) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content={"error": mensagem})
+
+
+def _mensagem_de_validacao(exc: RequestValidationError) -> str:
+    partes = []
+    for erro in exc.errors():
+        campo = ".".join(str(parte) for parte in erro["loc"] if parte not in ("body", "query", "path"))
+        mensagem = str(erro["msg"]).removeprefix("Value error, ")
+        partes.append(f"{campo}: {mensagem}" if campo else mensagem)
+    return "; ".join(partes) or "Requisição inválida."
+
+
 @app.exception_handler(ManagementServiceError)
 async def management_service_exception_handler(request: Request, exc: ManagementServiceError) -> JSONResponse:
-    status_code = {
-        "NOT_FOUND": 404,
-        "CONFLICT": 409,
-        "VALIDATION_ERROR": 422,
-        "DATABASE_ERROR": 500,
-    }.get(exc.code, 500)
+    status_code = STATUS_POR_CODIGO.get(exc.code, 500)
+    if status_code == 500:
+        logger.error("erro_interno", code=exc.code, message=exc.message, details=exc.details)
+        return _erro(500, MENSAGEM_ERRO_INTERNO)
+    return _erro(status_code, exc.message)
 
-    return JSONResponse(
-        status_code=status_code,
-        content={
-            "error": {
-                "code": exc.code,
-                "message": exc.message,
-                "details": exc.details,
-            }
-        },
-    )
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    return _erro(400, _mensagem_de_validacao(exc))
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    return _erro(exc.status_code, str(exc.detail))
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    # Nunca devolve detalhes internos (ex.: mensagens do Postgres) para o cliente.
+    logger.exception("erro_nao_tratado", path=request.url.path)
+    return _erro(500, MENSAGEM_ERRO_INTERNO)
 
 
 @app.get("/health", tags=["Health"])

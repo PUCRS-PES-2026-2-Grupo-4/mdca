@@ -1,68 +1,54 @@
-from datetime import datetime
+"""Atividades e participação de pessoas em atividades."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from datetime import UTC, datetime
+
+from pydantic import Field, field_validator
+
+from management_service.schemas.base import CamelModel, Cpf
 
 
-class AtividadeBase(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class AtividadeInput(CamelModel):
+    """Corpo do POST e do PUT. Sem `projetoId` (ou com `null`), a atividade é avulsa."""
 
-    id: int
-    titulo: str = Field(..., max_length=100)
+    titulo: str = Field(..., min_length=1, max_length=100)
     data_hora: datetime
-    projeto_id: int
-
-
-class AtividadeCreate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    titulo: str = Field(..., max_length=100)
-    data_hora: datetime
-    projeto_id: int
-
-
-class AtividadeUpdate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    titulo: str | None = Field(None, max_length=100)
-    data_hora: datetime | None = None
     projeto_id: int | None = None
 
-
-class AtividadeResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    atividade_id: int
-    titulo: str
-    data_hora: datetime
-    projeto_id: int
-    projeto_nome: str
+    @field_validator("data_hora")
+    @classmethod
+    def em_utc(cls, valor: datetime) -> datetime:
+        # A coluna é TIMESTAMP sem fuso: guardamos em UTC.
+        if valor.tzinfo is not None:
+            valor = valor.astimezone(UTC).replace(tzinfo=None)
+        return valor
 
 
-class AtividadeListResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class AtividadeResponse(CamelModel):
     id: int
     titulo: str
     data_hora: datetime
+    projeto_id: int | None = None
+    projeto_nome: str | None = None
+    total_participantes: int
+    total_presentes: int
+
+    @field_validator("data_hora")
+    @classmethod
+    def marcar_utc(cls, valor: datetime) -> datetime:
+        # O banco devolve sem fuso; o valor está em UTC e sai com "Z".
+        return valor.replace(tzinfo=UTC) if valor.tzinfo is None else valor
 
 
-class ParticipacaoPessoaAtividadeCreate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+# ---- Rotas auxiliares (/participacoes-atividade) ----
 
-    pessoa_cpf: str = Field(..., pattern=r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$")
+
+class ParticipacaoPessoaAtividadeCreate(CamelModel):
+    pessoa_cpf: Cpf
     atividade_id: int
     presenca: bool = False
 
 
-class ParticipacaoPessoaAtividadeUpdate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    presenca: bool
-
-
-class ParticipacaoPessoaAtividadeResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class ParticipacaoPessoaAtividadeResponse(CamelModel):
     atividade_id: int
     atividade_titulo: str
     pessoa_cpf: str

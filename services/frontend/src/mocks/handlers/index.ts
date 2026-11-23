@@ -6,6 +6,7 @@ import { auth } from './auth.ts'
 import { exigirToken } from './exigir-token.ts'
 import { orcamentos } from './orcamentos.ts'
 import { paginas } from './paginas.ts'
+import { parceiros } from './parceiros.ts'
 import { pendencias } from './pendencias.ts'
 import { referencias } from './referencias.ts'
 import { relatorios } from './relatorios.ts'
@@ -45,6 +46,7 @@ export function montarHandlers(opcoes: OpcoesDosHandlers = {}): RequestHandler[]
     ...(opcoes.exigirToken ? [exigirToken] : []),
     ...referencias,
     ...paginas,
+    ...parceiros,
     ...pendencias,
     ...relatorios,
     ...transacoes,

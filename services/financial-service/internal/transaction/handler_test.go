@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/audit"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/date"
 )
 
@@ -30,6 +31,7 @@ type fakeStore struct {
 	partnerNames map[int64]string
 	attachments  map[int64][]finance.AttachmentDTO
 	failWith     error
+	audits       []audit.Context
 }
 
 func newFakeStore() *fakeStore {
@@ -178,6 +180,11 @@ func (s *fakeStore) Transaction(ctx context.Context, fn func(Store) error) error
 		s.nextID = nextID
 		return err
 	}
+	return nil
+}
+
+func (s *fakeStore) SetAudit(_ context.Context, a audit.Context) error {
+	s.audits = append(s.audits, a)
 	return nil
 }
 
@@ -756,4 +763,48 @@ func TestStoreErrorsBecome500(t *testing.T) {
 
 func strPtr(value string) *string {
 	return &value
+}
+
+// Every write tells the audit trigger what it is, scoped to the row it is
+// about, before touching the table.
+func TestWritesSetTheAuditContext(t *testing.T) {
+	store := newFakeStore()
+	id := store.seed(Transaction{
+		AccountID: 1, Status: finance.StatusPendente, Amount: "10.00",
+		Date: date.MustParse("2026-08-01"), Type: finance.TypeSaida,
+		CategoryID: 2, ProjectID: 1, Description: "Auditada",
+	})
+	router := newTestRouter(store, newFakeProjects())
+	path := fmt.Sprintf("/api/v1/transactions/%d", id)
+
+	steps := []struct {
+		method, path, body string
+		want               audit.Context
+	}{
+		{http.MethodPost, path + "/cancellation", `{"reason":"errado"}`, audit.Context{Action: audit.ActionCancelled, Reason: "errado", EntityID: id}},
+		{http.MethodDelete, path + "/cancellation", "", audit.Context{Action: audit.ActionReactivated, EntityID: id}},
+		{http.MethodPost, path + "/payment", "", audit.Context{Action: audit.ActionPaid, EntityID: id}},
+	}
+	for _, step := range steps {
+		if rec := do(router, step.method, step.path, step.body); rec.Code != http.StatusOK {
+			t.Fatalf("%s %s: got %d, body %s", step.method, step.path, rec.Code, rec.Body)
+		}
+		got := store.audits[len(store.audits)-1]
+		if got != step.want {
+			t.Fatalf("%s %s: audit context %+v, want %+v", step.method, step.path, got, step.want)
+		}
+	}
+
+	other := store.seed(Transaction{
+		AccountID: 1, Status: finance.StatusPago, Amount: "5.00",
+		Date: date.MustParse("2026-08-02"), Type: finance.TypeSaida,
+		CategoryID: 2, ProjectID: 1, Description: "Outra",
+	})
+	if rec := do(router, http.MethodDelete, fmt.Sprintf("/api/v1/transactions/%d?reason=duplicado", other), ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: got %d", rec.Code)
+	}
+	want := audit.Context{Action: audit.ActionDeleted, Reason: "duplicado", EntityID: other}
+	if got := store.audits[len(store.audits)-1]; got != want {
+		t.Fatalf("delete audit context %+v, want %+v", got, want)
+	}
 }

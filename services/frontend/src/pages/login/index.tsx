@@ -14,8 +14,6 @@ import OptionCard from '../../components/cards/option-card/index.tsx'
 import GridIcon from '../../components/icons/grid-icon/index.tsx'
 import MoneyIcon from '../../components/icons/money-icon/index.tsx'
 import TextField from '../../components/inputs/text-field/index.tsx'
-import ThemeToggle from '../../components/toggles/theme-toggle/index.tsx'
-import { useTheme } from '../../lib/use-theme.ts'
 import { INICIO_DO_MODULO } from '../exigir-sessao.ts'
 import './styles.css'
 
@@ -33,7 +31,6 @@ function Login() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const search = rota.useSearch()
-  const [theme, setTheme] = useTheme()
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [modulo, setModulo] = useState<Modulo | null>(null)
@@ -93,10 +90,6 @@ function Login() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-base-100 px-4 py-10">
-      <div className="fixed top-5 right-6">
-        <ThemeToggle theme={theme} onChange={setTheme} />
-      </div>
-
       <div className="w-full max-w-md">
         <header className="mb-10 text-center">
           <Logo className="mb-5" />

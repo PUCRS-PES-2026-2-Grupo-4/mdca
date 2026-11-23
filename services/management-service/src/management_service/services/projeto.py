@@ -1,188 +1,188 @@
+import calendar
+from datetime import date
+from typing import Any
 
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
-from management_service.core.exceptions import ConflictError, DatabaseError, NotFoundError
+from management_service.core.exceptions import ConflictError, NotFoundError, ReferenciaInvalidaError
 from management_service.core.logging import get_logger
 from management_service.db.connection import get_cursor
 
 logger = get_logger(__name__)
 
 
+FINANCIADOR_COLUNAS = ("cnpj", "nome", "representante", "telefone", "endereco_cep", "endereco_bairro", "endereco_numero")
+
+
 class FinanciadorService:
     @staticmethod
-    def criar_financiador(dados_financiador: dict) -> str:
-        sql = """
-            INSERT INTO financiador (
-                cnpj, representante, telefone, nome,
-                endereco_cep, endereco_bairro, endereco_numero
-            ) VALUES (
-                %(cnpj)s, %(representante)s, %(telefone)s, %(nome)s,
-                %(endereco_cep)s, %(endereco_bairro)s, %(endereco_numero)s
-            );
-        """
+    def criar_financiador(dados: dict[str, Any]) -> str:
         try:
             with get_cursor() as cur:
-                cur.execute(sql, dados_financiador)
-            logger.info("financiador_criado", cnpj=dados_financiador["cnpj"])
-            return str(dados_financiador["cnpj"])
-        except Exception as e:
-            logger.error("erro_criar_financiador", cnpj=dados_financiador.get("cnpj"), error=str(e))
-            if "duplicate key" in str(e).lower():
-                raise ConflictError("Financiador", str(dados_financiador.get("cnpj", ""))) from e
-            raise DatabaseError("Erro ao criar financiador", e) from e
+                cur.execute(
+                    f"""
+                    INSERT INTO financiador ({", ".join(FINANCIADOR_COLUNAS)})
+                    VALUES ({", ".join(f"%({coluna})s" for coluna in FINANCIADOR_COLUNAS)});
+                    """,
+                    {coluna: dados.get(coluna) for coluna in FINANCIADOR_COLUNAS},
+                )
+        except UniqueViolation as e:
+            raise ConflictError("Financiador", dados["cnpj"], "CNPJ já cadastrado.") from e
+        logger.info("financiador_criado", cnpj=dados["cnpj"])
+        return str(dados["cnpj"])
 
     @staticmethod
     def buscar_financiador_por_cnpj(cnpj: str) -> dict:
-        sql = "SELECT * FROM financiador WHERE cnpj = %s;"
         with get_cursor(commit=False) as cur:
-            cur.execute(sql, (cnpj,))
-            res = cur.fetchone()
-
-        if not res:
+            cur.execute("SELECT * FROM financiador WHERE cnpj = %s;", (cnpj,))
+            linha = cur.fetchone()
+        if not linha:
             raise NotFoundError("Financiador", cnpj)
-
-        return dict(res)
+        return dict(linha)
 
     @staticmethod
     def listar_financiadores() -> list[dict]:
-        sql = "SELECT cnpj, nome, representante, telefone FROM financiador ORDER BY nome ASC;"
         with get_cursor(commit=False) as cur:
-            cur.execute(sql)
-            res = cur.fetchall()
-        return [dict(r) for r in res]
+            cur.execute("SELECT * FROM financiador ORDER BY nome;")
+            return [dict(linha) for linha in cur.fetchall()]
 
     @staticmethod
-    def atualizar_financiador(cnpj: str, dados_financiador: dict) -> bool:
-        FinanciadorService.buscar_financiador_por_cnpj(cnpj)
-
-        campos = [f"{k} = %({k})s" for k in dados_financiador]
-        if not campos:
-            return False
-
-        sql = f"UPDATE financiador SET {', '.join(campos)} WHERE cnpj = %(cnpj_target)s;"
-        try:
-            with get_cursor() as cur:
-                cur.execute(sql, {**dados_financiador, "cnpj_target": cnpj})
-            logger.info("financiador_atualizado", cnpj=cnpj)
-            return True
-        except Exception as e:
-            logger.error("erro_atualizar_financiador", cnpj=cnpj, error=str(e))
-            raise DatabaseError("Erro ao atualizar financiador", e) from e
+    def atualizar_financiador(cnpj: str, dados: dict[str, Any]) -> None:
+        """Substitui o item inteiro (o CNPJ não muda)."""
+        colunas = FINANCIADOR_COLUNAS[1:]
+        with get_cursor() as cur:
+            cur.execute(
+                f"UPDATE financiador SET {', '.join(f'{c} = %({c})s' for c in colunas)} WHERE cnpj = %(cnpj)s;",
+                {**{c: dados.get(c) for c in colunas}, "cnpj": cnpj},
+            )
+            if cur.rowcount == 0:
+                raise NotFoundError("Financiador", cnpj)
+        logger.info("financiador_atualizado", cnpj=cnpj)
 
     @staticmethod
-    def deletar_financiador(cnpj: str) -> bool:
-        FinanciadorService.buscar_financiador_por_cnpj(cnpj)
-
-        sql = "DELETE FROM financiador WHERE cnpj = %s;"
+    def deletar_financiador(cnpj: str) -> None:
         try:
             with get_cursor() as cur:
-                cur.execute(sql, (cnpj,))
-            logger.info("financiador_deletado", cnpj=cnpj)
-            return True
-        except Exception as e:
-            logger.error("erro_deletar_financiador", cnpj=cnpj, error=str(e))
-            raise DatabaseError("Erro ao deletar financiador", e) from e
+                cur.execute("DELETE FROM financiador WHERE cnpj = %s;", (cnpj,))
+                if cur.rowcount == 0:
+                    raise NotFoundError("Financiador", cnpj)
+        except ForeignKeyViolation as e:
+            raise ConflictError("Financiador", cnpj, "Há projetos vinculados a este financiador.") from e
+        logger.info("financiador_deletado", cnpj=cnpj)
+
+
+# `situacao` e `totalParticipantes` são calculados na leitura (data do servidor).
+_SELECT_PROJETO = """
+    SELECT
+        p.id, p.nome, p.tipo, p.data_inicio, p.data_fim,
+        CASE
+            WHEN p.data_inicio > CURRENT_DATE THEN 'nao_iniciado'
+            WHEN p.data_fim < CURRENT_DATE THEN 'encerrado'
+            ELSE 'em_andamento'
+        END AS situacao,
+        p.financiador_cnpj,
+        f.nome AS financiador_nome,
+        (SELECT COUNT(*) FROM participacao_pessoa_projeto ppp WHERE ppp.projeto_id = p.id) AS total_participantes
+    FROM projeto p
+    LEFT JOIN financiador f ON f.cnpj = p.financiador_cnpj
+"""
+
+PROJETO_COLUNAS = ("nome", "tipo", "data_inicio", "data_fim", "financiador_cnpj")
+
+
+def _escapar_like(texto: str) -> str:
+    return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class ProjetoService:
     @staticmethod
-    def criar_projeto(
-        nome: str, data_inicio: str, data_fim: str | None,
-        tipo: str | None, financiador_cnpj: str | None = None
-    ) -> int:
-        sql = """
-            INSERT INTO projeto (
-                nome, data_inicio, data_fim, tipo, financiador_cnpj
-            ) VALUES (
-                %s, %s, %s, %s, %s
-            )
-            RETURNING id;
-        """
-        try:
-            with get_cursor() as cur:
-                cur.execute(sql, (nome, data_inicio, data_fim, tipo, financiador_cnpj))
-                row = cur.fetchone()
-            assert row is not None
-            projeto_id = int(row["id"])
-            logger.info("projeto_criado", projeto_id=projeto_id)
-            return projeto_id
-        except Exception as e:
-            logger.error("erro_criar_projeto", nome=nome, error=str(e))
-            if "duplicate key" in str(e).lower():
-                raise ConflictError("Projeto", nome) from e
-            raise DatabaseError("Erro ao criar projeto", e) from e
+    def listar_projetos(
+        nome: str | None = None,
+        tipos: list[str] | None = None,
+        financiadores: list[str] | None = None,
+        periodo: date | None = None,
+    ) -> list[dict]:
+        """Filtros combinam com E; valores de um mesmo filtro (listas) combinam com OU.
+        `periodo`: projetos ativos em algum dia do mês dessa data."""
+        condicoes: list[str] = []
+        parametros: dict[str, Any] = {}
+
+        if nome:
+            condicoes.append("p.nome ILIKE %(nome)s")
+            parametros["nome"] = f"%{_escapar_like(nome)}%"
+        if tipos:
+            condicoes.append("p.tipo = ANY(%(tipos)s)")
+            parametros["tipos"] = tipos
+        if financiadores:
+            condicoes.append("p.financiador_cnpj = ANY(%(financiadores)s)")
+            parametros["financiadores"] = financiadores
+        if periodo:
+            ultimo_dia = calendar.monthrange(periodo.year, periodo.month)[1]
+            condicoes.append("p.data_inicio <= %(fim_mes)s AND (p.data_fim IS NULL OR p.data_fim >= %(inicio_mes)s)")
+            parametros["inicio_mes"] = periodo.replace(day=1)
+            parametros["fim_mes"] = periodo.replace(day=ultimo_dia)
+
+        where = f" WHERE {' AND '.join(condicoes)}" if condicoes else ""
+        with get_cursor(commit=False) as cur:
+            cur.execute(_SELECT_PROJETO + where + " ORDER BY p.data_inicio DESC, p.id DESC;", parametros or None)
+            return [dict(linha) for linha in cur.fetchall()]
 
     @staticmethod
     def buscar_projeto_por_id(projeto_id: int) -> dict:
-        sql = """
-            SELECT
-                p.id, p.nome, p.data_inicio, p.data_fim, p.tipo,
-                f.cnpj AS financiador_cnpj, f.nome AS financiador_nome,
-                f.representante AS financiador_representante
-            FROM projeto p
-            LEFT JOIN financiador f ON p.financiador_cnpj = f.cnpj
-            WHERE p.id = %s;
-        """
         with get_cursor(commit=False) as cur:
-            cur.execute(sql, (projeto_id,))
-            res = cur.fetchone()
-
-        if not res:
+            cur.execute(_SELECT_PROJETO + " WHERE p.id = %s;", (projeto_id,))
+            linha = cur.fetchone()
+        if not linha:
             raise NotFoundError("Projeto", str(projeto_id))
-
-        return dict(res)
-
-    @staticmethod
-    def listar_projetos() -> list[dict]:
-        sql = """
-            SELECT
-                p.id, p.nome, p.tipo, p.data_inicio, p.data_fim,
-                f.nome AS financiador_nome
-            FROM projeto p
-            LEFT JOIN financiador f ON p.financiador_cnpj = f.cnpj
-            ORDER BY p.data_inicio DESC;
-        """
-        with get_cursor(commit=False) as cur:
-            cur.execute(sql)
-            res = cur.fetchall()
-        return [dict(r) for r in res]
+        return dict(linha)
 
     @staticmethod
-    def atualizar_projeto(projeto_id: int, dados_projeto: dict) -> bool:
-        ProjetoService.buscar_projeto_por_id(projeto_id)
-
-        campos = [f"{k} = %({k})s" for k in dados_projeto]
-        if not campos:
-            return False
-
-        sql = f"UPDATE projeto SET {', '.join(campos)} WHERE id = %(id_target)s;"
+    def criar_projeto(dados: dict[str, Any]) -> int:
         try:
             with get_cursor() as cur:
-                cur.execute(sql, {**dados_projeto, "id_target": projeto_id})
-            logger.info("projeto_atualizado", projeto_id=projeto_id)
-            return True
-        except Exception as e:
-            logger.error("erro_atualizar_projeto", projeto_id=projeto_id, error=str(e))
-            raise DatabaseError("Erro ao atualizar projeto", e) from e
+                cur.execute(
+                    f"""
+                    INSERT INTO projeto ({", ".join(PROJETO_COLUNAS)})
+                    VALUES ({", ".join(f"%({coluna})s" for coluna in PROJETO_COLUNAS)})
+                    RETURNING id;
+                    """,
+                    {coluna: dados.get(coluna) for coluna in PROJETO_COLUNAS},
+                )
+                linha = cur.fetchone()
+        except ForeignKeyViolation as e:
+            raise ReferenciaInvalidaError("Financiador", str(dados.get("financiador_cnpj"))) from e
+        assert linha is not None
+        projeto_id = int(linha["id"])
+        logger.info("projeto_criado", projeto_id=projeto_id)
+        return projeto_id
 
     @staticmethod
-    def deletar_projeto(projeto_id: int) -> bool:
-        ProjetoService.buscar_projeto_por_id(projeto_id)
-
+    def atualizar_projeto(projeto_id: int, dados: dict[str, Any]) -> None:
+        """Substitui o item inteiro: campo omitido vira null."""
         try:
             with get_cursor() as cur:
-                cur.execute("DELETE FROM participacao_pessoa_projeto WHERE projeto_id = %s;", (projeto_id,))
-                cur.execute("""
-                    DELETE FROM participacao_pessoa_atividade
-                    WHERE atividade_id IN (SELECT id FROM atividade WHERE projeto_id = %s);
-                """, (projeto_id,))
-                cur.execute("DELETE FROM atividade WHERE projeto_id = %s;", (projeto_id,))
-                cur.execute("DELETE FROM projeto WHERE id = %s;", (projeto_id,))
-            logger.info("projeto_deletado", projeto_id=projeto_id)
-            return True
-        except Exception as e:
-            logger.error("erro_deletar_projeto", projeto_id=projeto_id, error=str(e))
-            raise DatabaseError("Erro ao deletar projeto", e) from e
+                cur.execute(
+                    f"""
+                    UPDATE projeto SET {", ".join(f"{coluna} = %({coluna})s" for coluna in PROJETO_COLUNAS)}
+                    WHERE id = %(id)s;
+                    """,
+                    {**{coluna: dados.get(coluna) for coluna in PROJETO_COLUNAS}, "id": projeto_id},
+                )
+                if cur.rowcount == 0:
+                    raise NotFoundError("Projeto", str(projeto_id))
+        except ForeignKeyViolation as e:
+            raise ReferenciaInvalidaError("Financiador", str(dados.get("financiador_cnpj"))) from e
+        logger.info("projeto_atualizado", projeto_id=projeto_id)
+
+    @staticmethod
+    def deletar_projeto(projeto_id: int) -> None:
+        """As atividades do projeto ficam, sem projeto (FK com ON DELETE SET NULL); as participações saem."""
+        with get_cursor() as cur:
+            cur.execute("DELETE FROM participacao_pessoa_projeto WHERE projeto_id = %s;", (projeto_id,))
+            cur.execute("DELETE FROM projeto WHERE id = %s;", (projeto_id,))
+            if cur.rowcount == 0:
+                raise NotFoundError("Projeto", str(projeto_id))
+        logger.info("projeto_deletado", projeto_id=projeto_id)
 
 
 class ParticipacaoPessoaProjetoService:
@@ -198,46 +198,42 @@ class ParticipacaoPessoaProjetoService:
     """
 
     @staticmethod
-    def vincular_pessoa_projeto(pessoa_cpf: str, projeto_id: int) -> bool:
-        sql = "INSERT INTO participacao_pessoa_projeto (pessoa_cpf, projeto_id) VALUES (%s, %s);"
+    def vincular_pessoa_projeto(pessoa_cpf: str, projeto_id: int) -> None:
         identificador = f"{pessoa_cpf} / projeto {projeto_id}"
         try:
             with get_cursor() as cur:
-                cur.execute(sql, (pessoa_cpf, projeto_id))
-            logger.info("pessoa_vinculada_projeto", pessoa_cpf=pessoa_cpf, projeto_id=projeto_id)
-            return True
+                cur.execute(
+                    "INSERT INTO participacao_pessoa_projeto (pessoa_cpf, projeto_id) VALUES (%s, %s);",
+                    (pessoa_cpf, projeto_id),
+                )
         except UniqueViolation as e:
             raise ConflictError("Participação em projeto", identificador, "Pessoa já vinculada ao projeto.") from e
         except ForeignKeyViolation as e:
             raise NotFoundError("Pessoa ou projeto", identificador) from e
-        except Exception as e:
-            logger.error("erro_vincular_pessoa_projeto", pessoa_cpf=pessoa_cpf, projeto_id=projeto_id, error=str(e))
-            raise DatabaseError("Erro ao vincular pessoa ao projeto", e) from e
+        logger.info("pessoa_vinculada_projeto", pessoa_cpf=pessoa_cpf, projeto_id=projeto_id)
 
     @staticmethod
     def buscar_participacao(pessoa_cpf: str, projeto_id: int) -> dict:
         sql = ParticipacaoPessoaProjetoService._SELECT + " WHERE ppp.pessoa_cpf = %s AND ppp.projeto_id = %s;"
         with get_cursor(commit=False) as cur:
             cur.execute(sql, (pessoa_cpf, projeto_id))
-            res = cur.fetchone()
-
-        if not res:
+            linha = cur.fetchone()
+        if not linha:
             raise NotFoundError("Participação em projeto", f"{pessoa_cpf} / projeto {projeto_id}")
-
-        return dict(res)
+        return dict(linha)
 
     @staticmethod
     def listar_pessoas_do_projeto(projeto_id: int) -> list[dict]:
         sql = ParticipacaoPessoaProjetoService._SELECT + " WHERE ppp.projeto_id = %s ORDER BY p.nome ASC;"
         with get_cursor(commit=False) as cur:
             cur.execute(sql, (projeto_id,))
-            res = cur.fetchall()
-        return [dict(r) for r in res]
+            return [dict(linha) for linha in cur.fetchall()]
 
     @staticmethod
-    def desvincular_pessoa_projeto(pessoa_cpf: str, projeto_id: int) -> bool:
-        sql = "DELETE FROM participacao_pessoa_projeto WHERE pessoa_cpf = %s AND projeto_id = %s;"
+    def desvincular_pessoa_projeto(pessoa_cpf: str, projeto_id: int) -> None:
         with get_cursor() as cur:
-            cur.execute(sql, (pessoa_cpf, projeto_id))
+            cur.execute(
+                "DELETE FROM participacao_pessoa_projeto WHERE pessoa_cpf = %s AND projeto_id = %s;",
+                (pessoa_cpf, projeto_id),
+            )
         logger.info("pessoa_desvinculada_projeto", pessoa_cpf=pessoa_cpf, projeto_id=projeto_id)
-        return True

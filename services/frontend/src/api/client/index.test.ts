@@ -134,6 +134,14 @@ describe('cliente HTTP', () => {
     expect(await blob.text()).toBe('BEGIN:VCALENDAR')
   })
 
+  it('baixa arquivo por POST quando pedido', async () => {
+    servidor.use(http.post(`${BASE}/teste/exportar.ics`, () => new HttpResponse('BEGIN:VCALENDAR')))
+
+    const { blob } = await api.baixar('/teste/exportar.ics', { metodo: 'POST' })
+
+    expect(await blob.text()).toBe('BEGIN:VCALENDAR')
+  })
+
   it('fala com o mock server do financeiro: rota sem handler e falha forçada', async () => {
     const semHandler = await erroDe(api.get('/financeiro/rota-que-nao-existe'))
     expect(semHandler.status).toBe(501)

@@ -1,7 +1,10 @@
 package transaction
 
 import (
+	"context"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -10,7 +13,7 @@ import (
 )
 
 // pendingFilters is the shared input of GET /transactions/pending/search
-// and GET /transactions/pending/export.ics (contract 1.3 and 2.4; mock:
+// and POST /transactions/pending/export.ics (contract 1.3 and 2.4; mock:
 // handlers/pendencias.ts lerFiltrosDePendencias).
 type pendingFilters struct {
 	period string
@@ -69,8 +72,9 @@ func (h *Handler) pendingSearch(c *gin.Context) {
 	})
 }
 
-// exportICS is GET /transactions/pending/export.ics (contract 2.4): exactly
-// what the screen shows, as a downloadable calendar.
+// exportICS is POST /transactions/pending/export.ics (contract 2.4): exactly
+// what the screen shows, as a downloadable calendar. The filters come in the
+// query string, as in the search.
 func (h *Handler) exportICS(c *gin.Context) {
 	filters, ok := parsePendingFilters(c)
 	if !ok {
@@ -103,8 +107,28 @@ func (h *Handler) exportICS(c *gin.Context) {
 		}
 	}
 
-	c.Header("Content-Disposition", `attachment; filename="pendencias-`+data.today+`.ics"`)
+	c.Header("Content-Disposition", `attachment; filename="`+h.icsFileName(c.Request.Context(), filters, data.today)+`"`)
 	c.Data(http.StatusOK, "text/calendar; charset=utf-8", finance.GerarICS(events, data.today))
+}
+
+// icsFileName is <today>-<period>-<project slug>.ics, e.g.
+// 2026-11-07-30d-all.ics: "all" without a project filter, otherwise the
+// project-name slugs in filter order ("projeto-<id>" when the name is unknown).
+func (h *Handler) icsFileName(ctx context.Context, filters pendingFilters, today string) string {
+	projects := "all"
+	if len(filters.scope.ProjectIDs) > 0 {
+		names := h.projectNames(ctx, filters.scope.ProjectIDs)
+		slugs := make([]string, 0, len(filters.scope.ProjectIDs))
+		for _, id := range filters.scope.ProjectIDs {
+			slug := finance.Slug(names[id])
+			if slug == "" {
+				slug = "projeto-" + strconv.FormatInt(id, 10)
+			}
+			slugs = append(slugs, slug)
+		}
+		projects = strings.Join(slugs, "-")
+	}
+	return today + "-" + filters.period + "-" + projects + ".ics"
 }
 
 // parsePendingFilters reads ?period (single value, default 30d) and the

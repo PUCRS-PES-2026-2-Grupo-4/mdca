@@ -1,4 +1,6 @@
 from collections.abc import Generator
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -28,107 +30,112 @@ def client() -> Generator[TestClient, None, None]:
         yield client
 
 
-@pytest.fixture
-def mock_db_connection() -> Generator[MagicMock, None, None]:
-    with patch("management_service.db.connection.get_cursor") as mock:
-        cursor_mock = MagicMock()
-        mock.return_value.__enter__.return_value = cursor_mock
-        yield cursor_mock
+# ---- Corpos enviados pelo frontend (camelCase, como no contrato) ----
 
 
 @pytest.fixture
-def sample_pessoa_data() -> dict[str, str]:
+def funcionario_payload() -> dict[str, Any]:
     return {
         "cpf": "123.456.789-00",
-        "nascimento": "1990-01-01",
-        "raca": "Branca",
-        "estado_civil": "Solteiro",
         "nome": "João Silva",
-        "sexo": "Masculino",
-        "telefone_fixo": "11 1234-5678",
-        "celular": "11 91234-5678",
         "email": "joao@email.com",
-        "identidade_rg": "12.345.678-9",
-        "identidade_emissao": "2010-01-01",
-        "identidade_orgao": "SSP/SP",
-        "pis": "123.45678.90-1",
-        "endereco_cep": "01234-567",
-        "endereco_bairro": "Centro",
-        "endereco_numero": "100",
-        "nome_pai": "José Silva",
-        "nome_mae": "Maria Silva",
-        "escolaridade_nivel": "Superior",
-        "escolaridade_instituicao": "USP",
-        "escolaridade_curso": "Engenharia",
-    }
-
-
-@pytest.fixture
-def sample_funcionario_data() -> dict[str, str]:
-    return {
-        "tipo": "clt",
+        "celular": "51 91234-5678",
+        "escolaridadeNivel": "Superior",
+        "tipo": "pj",
         "cnpj": "12.345.678/0001-90",
-        "ctps": "1234567/SP",
+        "ctps": None,
+        "projetoIds": [1, 2],
     }
 
 
 @pytest.fixture
-def sample_educando_data() -> dict[str, Any]:
+def educando_payload() -> dict[str, Any]:
     return {
+        "cpf": "11122233344",
+        "nome": "Maria Souza",
+        "nascimento": "2013-04-18",
+        "celular": "51 99999-8888",
         "status": "ativo",
-        "data_ingresso": "2024-02-01",
-        "observacoes": "Acompanhamento inicial",
-        "situacao_socioeconomica": "Vulnerável",
+        "dataIngresso": "2026-03-10",
+        "observacoes": "Asma",
+        "rendaFamiliar": "1850.50",
+        "numPessoasFamilia": 4,
+        "responsaveis": [
+            {"cpf": "555.666.777-88", "nome": "Joana Souza", "vinculo": "Mãe"},
+        ],
+        "projetoIds": [3],
+    }
+
+
+@pytest.fixture
+def projeto_payload() -> dict[str, Any]:
+    return {
+        "nome": "Tecnologia na Escola",
+        "tipo": "Projeto",
+        "dataInicio": "2026-03-01",
+        "dataFim": "2026-12-15",
+        "financiadorCnpj": "12.345.678/0001-90",
+    }
+
+
+# ---- Linhas como os services devolvem (snake_case, vindas do banco) ----
+
+
+@pytest.fixture
+def funcionario_row() -> dict[str, Any]:
+    return {
+        "cpf": "12345678900",
+        "nome": "João Silva",
+        "email": "joao@email.com",
+        "celular": "51 91234-5678",
+        "escolaridade_nivel": "Superior",
+        "tipo": "pj",
+        "cnpj": "12345678000190",
+        "ctps": None,
+        "projetos": [{"id": 1, "nome": "Esporte"}, {"id": 2, "nome": "Reforço"}],
+    }
+
+
+@pytest.fixture
+def educando_row() -> dict[str, Any]:
+    return {
+        "cpf": "11122233344",
+        "nome": "Maria Souza",
+        "nascimento": date(2013, 4, 18),
+        "celular": "51 99999-8888",
+        "status": "ativo",
+        "data_ingresso": date(2026, 3, 10),
+        "observacoes": "Asma",
+        "renda_familiar": Decimal("1850.50"),
         "num_pessoas_familia": 4,
-        "renda_familiar": "1500.00",
-        "programa_transferencia": "Bolsa Família",
-        "tipo_moradia": "Alugada",
-        "motivo_ingresso": "Indicação social",
+        "responsaveis": [{"cpf": "55566677788", "nome": "Joana Souza", "vinculo": "Mãe"}],
+        "projetos": [{"id": 3, "nome": "Tecnologia"}],
     }
 
 
 @pytest.fixture
-def sample_responsavel_data() -> dict[str, str]:
+def projeto_row() -> dict[str, Any]:
     return {
-        "cpf": "987.654.321-00",
-        "nome": "Maria Silva",
-        "rg": "98.765.432-1",
-        "profissao": "Professora",
-        "tipo_trabalho": "CLT",
-        "local_trabalho": "Escola Municipal",
-        "telefone_trabalho": "11 98765-4321",
-        "escolaridade": "Superior",
+        "id": 12,
+        "nome": "Tecnologia na Escola",
+        "tipo": "Projeto",
+        "data_inicio": date(2026, 3, 1),
+        "data_fim": date(2026, 12, 15),
+        "situacao": "em_andamento",
+        "financiador_cnpj": "12345678000190",
+        "financiador_nome": "Fundação ABC",
+        "total_participantes": 35,
     }
 
 
 @pytest.fixture
-def sample_financiador_data() -> dict[str, str]:
+def atividade_row() -> dict[str, Any]:
     return {
-        "cnpj": "12.345.678/0001-90",
-        "representante": "Carlos Santos",
-        "telefone": "11 1111-1111",
-        "nome": "Fundação ABC",
-        "endereco_cep": "01234-567",
-        "endereco_bairro": "Centro",
-        "endereco_numero": "200",
-    }
-
-
-@pytest.fixture
-def sample_projeto_data() -> dict[str, Any]:
-    return {
-        "nome": "Projeto Teste",
-        "data_inicio": "2024-01-01",
-        "data_fim": "2024-12-31",
-        "tipo": "Educacional",
-        "financiador_cnpj": "12.345.678/0001-90",
-    }
-
-
-@pytest.fixture
-def sample_atividade_data() -> dict[str, Any]:
-    return {
-        "titulo": "Oficina de Matemática",
-        "data_hora": "2024-03-15T14:00:00",
-        "projeto_id": 1,
+        "id": 301,
+        "titulo": "Oficina de robótica",
+        "data_hora": datetime(2026, 10, 5, 14, 0),
+        "projeto_id": None,
+        "projeto_nome": None,
+        "total_participantes": 22,
+        "total_presentes": 18,
     }
