@@ -1,5 +1,6 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
+from management_service.core.audit import require_delete_reason
 from management_service.schemas import (
     EducandoCreate,
     EducandoInput,
@@ -43,7 +44,7 @@ def atualizar_educando(cpf: str, educando: EducandoInput) -> dict:
     return EducandoService.buscar_educando_por_cpf(cpf)
 
 
-@router.delete("/{cpf}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{cpf}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_delete_reason)])
 def deletar_educando(cpf: str) -> None:
     EducandoService.deletar_educando(so_digitos(cpf))
 
@@ -75,7 +76,7 @@ def atualizar_responsavel(cpf: str, responsavel: ResponsavelUpdate) -> dict:
     return ResponsavelService.buscar_responsavel_por_cpf(cpf)
 
 
-@responsavel_router.delete("/{cpf}", status_code=status.HTTP_204_NO_CONTENT)
+@responsavel_router.delete("/{cpf}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_delete_reason)])
 def deletar_responsavel(cpf: str) -> None:
     ResponsavelService.deletar_responsavel(so_digitos(cpf))
 
@@ -101,6 +102,10 @@ def listar_responsaveis_do_educando(educando_cpf: str) -> list[dict]:
     return ResponsabilidadeService.listar_responsaveis_do_educando(so_digitos(educando_cpf))
 
 
-@responsabilidade_router.delete("/{educando_cpf}/{responsavel_cpf}", status_code=status.HTTP_204_NO_CONTENT)
+@responsabilidade_router.delete(
+    "/{educando_cpf}/{responsavel_cpf}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_delete_reason)],
+)
 def desvincular_responsavel(educando_cpf: str, responsavel_cpf: str) -> None:
     ResponsabilidadeService.desvincular_responsavel(so_digitos(educando_cpf), so_digitos(responsavel_cpf))

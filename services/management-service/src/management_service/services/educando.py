@@ -58,11 +58,17 @@ def _dados_educando(cpf: str, dados: dict[str, Any]) -> dict[str, Any]:
 
 def _substituir_responsaveis(cur: Cursor, cpf: str, responsaveis: list[dict[str, Any]]) -> None:
     """Grava (upsert) cada responsável e deixa o educando vinculado exatamente a eles.
-    Quem sai da lista perde o vínculo, mas o cadastro do responsável fica."""
+    Vínculos iguais ficam intactos; quem sai perde o vínculo, mas seu cadastro fica."""
     por_cpf = {responsavel["cpf"]: responsavel for responsavel in responsaveis}
     colunas = ("cpf", *RESPONSAVEL_COLUNAS)
 
-    cur.execute("DELETE FROM responsabilidade WHERE educando_cpf = %s;", (cpf,))
+    cur.execute(
+        """
+        DELETE FROM responsabilidade
+        WHERE educando_cpf = %s AND NOT (responsavel_cpf = ANY(%s));
+        """,
+        (cpf, list(por_cpf)),
+    )
     for responsavel in por_cpf.values():
         cur.execute(
             f"""
@@ -74,7 +80,11 @@ def _substituir_responsaveis(cur: Cursor, cpf: str, responsaveis: list[dict[str,
             {coluna: responsavel.get(coluna) for coluna in colunas},
         )
         cur.execute(
-            "INSERT INTO responsabilidade (educando_cpf, responsavel_cpf, vinculo) VALUES (%s, %s, %s);",
+            """
+            INSERT INTO responsabilidade (educando_cpf, responsavel_cpf, vinculo) VALUES (%s, %s, %s)
+            ON CONFLICT (educando_cpf, responsavel_cpf) DO UPDATE SET vinculo = EXCLUDED.vinculo
+            WHERE responsabilidade.vinculo IS DISTINCT FROM EXCLUDED.vinculo;
+            """,
             (cpf, responsavel["cpf"], responsavel.get("vinculo")),
         )
 

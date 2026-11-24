@@ -114,7 +114,7 @@ class TestFuncionariosAPI:
 
     @patch(f"{SERVICE}.deletar_funcionario")
     def test_deletar_normaliza_cpf_do_caminho(self, mock_deletar: MagicMock, client: TestClient) -> None:
-        response = client.delete("/funcionarios/123.456.789-00")
+        response = client.delete("/funcionarios/123.456.789-00", params={"reason": "teste"})
 
         assert response.status_code == 204
         mock_deletar.assert_called_once_with("12345678900")

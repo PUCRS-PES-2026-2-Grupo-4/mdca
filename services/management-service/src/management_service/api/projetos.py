@@ -1,7 +1,8 @@
 from datetime import date
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
+from management_service.core.audit import require_delete_reason
 from management_service.schemas import (
     FinanciadorCreate,
     FinanciadorInput,
@@ -51,7 +52,7 @@ def atualizar_financiador(cnpj: str, financiador: FinanciadorInput) -> dict:
     return FinanciadorService.buscar_financiador_por_cnpj(cnpj)
 
 
-@router.delete("/{cnpj}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{cnpj}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_delete_reason)])
 def deletar_financiador(cnpj: str) -> None:
     FinanciadorService.deletar_financiador(so_digitos(cnpj))
 
@@ -93,7 +94,7 @@ def atualizar_projeto(projeto_id: int, projeto: ProjetoInput) -> dict:
     return ProjetoService.buscar_projeto_por_id(projeto_id)
 
 
-@projeto_router.delete("/{projeto_id}", status_code=status.HTTP_204_NO_CONTENT)
+@projeto_router.delete("/{projeto_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_delete_reason)])
 def deletar_projeto(projeto_id: int) -> None:
     ProjetoService.deletar_projeto(projeto_id)
 
@@ -113,6 +114,10 @@ def listar_pessoas_do_projeto(projeto_id: int) -> list[dict]:
     return ParticipacaoPessoaProjetoService.listar_pessoas_do_projeto(projeto_id)
 
 
-@participacao_projeto_router.delete("/{pessoa_cpf}/{projeto_id}", status_code=status.HTTP_204_NO_CONTENT)
+@participacao_projeto_router.delete(
+    "/{pessoa_cpf}/{projeto_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_delete_reason)],
+)
 def desvincular_pessoa_projeto(pessoa_cpf: str, projeto_id: int) -> None:
     ParticipacaoPessoaProjetoService.desvincular_pessoa_projeto(so_digitos(pessoa_cpf), projeto_id)

@@ -1,32 +1,30 @@
-"""Audit context for the shared `audit_log` trigger (migration 20261119000000).
+"""Request context for management audit capture in the shared `audit_log` table.
 
 Each request records who is calling in a context variable; `get_cursor(commit=True)`
 copies it into transaction-local settings (`set_config(..., true)`) before the
 write, so the trigger can store the actor next to the row's before/after.
 
-The management-service has no authentication of its own: the actor comes from the
-Bearer token the frontend already sends, verified by the auth-service
-(`GET /api/v1/me`, the same check the financial-service makes). It is best-effort:
-no token, an invalid one or the auth-service down never blocks the request; the
-change is still recorded, with actor NULL.
+HTTP writes require an active management/admin user verified by auth-service
+(`GET /api/v1/me`, the same check the financial-service makes). The context is
+request-local and is cleared even when authorization or the operation fails.
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
-import urllib.error
-import urllib.request
+import re
+from collections.abc import AsyncGenerator
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
-from fastapi import Request
+from fastapi import Query, Request
+from pydantic import TypeAdapter
+from pydantic import ValidationError as PydanticValidationError
 
-from management_service.core.config import settings
-from management_service.core.logging import get_logger
-
-logger = get_logger(__name__)
+from management_service.core.auth import authorize_write
+from management_service.core.exceptions import ValidationError
+from management_service.models.auditoria import AuditAction
 
 
 @dataclass(frozen=True)
@@ -39,9 +37,15 @@ class Actor:
 @dataclass(frozen=True)
 class AuditContext:
     actor: Actor | None = None
-    action: str = ""
+    action: AuditAction | None = None
     reason: str = ""
     entity_id: str = ""
+    entity_type: str = ""
+    description: str = ""
+
+    def __post_init__(self) -> None:
+        if self.action is not None:
+            object.__setattr__(self, "action", AuditAction(self.action))
 
 
 _current: ContextVar[AuditContext] = ContextVar("audit_context", default=AuditContext())
@@ -53,7 +57,9 @@ SELECT
     set_config('app.actor_email', %s, true),
     set_config('app.action', %s, true),
     set_config('app.reason', %s, true),
-    set_config('app.entity_id', %s, true)
+    set_config('app.entity_id', %s, true),
+    set_config('app.entity_type', %s, true),
+    set_config('app.description', %s, true)
 """
 
 
@@ -75,44 +81,88 @@ def apply(cur: Any) -> None:
             str(actor.id) if actor else "",
             actor.name if actor else "",
             actor.email if actor else "",
-            context.action,
+            context.action.value if context.action is not None else "",
             context.reason,
             context.entity_id,
+            context.entity_type,
+            context.description,
         ),
     )
 
 
-def _verify(authorization: str) -> Actor | None:
-    request = urllib.request.Request(
-        f"{settings.auth_api_url.rstrip('/')}/api/v1/me",
-        headers={"Authorization": authorization, "Accept": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=settings.auth_timeout_seconds) as response:
-            user = json.load(response)
-    except urllib.error.HTTPError as erro:
-        if erro.code != 401:
-            logger.warning("audit_actor_unverified", status=erro.code)
-        return None
-    except (urllib.error.URLError, TimeoutError, ValueError) as erro:
-        logger.warning("audit_actor_unverified", error=str(erro))
-        return None
-    try:
-        return Actor(id=int(user["id"]), name=str(user.get("username", "")), email=str(user.get("email", "")))
-    except (KeyError, TypeError, ValueError):
-        return None
+_TARGETS = {
+    "educandos": ("educando", ("cpf",)),
+    "funcionarios": ("funcionario", ("cpf",)),
+    "responsaveis": ("responsavel", ("cpf",)),
+    "financiadores": ("financiador", ("cnpj",)),
+    "projetos": ("projeto", ("projeto_id",)),
+    "atividades": ("atividade", ("atividade_id",)),
+    "responsabilidades": ("responsabilidade", ("educando_cpf", "responsavel_cpf")),
+    "participacoes-projeto": ("participacao_pessoa_projeto", ("pessoa_cpf", "projeto_id")),
+    "participacoes-atividade": ("participacao_pessoa_atividade", ("pessoa_cpf", "atividade_id")),
+}
+_PATH_ID = TypeAdapter(int)
 
 
-async def audit_actor(request: Request) -> None:
-    """Global dependency: identifies the caller of a write.
+def _target(request: Request) -> tuple[str, str]:
+    path = getattr(request.scope.get("route"), "path", "")
+    resource = path.strip("/").split("/")[0]
+    entity_type, keys = _TARGETS.get(resource, ("", ()))
+    values = []
+    for key in keys:
+        value = request.path_params.get(key)
+        if value is None:
+            return entity_type, ""  # INSERT keys can be generated by the database.
+        if "cpf" in key or "cnpj" in key:
+            values.append(re.sub(r"\D", "", str(value)))
+        else:
+            try:
+                values.append(str(_PATH_ID.validate_python(value)))
+            except PydanticValidationError:
+                return entity_type, ""  # The endpoint's path validation rejects it.
+    return entity_type, ":".join(values)
+
+
+async def require_delete_reason(
+    request: Request,
+    reason: str = Query(..., min_length=1, description="Motivo obrigatório da exclusão ou desvinculação"),
+) -> None:
+    reason = reason.strip()
+    if not reason:
+        raise ValidationError("Informe o motivo (reason).", field="reason")
+    if len(request.query_params.getlist("reason")) != 1:
+        raise ValidationError("Informe um único motivo (reason).", field="reason")
+    set_context(replace(current(), action=AuditAction.DELETE, reason=reason))
+
+
+async def audit_actor(request: Request) -> AsyncGenerator[None, None]:
+    """Global dependency: authorizes writes and scopes their actor to the request.
 
     Async on purpose: it runs in the request's task, so the context variable it sets
     is copied into the worker thread of the (sync) endpoint and its services.
     """
-    if request.method in ("GET", "HEAD", "OPTIONS"):
-        return
-    authorization = request.headers.get("Authorization", "")
-    actor = None
-    if authorization.startswith("Bearer ") and authorization[len("Bearer ") :].strip():
-        actor = await asyncio.to_thread(_verify, authorization)
-    set_context(AuditContext(actor=actor))
+    token = _current.set(AuditContext())
+    try:
+        user = await authorize_write(request)
+        if user is not None:
+            entity_type, entity_id = _target(request)
+            description = ""
+            # These roles store their name in pessoa, which is updated after the
+            # role row. Every other description comes from the persisted row in
+            # the trigger, so ignored extra body fields cannot forge its label.
+            if request.method == "PUT" and entity_type in ("educando", "funcionario"):
+                try:
+                    body = await request.json()
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    body = None  # Body validation remains the endpoint's responsibility.
+                if isinstance(body, dict):
+                    value = body.get("nome")
+                    if isinstance(value, str):
+                        description = value
+            set_context(AuditContext(
+                actor=Actor(user.id, user.username, user.email),
+                entity_type=entity_type, entity_id=entity_id, description=description,
+            ))
+        yield
+    finally:
+        _current.reset(token)
