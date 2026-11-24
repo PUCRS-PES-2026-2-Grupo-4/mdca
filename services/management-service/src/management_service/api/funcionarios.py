@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, status, Depends
 
 from management_service.core.audit import require_delete_reason
 from management_service.schemas import (
@@ -8,8 +8,9 @@ from management_service.schemas import (
     so_digitos,
 )
 from management_service.services import FuncionarioService
+from management_service.api.autenticacao import verificar_usuario
 
-router = APIRouter(prefix="/funcionarios", tags=["Funcionários"])
+router = APIRouter(prefix="/funcionarios", tags=["Funcionários"], dependencies=[Depends(verificar_usuario)])
 
 
 @router.get("/", response_model=list[FuncionarioResponse])

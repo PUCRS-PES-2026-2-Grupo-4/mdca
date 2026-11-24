@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Query, status, Depends
 
 from management_service.core.audit import require_delete_reason
 from management_service.schemas import (
@@ -18,6 +18,7 @@ from management_service.services import (
     ParticipacaoPessoaProjetoService,
     ProjetoService,
 )
+from management_service.api.autenticacao import verificar_usuario
 
 
 def _lista(valor: str | None) -> list[str]:
@@ -26,7 +27,7 @@ def _lista(valor: str | None) -> list[str]:
 
 
 # Financiadores
-router = APIRouter(prefix="/financiadores", tags=["Financiadores"])
+router = APIRouter(prefix="/financiadores", tags=["Financiadores"], dependencies=[Depends(verificar_usuario)])
 
 
 @router.get("/", response_model=list[FinanciadorResponse])
@@ -58,7 +59,7 @@ def deletar_financiador(cnpj: str) -> None:
 
 
 # Projetos
-projeto_router = APIRouter(prefix="/projetos", tags=["Projetos"])
+projeto_router = APIRouter(prefix="/projetos", tags=["Projetos"], dependencies=[Depends(verificar_usuario)])
 
 
 @projeto_router.get("/", response_model=list[ProjetoResponse])
@@ -100,7 +101,7 @@ def deletar_projeto(projeto_id: int) -> None:
 
 
 # Participação Pessoa-Projeto (rota auxiliar)
-participacao_projeto_router = APIRouter(prefix="/participacoes-projeto", tags=["Participações em Projetos"])
+participacao_projeto_router = APIRouter(prefix="/participacoes-projeto", tags=["Participações em Projetos"], dependencies=[Depends(verificar_usuario)])
 
 
 @participacao_projeto_router.post("/", response_model=ParticipacaoPessoaProjetoResponse, status_code=status.HTTP_201_CREATED)

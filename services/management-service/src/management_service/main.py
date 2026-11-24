@@ -19,6 +19,7 @@ from management_service.api import (
     responsabilidade_router,
     responsavel_router,
 )
+from management_service.api.autenticacao import verificar_usuario
 from management_service.core.audit import audit_actor
 from management_service.core.config import settings
 from management_service.core.exceptions import (
@@ -26,6 +27,7 @@ from management_service.core.exceptions import (
 )
 from management_service.core.logging import configure_logging, get_logger
 from management_service.db.connection import close_pool
+from management_service.api.autenticacao import auth_service
 
 configure_logging()
 logger = get_logger(__name__)
@@ -34,7 +36,9 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("application_startup")
+    await auth_service.start()
     yield
+    await auth_service.stop()
     logger.info("application_shutdown")
     close_pool()
 
@@ -46,6 +50,8 @@ app = FastAPI(
     lifespan=lifespan,
     dependencies=[Depends(audit_actor)],
 )
+
+
 
 app.add_middleware(
     CORSMiddleware,

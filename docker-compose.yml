@@ -106,6 +106,8 @@ services:
         condition: service_healthy
       management-migrate:
         condition: service_completed_successfully
+      auth-service:
+        condition: service_healthy
     ports:
       - "8081:8081"
     healthcheck:

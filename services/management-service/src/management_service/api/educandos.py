@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, status, Depends
 
 from management_service.core.audit import require_delete_reason
 from management_service.schemas import (
@@ -17,8 +17,9 @@ from management_service.services import (
     ResponsabilidadeService,
     ResponsavelService,
 )
+from management_service.api.autenticacao import verificar_usuario
 
-router = APIRouter(prefix="/educandos", tags=["Educandos"])
+router = APIRouter(prefix="/educandos", tags=["Educandos"], dependencies=[Depends(verificar_usuario)])
 
 
 @router.get("/", response_model=list[EducandoResponse])
@@ -50,7 +51,7 @@ def deletar_educando(cpf: str) -> None:
 
 
 # Responsáveis (rota auxiliar; a tela grava responsáveis dentro do educando)
-responsavel_router = APIRouter(prefix="/responsaveis", tags=["Responsáveis"])
+responsavel_router = APIRouter(prefix="/responsaveis", tags=["Responsáveis"], dependencies=[Depends(verificar_usuario)])
 
 
 @responsavel_router.get("/", response_model=list[ResponsavelResponse])
@@ -82,7 +83,7 @@ def deletar_responsavel(cpf: str) -> None:
 
 
 # Responsabilidades (rota auxiliar)
-responsabilidade_router = APIRouter(prefix="/responsabilidades", tags=["Responsabilidades"])
+responsabilidade_router = APIRouter(prefix="/responsabilidades", tags=["Responsabilidades"], dependencies=[Depends(verificar_usuario)])
 
 
 @responsabilidade_router.post("/", response_model=ResponsabilidadeResponse, status_code=status.HTTP_201_CREATED)

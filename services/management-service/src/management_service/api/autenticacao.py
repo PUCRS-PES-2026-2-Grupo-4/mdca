@@ -1,0 +1,73 @@
+from contextlib import asynccontextmanager
+import json
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from management_service.core.config import settings
+from pydantic import BaseModel, ConfigDict, Field
+
+security = HTTPBearer()
+
+class User(BaseModel):
+    """User returned by auth-service; malformed responses must not authorize access."""
+
+    model_config = ConfigDict(strict=True)
+
+    id: int = Field(gt=0)
+    username: str
+    email: str
+    roles: list[str]
+    status: str
+
+class AuthService:
+    def __init__(self, base_url: str):
+        self.base_url = base_url
+        self.client: httpx.AsyncClient | None = None
+
+    async def start(self):
+        # Pool de conexões assíncronas reutilizáveis
+        self.client = httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=httpx.Timeout(2.0, connect=1.0),  # Limite rígido para evitar cascata de atrasos
+            limits=httpx.Limits(max_keepalive_connections=20, max_connections=100)
+        )
+
+    async def stop(self):
+        if self.client:
+            await self.client.aclose()
+
+    async def validate_token(self, token: str) -> dict:
+        if not self.client:
+            raise RuntimeError("AuthService não foi inicializado.")
+
+        response = await self.client.get(
+            "/me",
+            headers={"Authorization": f"Bearer {token}"}
+        )
+        if response.status_code == status.HTTP_401_UNAUTHORIZED:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token recusado pelo serviço de autenticação.",
+            )
+        
+        if response.status_code != status.HTTP_200_OK:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Falha na comunicação com o serviço de autenticação.",
+            )
+
+        return response.json()
+
+auth_service = AuthService(base_url=settings.auth_serv_url)
+
+# @asynccontextmanager
+# async def lifespan(app: FastAPI):
+#     await auth_service.start()
+#     yield
+#     await auth_service.stop()
+
+async def verificar_usuario(credentials: HTTPAuthorizationCredentials = Depends(security)) -> User | None:
+    token = credentials.credentials
+    user_payload = await auth_service.validate_token(token)
+    if user_payload == None: return None
+    return User.model_validate(user_payload)
