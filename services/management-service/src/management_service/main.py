@@ -19,6 +19,7 @@ from management_service.api import (
     responsabilidade_router,
     responsavel_router,
 )
+from management_service.api.autenticacao import verificar_usuario
 from management_service.core.audit import audit_actor
 from management_service.core.config import settings
 from management_service.core.exceptions import (

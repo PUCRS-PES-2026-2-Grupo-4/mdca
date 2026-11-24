@@ -16,13 +16,13 @@ import re
 from collections.abc import AsyncGenerator
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import Query, Request
+from fastapi import Depends, Query, Request
 from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 
-from management_service.api.autenticacao import verificar_usuario
+from management_service.api.autenticacao import User, verificar_usuario
 from management_service.core.exceptions import ValidationError
 from management_service.models.auditoria import AuditAction
 
@@ -135,7 +135,7 @@ async def require_delete_reason(
     set_context(replace(current(), action=AuditAction.DELETE, reason=reason))
 
 
-async def audit_actor(request: Request) -> AsyncGenerator[None, None]:
+async def audit_actor(request: Request, user: Annotated[User, Depends(verificar_usuario)]) -> AsyncGenerator[None, None]:
     """Global dependency: authorizes writes and scopes their actor to the request.
 
     Async on purpose: it runs in the request's task, so the context variable it sets
@@ -144,26 +144,24 @@ async def audit_actor(request: Request) -> AsyncGenerator[None, None]:
 
     token = _current.set(AuditContext())
     try:
-        user = await verificar_usuario(request.auth)
-        if user is not None:
-            entity_type, entity_id = _target(request)
-            description = ""
-            # These roles store their name in pessoa, which is updated after the
-            # role row. Every other description comes from the persisted row in
-            # the trigger, so ignored extra body fields cannot forge its label.
-            if request.method == "PUT" and entity_type in ("educando", "funcionario"):
-                try:
-                    body = await request.json()
-                except (json.JSONDecodeError, UnicodeDecodeError):
-                    body = None  # Body validation remains the endpoint's responsibility.
-                if isinstance(body, dict):
-                    value = body.get("nome")
-                    if isinstance(value, str):
-                        description = value
-            set_context(AuditContext(
-                actor=Actor(user.id, user.username, user.email),
-                entity_type=entity_type, entity_id=entity_id, description=description,
-            ))
+        entity_type, entity_id = _target(request)
+        description = ""
+        # These roles store their name in pessoa, which is updated after the
+        # role row. Every other description comes from the persisted row in
+        # the trigger, so ignored extra body fields cannot forge its label.
+        if request.method == "PUT" and entity_type in ("educando", "funcionario"):
+            try:
+                body = await request.json()
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                body = None  # Body validation remains the endpoint's responsibility.
+            if isinstance(body, dict):
+                value = body.get("nome")
+                if isinstance(value, str):
+                    description = value
+        set_context(AuditContext(
+            actor=Actor(user.id, user.username, user.email),
+            entity_type=entity_type, entity_id=entity_id, description=description,
+        ))
         yield
     finally:
         _current.reset(token)

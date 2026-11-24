@@ -70,4 +70,4 @@ async def verificar_usuario(credentials: HTTPAuthorizationCredentials = Depends(
     token = credentials.credentials
     user_payload = await auth_service.validate_token(token)
     if user_payload == None: return None
-    return User.model_validate(json.load(user_payload))
+    return User.model_validate(user_payload)
