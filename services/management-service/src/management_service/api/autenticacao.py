@@ -1,11 +1,23 @@
 from contextlib import asynccontextmanager
+import json
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from management_service.core.config import settings
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 security = HTTPBearer()
+
+class User(BaseModel):
+    """User returned by auth-service; malformed responses must not authorize access."""
+
+    model_config = ConfigDict(strict=True)
+
+    id: int = Field(gt=0)
+    username: str
+    email: str
+    roles: list[str]
+    status: str
 
 class AuthService:
     def __init__(self, base_url: str):
@@ -54,7 +66,8 @@ auth_service = AuthService(base_url=settings.auth_serv_url)
 #     yield
 #     await auth_service.stop()
 
-async def verificar_usuario(credentials: HTTPAuthorizationCredentials = Depends(security)):
+async def verificar_usuario(credentials: HTTPAuthorizationCredentials = Depends(security)) -> User | None:
     token = credentials.credentials
     user_payload = await auth_service.validate_token(token)
-    return user_payload
+    if user_payload == None: return None
+    return User.model_validate(json.load(user_payload))

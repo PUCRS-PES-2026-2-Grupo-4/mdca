@@ -22,7 +22,7 @@ from fastapi import Query, Request
 from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 
-from management_service.core.auth import authorize_write
+from management_service.api.autenticacao import verificar_usuario
 from management_service.core.exceptions import ValidationError
 from management_service.models.auditoria import AuditAction
 
@@ -141,9 +141,10 @@ async def audit_actor(request: Request) -> AsyncGenerator[None, None]:
     Async on purpose: it runs in the request's task, so the context variable it sets
     is copied into the worker thread of the (sync) endpoint and its services.
     """
+
     token = _current.set(AuditContext())
     try:
-        user = await authorize_write(request)
+        user = await verificar_usuario(request.auth)
         if user is not None:
             entity_type, entity_id = _target(request)
             description = ""
