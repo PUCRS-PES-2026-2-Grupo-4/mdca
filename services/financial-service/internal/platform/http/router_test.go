@@ -29,7 +29,7 @@ func TestStaticAndParamRoutesCoexist(t *testing.T) {
 	api.DELETE("/transactions/:id/attachments/:attachmentId", tag("detach"))
 	api.GET("/transactions/search", tag("search"))
 	api.GET("/transactions/pending/search", tag("pending"))
-	api.GET("/transactions/pending/export.ics", tag("ics"))
+	api.POST("/transactions/pending/export.ics", tag("ics"))
 
 	cases := []struct {
 		method string
@@ -38,7 +38,7 @@ func TestStaticAndParamRoutesCoexist(t *testing.T) {
 	}{
 		{http.MethodGet, "/api/v1/transactions/search", "search"},
 		{http.MethodGet, "/api/v1/transactions/pending/search", "pending"},
-		{http.MethodGet, "/api/v1/transactions/pending/export.ics", "ics"},
+		{http.MethodPost, "/api/v1/transactions/pending/export.ics", "ics"},
 		{http.MethodGet, "/api/v1/transactions/42", "get-by-id"},
 		{http.MethodPost, "/api/v1/transactions/42/cancellation", "cancel"},
 		{http.MethodDelete, "/api/v1/transactions/42/cancellation", "reactivate"},

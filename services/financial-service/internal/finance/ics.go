@@ -3,6 +3,9 @@ package finance
 import (
 	"strconv"
 	"strings"
+	"time"
+
+	ics "github.com/arran4/golang-ical"
 )
 
 // IcsEvent is a pending row decorated for the .ics export
@@ -18,77 +21,37 @@ type IcsEvent struct {
 }
 
 // GerarICS builds the Pendências calendar: one all-day VEVENT per pending
-// item, in the order given (the search's group order), RFC 5545 escaping and
-// 75-unit line folding. An empty result is still a valid calendar.
+// item, in the order given (the search's group order). The library handles
+// RFC 5545 escaping and line folding. An empty result is still a valid
+// calendar. Dates are ISO (Y-m-d) and already validated by the store.
 func GerarICS(events []IcsEvent, today string) []byte {
-	stamp := compactDate(today) + "T000000Z"
-	lines := []string{
-		"BEGIN:VCALENDAR",
-		"VERSION:2.0",
-		"PRODID:-//MDCA//Financeiro//PT-BR",
-		"CALSCALE:GREGORIAN",
-		"METHOD:PUBLISH",
-		"X-WR-CALNAME:Pendências financeiras",
-	}
+	calendar := ics.NewCalendar()
+	calendar.SetProductId("-//MDCA//Financeiro//PT-BR")
+	calendar.SetCalscale("GREGORIAN")
+	calendar.SetMethod(ics.MethodPublish)
+	calendar.SetXWRCalName("Pendências financeiras")
+
+	stamp, _ := time.Parse(time.DateOnly, today)
 	for _, event := range events {
 		summary := "A pagar: " + event.Description + " (" + Reais(event.AmountCents) + ")"
 		if event.Type == TypeEntrada {
 			summary = "A receber: " + event.Description + " (" + Reais(event.AmountCents) + ")"
 		}
-		description := event.ProjectName + " · " + event.CategoryName
-		lines = append(lines,
-			"BEGIN:VEVENT",
-			"UID:pendencia-"+strconv.FormatInt(event.ID, 10)+"-"+compactDate(event.Date)+"@mdca",
-			"DTSTAMP:"+stamp,
-			"DTSTART;VALUE=DATE:"+compactDate(event.Date),
-			"DTEND;VALUE=DATE:"+compactDate(somaDias(event.Date, 1)),
-			"SUMMARY:"+escapeICS(summary),
-			"DESCRIPTION:"+escapeICS(description),
-			"TRANSP:TRANSPARENT",
-			"END:VEVENT",
-		)
-	}
-	lines = append(lines, "END:VCALENDAR")
+		due, _ := time.Parse(time.DateOnly, event.Date)
 
-	var builder strings.Builder
-	for _, line := range lines {
-		builder.WriteString(foldLine(line))
-		builder.WriteString("\r\n")
+		vevent := calendar.AddEvent("pendencia-" + strconv.FormatInt(event.ID, 10) + "-" + due.Format("20060102") + "@mdca")
+		vevent.SetDtStampTime(stamp)
+		vevent.SetAllDayStartAt(due)
+		vevent.SetAllDayEndAt(due.AddDate(0, 0, 1))
+		vevent.SetSummary(lineBreaksToLF(summary))
+		vevent.SetDescription(lineBreaksToLF(event.ProjectName + " · " + event.CategoryName))
+		vevent.SetTimeTransparency(ics.TransparencyTransparent)
 	}
-	return []byte(builder.String())
+	return []byte(calendar.Serialize(ics.WithNewLineWindows))
 }
 
-// escapeICS applies RFC 5545 §3.3.11 escaping: backslash, semicolon, comma,
-// then line breaks. The em dash and the middle dot survive untouched.
-func escapeICS(value string) string {
-	replacer := strings.NewReplacer(
-		"\r\n", `\n`,
-		"\n", `\n`,
-		"\r", `\n`,
-		`\`, `\\`,
-		";", `\;`,
-		",", `\,`,
-	)
-	// Backslashes must be escaped first; strings.NewReplacer replaces each
-	// occurrence in a single pass, so order here does not double-escape.
-	return replacer.Replace(value)
-}
-
-// foldLine folds a content line at 75 UTF-16-ish units (runes, BMP-safe for
-// pt-BR) with continuation lines starting with a space (RFC 5545 §3.1).
-func foldLine(line string) string {
-	runes := []rune(line)
-	var folded []string
-	for {
-		if len(runes) <= 75 {
-			folded = append(folded, string(runes))
-			return strings.Join(folded, "\r\n")
-		}
-		folded = append(folded, string(runes[:75]))
-		runes = append([]rune{' '}, runes[75:]...)
-	}
-}
-
-func compactDate(date string) string {
-	return strings.ReplaceAll(date, "-", "")
+// lineBreaksToLF turns CRLF/CR into LF: the library escapes only "\n", and a
+// raw CR would break the content line.
+func lineBreaksToLF(text string) string {
+	return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
 }

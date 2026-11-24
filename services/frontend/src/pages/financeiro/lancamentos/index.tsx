@@ -9,6 +9,7 @@ import { criarLancamento } from '../../../api/services/financeiro/lancamentos/cr
 import { excluirLancamento } from '../../../api/services/financeiro/lancamentos/excluir-lancamento.ts'
 import { lancamentosQueryOptions } from '../../../api/services/financeiro/lancamentos/listar-lancamentos.ts'
 import { reativarLancamento } from '../../../api/services/financeiro/lancamentos/reativar-lancamento.ts'
+import { RESTAURACAO_DISPONIVEL } from '../../../api/services/financeiro/lancamentos/restaurar-lancamento.ts'
 import { mensagemDeErro } from '../../../api/client/index.ts'
 import {
   type FiltrosLancamentos,
@@ -526,7 +527,9 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
               <strong>{acao.lancamento.descricao}</strong> — {formatarMoeda(acao.lancamento.valor)}.
               <br />
               {acao.tipo === 'excluir'
-                ? 'O registro sai da lista, mas fica guardado na auditoria, de onde pode ser restaurado.'
+                ? RESTAURACAO_DISPONIVEL
+                  ? 'O registro sai da lista, mas fica guardado na auditoria, de onde pode ser restaurado.'
+                  : 'O registro sai da lista. A exclusão e o motivo ficam registrados na auditoria.'
                 : 'O motivo fica registrado na auditoria.'}
             </>
           )

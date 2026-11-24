@@ -294,8 +294,11 @@ it (`partnerId`):
 ### 1.7 Audit log search — `GET /audit-log/search`
 
 Screen: `auditoria`. Every write on a transaction leaves one entry: who did it, when, what changed and
-the reason (cancel and delete ask for one). Proposed by the frontend (issue #102); the backend side is
-#26 (emit) and #187 (persist). Until then the mock server implements it.
+the reason (cancel and delete ask for one). Proposed by the frontend (issue #102), implemented by the
+`financial-service` (#26, #187): a Postgres trigger (`audit_log_capture_v1`) writes every insert,
+update and delete of `transactions` to the shared `audit_log` table, with the row before and after;
+the service sets who and why in the same database transaction (`set_config('app.*', …, true)`). The
+`management-service` tables write to the same table with `domain = 'gestao'`.
 
 | Param    | Meaning                                                                 |
 | -------- | ----------------------------------------------------------------------- |
@@ -313,7 +316,7 @@ the reason (cancel and delete ask for one). Proposed by the frontend (issue #102
       "action": "editado",
       "transaction": { "id": 89, "description": "Licenças SaaS Ferramentas", "deleted": false },
       "reason": null,                            // cancelado / excluido only
-      "changes": [                               // editado only; [] otherwise
+      "changes": [                               // every action (see below)
         { "field": "amount", "from": "4320.00", "to": "4500.00" }
       ]
     }
@@ -333,6 +336,19 @@ the reason (cancel and delete ask for one). Proposed by the frontend (issue #102
 - `transaction.deleted` is `true` while the transaction is deleted; the screen offers "Restaurar" on the
   `excluido` entries of those transactions.
 - `400` for an unknown `action` or a malformed date.
+- `domain` (optional, addition): `financeiro` (default) or `gestao`. Every entry also carries
+  `entity: { domain, type, id }` (`id` as a string: gestão keys are cpf/cnpj, composite keys joined by `:`).
+- Paying a pending item writes **two** entries: `pago` on the pending item and `criado` on the paid
+  transaction born from it.
+- `changes` are computed when read, from the stored before/after: references show their **current**
+  name (`#id` if it no longer exists). An edit that touches no listed field (e.g. a budget deleted and
+  `budget_id` nulled) is not listed.
+- `changes` come with **every** action, not only `editado`: `criado` lists the filled fields with
+  `from: null`, `excluido` lists them with `to: null`, `cancelado`/`reativado` show the `status` move, and
+  `pago` shows `status: pendente → pago` (the pending row is consumed by the payment). The screen keeps
+  the list compact and opens the full antes → depois in the entry's detail on click.
+- The delete is still **hard** in the `financial-service`: `POST /transactions/{id}/restoration` is the
+  next backend step (soft delete). Until then the screen hides "Restaurar" outside the mock server.
 
 ---
 
@@ -430,10 +446,11 @@ for when there is a screen (or for initial seeding):
 
 ### 2.4 Export `.ics` (Pendências)
 
-The "Exportar .ics" button does nothing today.
-
-- `GET /transactions/pending/export.ics` → `text/calendar` (download). Accepts the same filters as
-  `GET /transactions/pending/search` (1.3), so it exports exactly what the screen shows.
+- `POST /transactions/pending/export.ics` (empty body) → `text/calendar` (download). Accepts the same
+  query filters as `GET /transactions/pending/search` (1.3), so it exports exactly what the screen shows.
+- `Content-Disposition: attachment; filename="<today>-<period>-<projects>.ics"`, e.g. `2026-11-07-30d-all.ics`.
+  `<projects>` is `all` without `projectId`; otherwise the project-name slugs in filter order, joined by `-`
+  (`projeto-<id>` when the name is unknown).
 
 ---
 
@@ -458,9 +475,8 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
    `202610010001`); the input has no `accountId`, so budgets are created with
    `NULL` and `PUT` preserves the existing value.
 2. **`DELETE` body vs. query** for the reason: **query** — `DELETE /transactions/{id}?reason=…`.
-   Missing/blank → 400 `Informe o motivo (reason).` The reason is validated but
-   not persisted (no audit table; cancellation reason lives in
-   `transactions.cancel_reason`).
+   Missing/blank → 400 `Informe o motivo (reason).` The reason goes to the audit
+   log (1.7); the cancellation reason also lives in `transactions.cancel_reason`.
 3. **Prefix:** keep `/pages/*`. Static segments (`/transactions/search`,
    `/transactions/pending/search`) sit next to `/transactions/{id}` — confirmed
    by `internal/platform/http/router_test.go` and a full-router registration
@@ -501,7 +517,7 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `orcamentos/atualizar-orcamento.ts`             | `PUT /budgets/{id}`                      |
 | `orcamentos/remover-orcamento.ts`               | `DELETE /budgets/{id}`                   |
 | `referencias/listar-*.ts`                       | `GET /categories`, `/accounts`, `/partners`, `/projects` |
-| `pendencias/exportar-pendencias-ics.ts`         | `GET /transactions/pending/export.ics`   |
+| `pendencias/exportar-pendencias-ics.ts`         | `POST /transactions/pending/export.ics`  |
 | `lancamentos/restaurar-lancamento.ts`           | `POST /transactions/{id}/restoration`    |
 | `auditoria/buscar-auditoria.ts`                 | `GET /audit-log/search`                  |
 
@@ -524,7 +540,7 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `POST /transactions/{id}/payment` (2.1) | Response `{ "transaction": TransactionDetail, "pending": TransactionDetail \| null }`. The created transaction is `pago`, dated `date ?? today`, and a `planejado` becomes a `saida`. A non-recurring pending item is consumed (`pending: null`, its attachments move to the created transaction); a recurring one keeps its id and moves to its next occurrence (or is consumed if the recurrence ended). `404` unknown id, `409` not pending, `400` malformed `date`. |
 | Budgets (1.4, 2.2) | `overLimit` = `realized > amount`; `available` = `amount − realized`; `planned` = pending `saida` + `planejado`; for `Semestral`/`Anual` the window is the semester/calendar year that contains `month`. `BudgetInput` has no `accountId` (4.1). `income` = paid `entrada`, `expenses` = `realized`, `balance` = `income − expenses`, all in the same window; `available` goes negative when over the limit. `POST`/`PUT` answer with the card computed for the current month. `400` malformed amount/period, `422` unknown project, `404` unknown budget. |
 | `budgetUsage` (1.1) | `spent` = paid `saida` of the project inside the budget's window around `month` (same window as 1.4), so it is the same number as `realized` in `GET /budgets/search`; `pct` = `spent / total × 100`, one decimal, not capped at 100. `projectedBalance30d`, `latestTransactions`, `upcomingDue` and `activeRecurringCount` are relative to **today**, not to `month`. |
-| Export `.ics` (2.4) | One all-day `VEVENT` per pending item on its due date, `SUMMARY` = `A pagar`/`A receber` + description + amount. The file name comes from `Content-Disposition` (`pendencias-<today>.ics`); the frontend falls back to `pendencias.ics`. Same filters and same `400` as 1.3. |
+| Export `.ics` (2.4) | One all-day `VEVENT` per pending item on its due date, `SUMMARY` = `A pagar`/`A receber` + description + amount. The file name comes from `Content-Disposition` (`<today>-<period>-<projects>.ics`); the frontend falls back to `pendencias.ics`. Same filters and same `400` as 1.3. |
 | Attachments (2.1) | `pdf`, `png`, `jpg` up to 5 MB; anything else is `400`. Creating a transaction with files is two steps (`POST /transactions`, then one upload per file), so partial success is possible. |
 | Audit log (1.7) | Proposed by the frontend (#102), not in the `financial-service` yet (#26, #187). It replaces decision 4.2's "validated but not persisted": the delete reason is stored in the entry. Delete becomes soft so "Restaurar" can work. The mock records one entry per write, with the user read from the token (`sub`); with the real auth-service (`npm run dev:auth`) the mock only knows its own seed users, so an unknown `sub` shows as `usuário {sub}`. Paying a pending item records `pago` on the pending item. |
 | "Geral" | Treated as a regular project row (the UI uses it as one), since `projectId` is required. |

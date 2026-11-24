@@ -39,7 +39,7 @@ def salvar_pessoa(cur: Cursor, cpf: str, dados: dict[str, Any]) -> None:
 
 
 def substituir_projetos(cur: Cursor, cpf: str, projeto_ids: list[int]) -> None:
-    """Deixa a pessoa exatamente nos projetos informados. Projeto inexistente vira 422."""
+    """Substitui a lista preservando vínculos iguais. Projeto inexistente vira 422."""
     ids = sorted(set(projeto_ids))
     if ids:
         cur.execute("SELECT id FROM projeto WHERE id = ANY(%s);", (ids,))
@@ -48,10 +48,19 @@ def substituir_projetos(cur: Cursor, cpf: str, projeto_ids: list[int]) -> None:
         if faltando:
             raise ReferenciaInvalidaError("Projeto", ", ".join(faltando))
 
-    cur.execute("DELETE FROM participacao_pessoa_projeto WHERE pessoa_cpf = %s;", (cpf,))
+    cur.execute(
+        """
+        DELETE FROM participacao_pessoa_projeto
+        WHERE pessoa_cpf = %s AND NOT (projeto_id = ANY(%s));
+        """,
+        (cpf, ids),
+    )
     for projeto_id in ids:
         cur.execute(
-            "INSERT INTO participacao_pessoa_projeto (pessoa_cpf, projeto_id) VALUES (%s, %s);",
+            """
+            INSERT INTO participacao_pessoa_projeto (pessoa_cpf, projeto_id) VALUES (%s, %s)
+            ON CONFLICT (pessoa_cpf, projeto_id) DO NOTHING;
+            """,
             (cpf, projeto_id),
         )
 

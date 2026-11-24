@@ -64,6 +64,23 @@ func TestGerarICS(t *testing.T) {
 	}
 }
 
+func TestGerarICSEscapesLineBreaks(t *testing.T) {
+	events := []IcsEvent{{
+		ID: 1, Date: "2026-09-01", Type: TypeSaida,
+		Description:  "linha 1\r\nlinha 2\rlinha 3\nlinha 4",
+		AmountCents:  100,
+		ProjectName:  "Geral",
+		CategoryName: "Diversos",
+	}}
+	output := string(GerarICS(events, "2026-08-25"))
+	if !strings.Contains(output, `SUMMARY:A pagar: linha 1\nlinha 2\nlinha 3\nlinha 4 (R$ 1\,00)`) {
+		t.Errorf("line breaks not escaped:\n%q", output)
+	}
+	if strings.Count(output, "\r") != strings.Count(output, "\r\n") {
+		t.Errorf("raw CR outside CRLF line endings:\n%q", output)
+	}
+}
+
 func TestGerarICSEmpty(t *testing.T) {
 	output := string(GerarICS(nil, "2026-08-25"))
 	if strings.Contains(output, "BEGIN:VEVENT") {
@@ -105,20 +122,5 @@ func TestGerarICSFoldsLongLines(t *testing.T) {
 	}
 	if !continuation {
 		t.Error("folded continuation line (leading space) not found")
-	}
-}
-
-func TestFoldLine(t *testing.T) {
-	short := foldLine("abc")
-	if short != "abc" {
-		t.Errorf("foldLine(short) = %q", short)
-	}
-	long := foldLine(strings.Repeat("a", 160))
-	lines := strings.Split(long, "\r\n")
-	if len(lines) != 3 {
-		t.Fatalf("foldLine long lines = %d (%q)", len(lines), long)
-	}
-	if len([]rune(lines[0])) != 75 || len([]rune(lines[1])) != 75 || !strings.HasPrefix(lines[1], " ") || !strings.HasPrefix(lines[2], " ") {
-		t.Errorf("fold structure wrong: %q", long)
 	}
 }

@@ -1,4 +1,4 @@
-import type { AcaoDeAuditoria, CampoAuditado, Mudanca } from '../../../api/services/financeiro/auditoria/types.ts'
+import type { AcaoDeAuditoria, CampoAuditado, Mudanca, RegistroDeAuditoria } from '../../../api/services/financeiro/auditoria/types.ts'
 import type { StatusBadgeColor, StatusBadgeVariant } from '../../../components/badges/status-badge/index.tsx'
 import { formatarMoeda, isoParaBR } from '../../../lib/format.ts'
 
@@ -42,7 +42,11 @@ const ROTULOS_DOS_VALORES: Record<string, string> = {
   semanal: 'Semanal',
 }
 
-function formatarValor(campo: CampoAuditado, valor: string | null): string {
+export function rotuloDoCampo(campo: CampoAuditado): string {
+  return ROTULOS_DOS_CAMPOS[campo]
+}
+
+export function formatarValor(campo: CampoAuditado, valor: string | null): string {
   if (valor === null || valor === '') return '—'
   if (campo === 'valor') return formatarMoeda(Number(valor))
   if (campo === 'data') return isoParaBR(valor)
@@ -53,6 +57,18 @@ function formatarValor(campo: CampoAuditado, valor: string | null): string {
 /** Ex.: `Valor: R$ 4.100,00 → R$ 4.320,00`. */
 export function descreverMudanca({ campo, de, para }: Mudanca): string {
   return `${ROTULOS_DOS_CAMPOS[campo]}: ${formatarValor(campo, de)} → ${formatarValor(campo, para)}`
+}
+
+/**
+ * O que a linha da lista mostra; o antes → depois completo fica no detalhe.
+ * Ex.: `Motivo: duplicado`, `Valor, Categoria`, `5 campos`.
+ */
+export function resumir({ acao, motivo, mudancas }: RegistroDeAuditoria): string {
+  if (motivo) return `Motivo: ${motivo}`
+  if (mudancas.length === 0) return '—'
+  if (acao === 'editado' || mudancas.length <= 2) return mudancas.map(({ campo }) => ROTULOS_DOS_CAMPOS[campo]).join(', ')
+
+  return `${mudancas.length} campos`
 }
 
 /** `2026-08-25T14:32:10-03:00` → `25/08/2026 14:32`, no horário em que foi registrado. */

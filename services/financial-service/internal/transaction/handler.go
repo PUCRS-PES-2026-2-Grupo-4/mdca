@@ -12,6 +12,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/audit"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/auth"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/date"
 )
 
@@ -44,7 +46,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	g := rg.Group("/transactions")
 	g.GET("/search", h.search)
 	g.GET("/pending/search", h.pendingSearch)
-	g.GET("/pending/export.ics", h.exportICS)
+	g.POST("/pending/export.ics", h.exportICS)
 	g.GET("", h.list)
 	g.POST("", h.create)
 	g.GET("/:id", h.get)
@@ -135,7 +137,10 @@ func (h *Handler) create(c *gin.Context) {
 	}
 	transaction := &Transaction{}
 	in.applyTo(transaction)
-	if err := h.store.Create(c.Request.Context(), transaction); err != nil {
+	err := h.audited(c, audit.Context{Action: audit.ActionCreated}, func(store Store) error {
+		return store.Create(c.Request.Context(), transaction)
+	})
+	if err != nil {
 		writeError(c, err)
 		return
 	}
@@ -183,15 +188,19 @@ func (h *Handler) update(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "um lançamento não pode ser par dele mesmo"})
 		return
 	}
-	if err := h.store.Update(ctx, &updated); err != nil {
+	err = h.audited(c, audit.Context{Action: audit.ActionEdited, EntityID: id}, func(store Store) error {
+		return store.Update(ctx, &updated)
+	})
+	if err != nil {
 		writeError(c, err)
 		return
 	}
 	h.writeDetail(c, http.StatusOK, id)
 }
 
-// delete is DELETE /transactions/{id}?reason= — the reason is required but
-// only validated, never persisted (plan decision: no audit_log table).
+// delete is DELETE /transactions/{id}?reason= — the reason goes to the audit
+// log. The delete is still hard; soft delete + restore is a follow-up: it
+// becomes an UPDATE of deleted_at under the same audit context.
 // @Summary Exclui um lançamento
 // @Tags transactions
 // @Produce json
@@ -211,11 +220,15 @@ func (h *Handler) delete(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	if _, ok := motivoObrigatorio(c.Query("reason")); !ok {
+	reason, ok := motivoObrigatorio(c.Query("reason"))
+	if !ok {
 		writeBadRequest(c, msgDeleteReasonReq)
 		return
 	}
-	if err := h.store.Delete(ctx, id); err != nil {
+	err := h.audited(c, audit.Context{Action: audit.ActionDeleted, Reason: reason, EntityID: id}, func(store Store) error {
+		return store.Delete(ctx, id)
+	})
+	if err != nil {
 		writeError(c, err)
 		return
 	}
@@ -247,7 +260,10 @@ func (h *Handler) cancel(c *gin.Context) {
 	updated := row.Transaction
 	updated.Status = finance.StatusCancelado
 	updated.CancelReason = &reason
-	if err := h.store.Update(ctx, &updated); err != nil {
+	err = h.audited(c, audit.Context{Action: audit.ActionCancelled, Reason: reason, EntityID: id}, func(store Store) error {
+		return store.Update(ctx, &updated)
+	})
+	if err != nil {
 		writeError(c, err)
 		return
 	}
@@ -274,7 +290,10 @@ func (h *Handler) reactivate(c *gin.Context) {
 	updated := row.Transaction
 	updated.Status = finance.StatusPendente
 	updated.CancelReason = nil
-	if err := h.store.Update(ctx, &updated); err != nil {
+	err = h.audited(c, audit.Context{Action: audit.ActionReactivated, EntityID: id}, func(store Store) error {
+		return store.Update(ctx, &updated)
+	})
+	if err != nil {
 		writeError(c, err)
 		return
 	}
@@ -308,7 +327,9 @@ func (h *Handler) payment(c *gin.Context) {
 
 	var paidID int64
 	var advanced bool
-	err = h.store.Transaction(ctx, func(store Store) error {
+	// pago belongs to the pending item; the transaction born from it is
+	// recorded as criado (it is not the named entity).
+	err = h.audited(c, audit.Context{Action: audit.ActionPaid, EntityID: id}, func(store Store) error {
 		locked, err := store.GetForUpdate(ctx, id)
 		if err != nil {
 			return err
@@ -377,6 +398,21 @@ func (h *Handler) payment(c *gin.Context) {
 		response.Pending = &remainingDetails[0]
 	}
 	c.JSON(http.StatusOK, response)
+}
+
+// audited runs fn inside one database transaction, after telling the audit
+// trigger who is writing (the token's user) and why.
+func (h *Handler) audited(c *gin.Context, a audit.Context, fn func(Store) error) error {
+	if user, ok := auth.CurrentUser(c); ok {
+		a.Actor = &user
+	}
+	ctx := c.Request.Context()
+	return h.store.Transaction(ctx, func(store Store) error {
+		if err := store.SetAudit(ctx, a); err != nil {
+			return err
+		}
+		return fn(store)
+	})
 }
 
 // writeDetail reloads the row (so joins, attachments and project names are

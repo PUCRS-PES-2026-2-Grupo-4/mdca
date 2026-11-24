@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from 'msw'
 import type { PendingSearchResponseDto } from '../../api/services/financeiro/contrato.ts'
 import { gerarCalendario } from '../calculos/ics.ts'
 import { calcularPendencias, PERIODOS, type EscopoDePendencias, type PeriodoDePendencias } from '../calculos/pendencias.ts'
+import { slug } from '../calculos/texto.ts'
 import { db } from '../db.ts'
 import { hoje } from '../relogio.ts'
 import type { TipoDeTransacao } from '../semente.ts'
@@ -28,6 +29,19 @@ export function lerFiltrosDePendencias(parametros: URLSearchParams): {
       categoryIds: ids(parametros, 'categoryId'),
     },
   }
+}
+
+/** `<hoje>-<period>-<projetos>.ics`; `all` sem filtro de projeto, `projeto-<id>` se o nome não virar slug. */
+function nomeDoCalendario(periodo: PeriodoDePendencias, projectIds: number[]): string {
+  const projetos = db.projetos.listar()
+  const sufixo =
+    projectIds.length === 0
+      ? 'all'
+      : projectIds
+          .map((id) => slug(projetos.find((projeto) => projeto.id === id)?.name ?? '') || `projeto-${id}`)
+          .join('-')
+
+  return `${hoje()}-${periodo}-${sufixo}.ics`
 }
 
 export const pendencias = [
@@ -63,8 +77,8 @@ export const pendencias = [
     return HttpResponse.json(resposta)
   }),
 
-  // Contrato 2.4: o mesmo conjunto da busca, como calendário para baixar.
-  http.get(rota('/transactions/pending/export.ics'), async ({ request }) => {
+  // Contrato 2.4: o mesmo conjunto da busca, como calendário para baixar (POST, filtros na query, sem corpo).
+  http.post(rota('/transactions/pending/export.ics'), async ({ request }) => {
     await delay()
 
     let filtros: ReturnType<typeof lerFiltrosDePendencias>
@@ -87,7 +101,7 @@ export const pendencias = [
     return new HttpResponse(gerarCalendario(pendentes, hoje()), {
       headers: {
         'Content-Type': 'text/calendar; charset=utf-8',
-        'Content-Disposition': `attachment; filename="pendencias-${hoje()}.ics"`,
+        'Content-Disposition': `attachment; filename="${nomeDoCalendario(filtros.periodo, filtros.escopo.projectIds)}"`,
       },
     })
   }),

@@ -23,6 +23,25 @@ func Normalizar(text string) string {
 	return builder.String()
 }
 
+// Slug turns a name into a file-name fragment: normalised, every run of
+// characters outside [a-z0-9] collapsed into one "-", no "-" at the ends.
+func Slug(text string) string {
+	var builder strings.Builder
+	dash := false
+	for _, r := range Normalizar(text) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			builder.WriteRune(r)
+			dash = false
+			continue
+		}
+		if !dash && builder.Len() > 0 {
+			builder.WriteByte('-')
+			dash = true
+		}
+	}
+	return strings.TrimSuffix(builder.String(), "-")
+}
+
 // SearchIn reports whether the trimmed, normalised query matches the
 // description (substring, accent- and case-insensitive).
 func SearchIn(description, normalizedQuery string) bool {

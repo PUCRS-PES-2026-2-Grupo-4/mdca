@@ -24,6 +24,21 @@ services:
       timeout: 5s
       retries: 5
 
+  # Armazenamento de anexos compatível com S3 (substituto do MinIO, cuja imagem
+  # saiu do Docker Hub). Console web em http://localhost:9001.
+  storage:
+    image: rustfs/rustfs:1.0.5
+    container_name: storage
+    environment:
+      RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-mdca-storage}
+      RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY:-mdca-storage-secret}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "${STORAGE_PORT:-9000}:9000"
+      - "${STORAGE_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - storage_data:/data
+
   financial-service:
     build:
       context: ./services/financial-service
@@ -32,11 +47,21 @@ services:
     environment:
       <<: *service-environment
       HTTP_PORT: 8080
-      AUTH_SERVICE_URL: http://auth-service:8082
+      AUTH_API_URL: http://auth-service:8082
       MANAGEMENT_SERVICE_URL: http://management-service:8081
+      S3_ENDPOINT: storage:9000
+      # Host que o navegador alcança: entra na assinatura das URLs de download.
+      S3_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-localhost:9000}
+      S3_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-mdca-storage}
+      S3_SECRET_KEY: ${STORAGE_SECRET_KEY:-mdca-storage-secret}
+      S3_BUCKET: ${STORAGE_BUCKET:-attachments}
+      S3_USE_SSL: "false"
+      ATTACHMENT_CLEANUP_INTERVAL: ${ATTACHMENT_CLEANUP_INTERVAL:-5m}
     depends_on:
       db:
         condition: service_healthy
+      storage:
+        condition: service_started
       financial-migrate:
         condition: service_completed_successfully
       auth-service:
@@ -58,6 +83,11 @@ services:
       <<: *service-environment
     depends_on:
       <<: *service-dependencies
+      # auth-service and financial-service share bun's `bun_migrations` table in the
+      # same database. Run one migrator at a time: two concurrent first runs race on
+      # creating that table (duplicate key on pg_type_typname_nsp_index).
+      auth-migrate:
+        condition: service_completed_successfully
     entrypoint: ["/app/financial-migrate"]
     command: ["up"]
     restart: "no"
@@ -69,6 +99,8 @@ services:
     container_name: management_service
     environment:
       <<: *service-environment
+      # Confirms the Bearer token so the audit log records who changed what.
+      AUTH_API_URL: http://auth-service:8082
     depends_on:
       db:
         condition: service_healthy
@@ -169,3 +201,4 @@ services:
 
 volumes:
   db_data:
+  storage_data:

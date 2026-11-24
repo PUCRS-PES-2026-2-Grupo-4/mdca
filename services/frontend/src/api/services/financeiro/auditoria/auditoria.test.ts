@@ -84,8 +84,10 @@ describe('auditoria', () => {
       acao: 'criado',
       usuario: { id: 2, nome: 'financeiro', email: 'financeiro@mdca.org' },
       lancamento: { id: criado.id, descricao: 'Rifa beneficente', excluido: false },
-      mudancas: [],
     })
+    // Criado: cada campo preenchido vem de "—".
+    expect((await ultimo()).mudancas).toContainEqual({ campo: 'descricao', de: null, para: 'Rifa beneficente' })
+    expect((await ultimo()).mudancas.every((mudanca) => mudanca.de === null)).toBe(true)
     expect((await ultimo()).quando).toMatch(/^2026-08-25T\d{2}:\d{2}:\d{2}-03:00$/)
 
     await atualizarLancamento(criado.id, { ...NOVO, valor: 1500, categoriaId: 1 })
@@ -98,13 +100,25 @@ describe('auditoria', () => {
     })
 
     await cancelarLancamento(criado.id, 'Rifa suspensa')
-    expect(await ultimo()).toMatchObject({ acao: 'cancelado', motivo: 'Rifa suspensa' })
+    expect(await ultimo()).toMatchObject({
+      acao: 'cancelado',
+      motivo: 'Rifa suspensa',
+      mudancas: [{ campo: 'status', de: 'pago', para: 'cancelado' }],
+    })
 
     await reativarLancamento(criado.id)
-    expect(await ultimo()).toMatchObject({ acao: 'reativado', motivo: null })
+    expect(await ultimo()).toMatchObject({
+      acao: 'reativado',
+      motivo: null,
+      mudancas: [{ campo: 'status', de: 'cancelado', para: 'pendente' }],
+    })
 
     await registrarPagamento(78)
-    expect(await ultimo()).toMatchObject({ acao: 'pago', lancamento: { id: 78 } })
+    expect(await ultimo()).toMatchObject({
+      acao: 'pago',
+      lancamento: { id: 78 },
+      mudancas: [{ campo: 'status', de: 'pendente', para: 'pago' }],
+    })
   })
 
   it('sem sessão, o registro fica com usuário não identificado', async () => {

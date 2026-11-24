@@ -1,6 +1,7 @@
 from fastapi import APIRouter, status, Depends
 
 
+from management_service.core.audit import require_delete_reason
 from management_service.schemas import (
     AtividadeInput,
     AtividadeResponse,
@@ -35,7 +36,7 @@ def atualizar_atividade(atividade_id: int, atividade: AtividadeInput) -> dict:
     return AtividadeService.buscar_atividade_por_id(atividade_id)
 
 
-@router.delete("/{atividade_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{atividade_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_delete_reason)])
 def deletar_atividade(atividade_id: int) -> None:
     AtividadeService.deletar_atividade(atividade_id)
 
@@ -66,6 +67,10 @@ def listar_participantes_atividade(atividade_id: int) -> list[dict]:
     return ParticipacaoPessoaAtividadeService.listar_participantes_atividade(atividade_id)
 
 
-@participacao_atividade_router.delete("/{pessoa_cpf}/{atividade_id}", status_code=status.HTTP_204_NO_CONTENT)
+@participacao_atividade_router.delete(
+    "/{pessoa_cpf}/{atividade_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_delete_reason)],
+)
 def remover_participante_atividade(pessoa_cpf: str, atividade_id: int) -> None:
     ParticipacaoPessoaAtividadeService.remover_participante_atividade(so_digitos(pessoa_cpf), atividade_id)

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, status, Depends
 
+from management_service.core.audit import require_delete_reason
 from management_service.schemas import (
     FuncionarioCreate,
     FuncionarioInput,
@@ -35,6 +36,6 @@ def atualizar_funcionario(cpf: str, funcionario: FuncionarioInput) -> dict:
     return FuncionarioService.buscar_funcionario_por_cpf(cpf)
 
 
-@router.delete("/{cpf}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{cpf}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_delete_reason)])
 def deletar_funcionario(cpf: str) -> None:
     FuncionarioService.deletar_funcionario(so_digitos(cpf))

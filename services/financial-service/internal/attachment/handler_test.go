@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -18,6 +21,7 @@ type fakeStore struct {
 	transactions map[int64]bool
 	attachments  map[int64]Attachment
 	nextID       int64
+	failCreate   error
 }
 
 func newFakeStore() *fakeStore {
@@ -33,6 +37,9 @@ func (s *fakeStore) ExistsTransaction(_ context.Context, txID int64) (bool, erro
 }
 
 func (s *fakeStore) Create(_ context.Context, att *Attachment) error {
+	if s.failCreate != nil {
+		return s.failCreate
+	}
 	att.ID = s.nextID
 	s.nextID++
 	s.attachments[att.ID] = *att
@@ -56,7 +63,8 @@ func (s *fakeStore) Delete(_ context.Context, id int64) error {
 }
 
 func (s *fakeStore) seed(txID int64, name string) Attachment {
-	att := Attachment{ID: s.nextID, TransactionID: &txID, Name: name, URL: ""}
+	key := fmt.Sprintf("transactions/%d/seed-%d", txID, s.nextID)
+	att := Attachment{ID: s.nextID, TransactionID: &txID, Name: name, ObjectKey: &key}
 	s.nextID++
 	s.attachments[att.ID] = att
 	return att
@@ -72,11 +80,50 @@ func (s *fakeStore) forTransaction(txID int64) []Attachment {
 	return out
 }
 
+type fakeObjects struct {
+	objects map[string][]byte
+	types   map[string]string
+}
+
+func newFakeObjects() *fakeObjects {
+	return &fakeObjects{objects: map[string][]byte{}, types: map[string]string{}}
+}
+
+func (o *fakeObjects) Put(_ context.Context, key string, r io.Reader, size int64, contentType string) error {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	if int64(len(data)) != size {
+		return fmt.Errorf("size %d, read %d", size, len(data))
+	}
+	o.objects[key] = data
+	o.types[key] = contentType
+	return nil
+}
+
+func (o *fakeObjects) Delete(_ context.Context, key string) error {
+	delete(o.objects, key)
+	return nil
+}
+
+func (o *fakeObjects) DownloadURL(_ context.Context, key, _ string) (string, error) {
+	return "https://storage.test/" + key + "?signed", nil
+}
+
 func newTestRouter(store Store) *gin.Engine {
+	return newTestRouterWith(store, newFakeObjects())
+}
+
+func newTestRouterWith(store Store, objects *fakeObjects) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	NewHandler(store).RegisterRoutes(r.Group("/api/v1"))
+	NewHandler(store, objects).RegisterRoutes(r.Group("/api/v1"))
 	return r
+}
+
+func signedURL(att Attachment) string {
+	return "https://storage.test/" + *att.ObjectKey + "?signed"
 }
 
 func do(r http.Handler, method, path string) *httptest.ResponseRecorder {
@@ -142,17 +189,46 @@ func pdfPart(filename string) part {
 
 func TestCreateAttachmentPDF(t *testing.T) {
 	store := newFakeStore()
-	r := newTestRouter(store)
+	objects := newFakeObjects()
+	r := newTestRouterWith(store, objects)
 
 	rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{pdfPart("nota.pdf")})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("got %d, want 201 (body %s)", rec.Code, rec.Body)
 	}
-	if rec.Body.String() != `{"id":1,"name":"nota.pdf","url":""}` {
-		t.Fatalf("body %s", rec.Body)
-	}
-	if got := store.forTransaction(87); len(got) != 1 || got[0].Name != "nota.pdf" || got[0].URL != "" {
+	got := store.forTransaction(87)
+	if len(got) != 1 || got[0].Name != "nota.pdf" || got[0].ObjectKey == nil {
 		t.Fatalf("persisted %+v", got)
+	}
+	att := got[0]
+	want := fmt.Sprintf(`{"id":1,"name":"nota.pdf","url":%q}`, signedURL(att))
+	if rec.Body.String() != want {
+		t.Fatalf("body %s, want %s", rec.Body, want)
+	}
+	key := *att.ObjectKey
+	if !strings.HasPrefix(key, "transactions/87/") || !strings.HasSuffix(key, ".pdf") {
+		t.Fatalf("object key %q", key)
+	}
+	if !bytes.Equal(objects.objects[key], pdfPart("").data) || objects.types[key] != "application/pdf" {
+		t.Fatalf("stored object %q (%s)", objects.objects[key], objects.types[key])
+	}
+	if *att.ContentType != "application/pdf" || *att.Size != int64(len(pdfPart("").data)) {
+		t.Fatalf("metadata %s %d", *att.ContentType, *att.Size)
+	}
+}
+
+func TestCreateAttachmentRowFailureRemovesObject(t *testing.T) {
+	store := newFakeStore()
+	store.failCreate = errors.New("db down")
+	objects := newFakeObjects()
+	r := newTestRouterWith(store, objects)
+
+	rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{pdfPart("nota.pdf")})
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("got %d, want 500 (body %s)", rec.Code, rec.Body)
+	}
+	if len(objects.objects) != 0 {
+		t.Fatalf("object must be removed when the row is not created, got %d", len(objects.objects))
 	}
 }
 
@@ -184,7 +260,7 @@ func TestCreateAttachmentPNGAndJPG(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &dto); err != nil {
 			t.Fatal(err)
 		}
-		if dto.Name != tc.filename || dto.URL != "" {
+		if dto.Name != tc.filename || !strings.HasPrefix(dto.URL, "https://storage.test/transactions/87/") {
 			t.Fatalf("%s: unexpected dto %+v", tc.filename, dto)
 		}
 	}
@@ -214,6 +290,8 @@ func TestCreateAttachmentValidation(t *testing.T) {
 
 	oversize := make([]byte, maxUploadSize+1)
 	copy(oversize, "%PDF-1.4")
+	objects := newFakeObjects()
+	r = newTestRouterWith(store, objects)
 
 	cases := []struct {
 		name  string
@@ -263,13 +341,17 @@ func TestCreateAttachmentValidation(t *testing.T) {
 			if n := len(store.forTransaction(87)); n != 0 {
 				t.Fatalf("nothing must be persisted, got %d rows", n)
 			}
+			if n := len(objects.objects); n != 0 {
+				t.Fatalf("nothing must be stored, got %d objects", n)
+			}
 		})
 	}
 }
 
 func TestCreateAttachmentExactlyFiveMegabytes(t *testing.T) {
 	store := newFakeStore()
-	r := newTestRouter(store)
+	objects := newFakeObjects()
+	r := newTestRouterWith(store, objects)
 
 	data := make([]byte, maxUploadSize)
 	copy(data, "%PDF-1.4")
@@ -280,8 +362,12 @@ func TestCreateAttachmentExactlyFiveMegabytes(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("exactly 5 MB: got %d, body %s", rec.Code, rec.Body)
 	}
-	if got := store.forTransaction(87); len(got) != 1 {
+	got := store.forTransaction(87)
+	if len(got) != 1 {
 		t.Fatalf("expected 1 persisted, got %d", len(got))
+	}
+	if !bytes.Equal(objects.objects[*got[0].ObjectKey], data) {
+		t.Fatal("stored object differs from the upload")
 	}
 }
 
@@ -327,8 +413,8 @@ func TestCreateAttachmentSanitizesName(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &dto); err != nil {
 				t.Fatal(err)
 			}
-			if dto.Name != tc.want || dto.URL != "" {
-				t.Fatalf("got %+v, want name %q url \"\"", dto, tc.want)
+			if dto.Name != tc.want || dto.URL == "" {
+				t.Fatalf("got %+v, want name %q and a signed url", dto, tc.want)
 			}
 		})
 	}
@@ -337,7 +423,9 @@ func TestCreateAttachmentSanitizesName(t *testing.T) {
 func TestDeleteAttachment(t *testing.T) {
 	store := newFakeStore()
 	att := store.seed(91, "recibo.pdf")
-	r := newTestRouter(store)
+	objects := newFakeObjects()
+	objects.objects[*att.ObjectKey] = []byte("%PDF")
+	r := newTestRouterWith(store, objects)
 
 	rec := do(r, http.MethodDelete, fmt.Sprintf("/api/v1/transactions/91/attachments/%d", att.ID))
 	if rec.Code != http.StatusNoContent {
@@ -345,6 +433,10 @@ func TestDeleteAttachment(t *testing.T) {
 	}
 	if got := store.forTransaction(91); len(got) != 0 {
 		t.Fatalf("attachment must be gone, got %+v", got)
+	}
+	// The file is removed by the Cleaner (queued by the delete trigger).
+	if len(objects.objects) != 1 {
+		t.Fatal("handler must not remove the object directly")
 	}
 }
 
@@ -376,5 +468,23 @@ func TestDeleteAttachmentNotFound(t *testing.T) {
 	}
 	if got := store.forTransaction(91); len(got) != 1 || got[0].ID != att.ID {
 		t.Fatalf("attachment must survive failed deletes, got %+v", got)
+	}
+}
+
+func TestCreateAttachmentWithoutStorageKeepsMetadataOnly(t *testing.T) {
+	store := newFakeStore()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	NewHandler(store, nil).RegisterRoutes(r.Group("/api/v1"))
+
+	rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{pdfPart("nota.pdf")})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("got %d, want 201 (body %s)", rec.Code, rec.Body)
+	}
+	if rec.Body.String() != `{"id":1,"name":"nota.pdf","url":""}` {
+		t.Fatalf("body %s", rec.Body)
+	}
+	if got := store.forTransaction(87); len(got) != 1 || got[0].URL != "" || got[0].ObjectKey != nil {
+		t.Fatalf("persisted %+v", got)
 	}
 }
