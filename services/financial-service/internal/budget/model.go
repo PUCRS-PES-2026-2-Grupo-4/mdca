@@ -3,7 +3,7 @@ package budget
 import "github.com/uptrace/bun"
 
 type Budget struct {
-	bun.BaseModel `bun:"table:budgets,alias:b"`
+	bun.BaseModel `bun:"table:budgets,alias:b" swaggerignore:"true"`
 
 	ID        int64  `bun:",pk,autoincrement" json:"id"`
 	ProjectID int64  `bun:"project_id,notnull" json:"projectId"`
@@ -13,7 +13,7 @@ type Budget struct {
 }
 
 type Item struct {
-	bun.BaseModel `bun:"table:budget_items,alias:bi"`
+	bun.BaseModel `bun:"table:budget_items,alias:bi" swaggerignore:"true"`
 
 	BudgetID   int64  `bun:"budget_id,pk" json:"budgetId"`
 	CategoryID int64  `bun:"category_id,pk" json:"categoryId"`

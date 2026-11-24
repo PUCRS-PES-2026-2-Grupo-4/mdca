@@ -45,6 +45,15 @@ type ItemInput struct {
 	Notes      string `json:"notes"`
 }
 
+// BudgetInputDoc documents the BudgetInput body of POST /budgets and
+// PUT /budgets/{id}. readInput validates the raw JSON; this type is for
+// Swagger only.
+type BudgetInputDoc struct {
+	ProjectID int64  `json:"projectId"`
+	Amount    string `json:"amount" example:"40000.00"`
+	Period    string `json:"period" enums:"Mensal,Semestral,Anual"`
+}
+
 // ItemUpdateInput is the request body accepted when updating a budget item;
 // the category comes from the path, so it is not repeated in the body.
 type ItemUpdateInput struct {
@@ -82,6 +91,17 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	items.DELETE("/:categoryId", h.deleteItem)
 }
 
+// list godoc
+// @Summary Lista orçamentos
+// @Tags budgets
+// @Produce json
+// @Param projectId query int false "Filtrar por projeto" minimum(1)
+// @Param accountId query int false "Filtrar por conta" minimum(1)
+// @Param period query string false "Período" Enums(Mensal,Semestral,Anual)
+// @Success 200 {array} Budget
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/budgets [get]
 func (h *Handler) list(c *gin.Context) {
 	f, ok := parseFilter(c)
 	if !ok {
@@ -95,6 +115,16 @@ func (h *Handler) list(c *gin.Context) {
 	c.JSON(http.StatusOK, budgets)
 }
 
+// get godoc
+// @Summary Busca um orçamento
+// @Tags budgets
+// @Produce json
+// @Param id path int true "ID do orçamento" minimum(1)
+// @Success 200 {object} Budget
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/budgets/{id} [get]
 func (h *Handler) get(c *gin.Context) {
 	id, ok := parseID(c, "id")
 	if !ok {
@@ -108,6 +138,19 @@ func (h *Handler) get(c *gin.Context) {
 	c.JSON(http.StatusOK, b)
 }
 
+// create godoc
+// @Summary Cria um orçamento
+// @Description Responde com o card derivado do orçamento (mesmo formato de /budgets/search).
+// @Tags budgets
+// @Accept json
+// @Produce json
+// @Param body body BudgetInputDoc true "Dados do orçamento"
+// @Success 201 {object} finance.BudgetCardDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 409 {object} finance.ErrorResponse "Projeto já tem orçamento no período"
+// @Failure 422 {object} finance.ErrorResponse "Projeto não existe"
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/budgets [post]
 func (h *Handler) create(c *gin.Context) {
 	in, ok := h.readInput(c, 0)
 	if !ok {
@@ -126,6 +169,21 @@ func (h *Handler) create(c *gin.Context) {
 	h.writeCard(c, http.StatusCreated, b)
 }
 
+// update godoc
+// @Summary Atualiza um orçamento
+// @Description Responde com o card derivado do orçamento (mesmo formato de /budgets/search).
+// @Tags budgets
+// @Accept json
+// @Produce json
+// @Param id path int true "ID do orçamento" minimum(1)
+// @Param body body BudgetInputDoc true "Dados do orçamento"
+// @Success 200 {object} finance.BudgetCardDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 409 {object} finance.ErrorResponse "Projeto já tem orçamento no período"
+// @Failure 422 {object} finance.ErrorResponse "Projeto não existe"
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/budgets/{id} [put]
 func (h *Handler) update(c *gin.Context) {
 	ctx := c.Request.Context()
 	id, ok := parseID(c, "id")
@@ -155,6 +213,16 @@ func (h *Handler) update(c *gin.Context) {
 	h.writeCard(c, http.StatusOK, b)
 }
 
+// delete godoc
+// @Summary Exclui um orçamento
+// @Tags budgets
+// @Produce json
+// @Param id path int true "ID do orçamento" minimum(1)
+// @Success 204 "Sem conteúdo"
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/budgets/{id} [delete]
 func (h *Handler) delete(c *gin.Context) {
 	id, ok := parseID(c, "id")
 	if !ok {
@@ -167,6 +235,15 @@ func (h *Handler) delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// listItems godoc
+// @Summary Lista os itens de um orçamento
+// @Tags budgets
+// @Produce json
+// @Param id path int true "ID do orçamento" minimum(1)
+// @Success 200 {array} Item
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/budgets/{id}/items [get]
 func (h *Handler) listItems(c *gin.Context) {
 	budgetID, ok := parseID(c, "id")
 	if !ok {
@@ -180,6 +257,17 @@ func (h *Handler) listItems(c *gin.Context) {
 	c.JSON(http.StatusOK, items)
 }
 
+// getItem godoc
+// @Summary Busca o item de uma categoria no orçamento
+// @Tags budgets
+// @Produce json
+// @Param id path int true "ID do orçamento" minimum(1)
+// @Param categoryId path int true "ID da categoria" minimum(1)
+// @Success 200 {object} Item
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/budgets/{id}/items/{categoryId} [get]
 func (h *Handler) getItem(c *gin.Context) {
 	budgetID, categoryID, ok := parseItemIDs(c)
 	if !ok {
@@ -193,6 +281,19 @@ func (h *Handler) getItem(c *gin.Context) {
 	c.JSON(http.StatusOK, item)
 }
 
+// createItem godoc
+// @Summary Cria um item (categoria) no orçamento
+// @Tags budgets
+// @Accept json
+// @Produce json
+// @Param id path int true "ID do orçamento" minimum(1)
+// @Param body body ItemInput true "Dados do item"
+// @Success 201 {object} Item
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 409 {object} finance.ErrorResponse "Categoria já está no orçamento"
+// @Failure 422 {object} finance.ErrorResponse "Orçamento ou categoria não existe"
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/budgets/{id}/items [post]
 func (h *Handler) createItem(c *gin.Context) {
 	budgetID, ok := parseID(c, "id")
 	if !ok {
@@ -214,6 +315,19 @@ func (h *Handler) createItem(c *gin.Context) {
 	c.JSON(http.StatusCreated, item)
 }
 
+// updateItem godoc
+// @Summary Atualiza o item de uma categoria no orçamento
+// @Tags budgets
+// @Accept json
+// @Produce json
+// @Param id path int true "ID do orçamento" minimum(1)
+// @Param categoryId path int true "ID da categoria" minimum(1)
+// @Param body body ItemUpdateInput true "Dados do item"
+// @Success 200 {object} Item
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/budgets/{id}/items/{categoryId} [put]
 func (h *Handler) updateItem(c *gin.Context) {
 	budgetID, categoryID, ok := parseItemIDs(c)
 	if !ok {
@@ -235,6 +349,17 @@ func (h *Handler) updateItem(c *gin.Context) {
 	c.JSON(http.StatusOK, item)
 }
 
+// deleteItem godoc
+// @Summary Exclui o item de uma categoria do orçamento
+// @Tags budgets
+// @Produce json
+// @Param id path int true "ID do orçamento" minimum(1)
+// @Param categoryId path int true "ID da categoria" minimum(1)
+// @Success 204 "Sem conteúdo"
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/budgets/{id}/items/{categoryId} [delete]
 func (h *Handler) deleteItem(c *gin.Context) {
 	budgetID, categoryID, ok := parseItemIDs(c)
 	if !ok {

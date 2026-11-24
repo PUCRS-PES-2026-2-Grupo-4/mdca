@@ -16,6 +16,10 @@ import (
 	httpserver "github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/http"
 )
 
+// @title MDCA Financial Service API
+// @version 1.0
+// @description API de contas, categorias e lançamentos financeiros.
+// @BasePath /
 func main() {
 	cfg, err := config.Load()
 	if err != nil {

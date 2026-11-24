@@ -62,16 +62,18 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 // @Summary Lista lançamentos
 // @Tags transactions
 // @Produce json
-// @Param accountId query int false "Filtrar por conta" minimum(1)
-// @Param categoryId query int false "Filtrar por categoria" minimum(1)
-// @Param budgetId query int false "Filtrar por orçamento" minimum(1)
-// @Param type query string false "Tipo" Enums(entrada,saida,planejado)
-// @Param status query string false "Status" Enums(pago,pendente,cancelado)
-// @Param from query string false "Data inicial (AAAA-MM-DD)"
-// @Param to query string false "Data final (AAAA-MM-DD)"
-// @Success 200 {array} Transaction
-// @Failure 400 {object} ErrorResponse
-// @Failure 500 {object} ErrorResponse
+// @Param month query string false "Mês (yyyy-mm); from/to têm precedência"
+// @Param from query string false "Data inicial (yyyy-mm-dd), inclusiva"
+// @Param to query string false "Data final (yyyy-mm-dd), inclusiva"
+// @Param type query string false "Tipos separados por vírgula (entrada,saida,planejado)"
+// @Param status query string false "Status separados por vírgula (pago,pendente,cancelado)"
+// @Param categoryId query string false "IDs de categoria separados por vírgula"
+// @Param projectId query string false "IDs de projeto separados por vírgula"
+// @Param accountId query string false "IDs de conta separados por vírgula"
+// @Param budgetId query string false "IDs de orçamento separados por vírgula"
+// @Success 200 {array} finance.TransactionDetailDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
 // @Router /api/v1/transactions [get]
 func (h *Handler) list(c *gin.Context) {
 	filter, _, ok := parseFilter(c)
@@ -96,10 +98,10 @@ func (h *Handler) list(c *gin.Context) {
 // @Tags transactions
 // @Produce json
 // @Param id path int true "ID do lançamento" minimum(1)
-// @Success 200 {object} Transaction
-// @Failure 400 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
-// @Failure 500 {object} ErrorResponse
+// @Success 200 {object} finance.TransactionDetailDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
 // @Router /api/v1/transactions/{id} [get]
 func (h *Handler) get(c *gin.Context) {
 	id, ok := parseID(c)
@@ -124,11 +126,11 @@ func (h *Handler) get(c *gin.Context) {
 // @Tags transactions
 // @Accept json
 // @Produce json
-// @Param body body Input true "Dados da requisição"
-// @Success 201 {object} Transaction
-// @Failure 400 {object} ErrorResponse
-// @Failure 422 {object} ErrorResponse
-// @Failure 500 {object} ErrorResponse
+// @Param body body finance.TransactionInputDTO true "Dados da requisição"
+// @Success 201 {object} finance.TransactionDetailDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 422 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
 // @Router /api/v1/transactions [post]
 func (h *Handler) create(c *gin.Context) {
 	in, ok := h.readInput(c)
@@ -155,12 +157,13 @@ func (h *Handler) create(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param id path int true "ID do lançamento" minimum(1)
-// @Param body body Input true "Dados da requisição"
-// @Success 200 {object} Transaction
-// @Failure 400 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
-// @Failure 422 {object} ErrorResponse
-// @Failure 500 {object} ErrorResponse
+// @Param body body finance.TransactionInputDTO true "Dados da requisição"
+// @Success 200 {object} finance.TransactionDetailDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 409 {object} finance.ErrorResponse "Lançamento cancelado"
+// @Failure 422 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
 // @Router /api/v1/transactions/{id} [put]
 func (h *Handler) update(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -205,10 +208,11 @@ func (h *Handler) update(c *gin.Context) {
 // @Tags transactions
 // @Produce json
 // @Param id path int true "ID do lançamento" minimum(1)
+// @Param reason query string true "Motivo da exclusão (vai para o log de auditoria)"
 // @Success 204 "Sem conteúdo"
-// @Failure 400 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
-// @Failure 500 {object} ErrorResponse
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
 // @Router /api/v1/transactions/{id} [delete]
 func (h *Handler) delete(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -237,6 +241,18 @@ func (h *Handler) delete(c *gin.Context) {
 
 // cancel is POST /transactions/{id}/cancellation → status cancelado plus
 // the stored reason (contract 2.1).
+// @Summary Cancela um lançamento
+// @Tags transactions
+// @Accept json
+// @Produce json
+// @Param id path int true "ID do lançamento" minimum(1)
+// @Param body body finance.CancellationInputDTO true "Motivo do cancelamento"
+// @Success 200 {object} finance.TransactionDetailDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 409 {object} finance.ErrorResponse "Já cancelado"
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/transactions/{id}/cancellation [post]
 func (h *Handler) cancel(c *gin.Context) {
 	ctx := c.Request.Context()
 	id, ok := parseID(c)
@@ -272,6 +288,16 @@ func (h *Handler) cancel(c *gin.Context) {
 
 // reactivate is DELETE /transactions/{id}/cancellation: back to pendente
 // with the reason cleared (contract 2.1).
+// @Summary Reativa um lançamento cancelado
+// @Tags transactions
+// @Produce json
+// @Param id path int true "ID do lançamento" minimum(1)
+// @Success 200 {object} finance.TransactionDetailDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 409 {object} finance.ErrorResponse "Não está cancelado"
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/transactions/{id}/cancellation [delete]
 func (h *Handler) reactivate(c *gin.Context) {
 	ctx := c.Request.Context()
 	id, ok := parseID(c)
@@ -305,6 +331,19 @@ func (h *Handler) reactivate(c *gin.Context) {
 // either advances to its next occurrence or is consumed (with its
 // attachments re-pointed). The whole read-modify-write runs inside one
 // store-level transaction.
+// @Summary Registra o pagamento de um lançamento pendente
+// @Description Cria o lançamento pago; o pendente avança para a próxima ocorrência (pending) ou é consumido (pending null).
+// @Tags transactions
+// @Accept json
+// @Produce json
+// @Param id path int true "ID do lançamento" minimum(1)
+// @Param body body finance.PaymentInputDTO false "Data do pagamento (padrão: hoje)"
+// @Success 200 {object} finance.PaymentResponseDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 409 {object} finance.ErrorResponse "Só pendentes podem ser pagos"
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/transactions/{id}/payment [post]
 func (h *Handler) payment(c *gin.Context) {
 	ctx := c.Request.Context()
 	id, ok := parseID(c)
