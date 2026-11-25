@@ -8,6 +8,7 @@ import GestaoProjetos from './projetos/index.tsx'
 import GestaoVisaoGeral from './visao-geral/index.tsx'
 import { GestaoLayout } from './layout.tsx'
 import GestaoAtividades from './atividades/index.tsx'
+import GestaoAuditoria from './auditoria/index.tsx'
 
 const gestaoLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -55,11 +56,18 @@ const atividadesRoute = createRoute({
   component: GestaoAtividades,
 })
 
+const auditoriaRoute = createRoute({
+  getParentRoute: () => gestaoLayoutRoute,
+  path: 'auditoria',
+  component: GestaoAuditoria,
+})
+
 export const gestaoRoute = gestaoLayoutRoute.addChildren([
   indexRoute,
   visaoGeralRoute,
   projetosRoute,
   educandosRoute,
   equipeRoute,
-  atividadesRoute
+  atividadesRoute,
+  auditoriaRoute,
 ])
