@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     # Quando definida (ex.: pelo docker-compose), tem precedência sobre as variáveis POSTGRES_*.
     database_url_env: str | None = Field(default=None, alias="DATABASE_URL")
 
+    auth_serv_url: str = "http://auth-service:8082/api/v1"
+
     @property
     def database_url(self) -> str:
         if self.database_url_env:
@@ -28,7 +30,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     app_env: str = "development"
 
-    # auth-service que confirma o token para registrar quem fez cada alteração (auditoria).
+    # auth-service que autoriza escritas/consulta de auditoria e identifica o autor.
     auth_api_url: str = Field(default="http://localhost:8082", alias="AUTH_API_URL")
     auth_timeout_seconds: float = 3.0
 

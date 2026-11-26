@@ -1,0 +1,95 @@
+{
+  "entries": [
+    {
+      "id": 3,
+      "at": "2026-08-25T14:32:10-03:00",
+      "user": {
+        "id": 7,
+        "name": "Gestão",
+        "email": "gestao@mdca.org"
+      },
+      "action": "excluido",
+      "entity": {
+        "domain": "gestao",
+        "type": "pessoa",
+        "label": "Pessoa",
+        "id": "00123456789",
+        "description": "Ana Maria",
+        "deleted": true
+      },
+      "reason": "Cadastro duplicado",
+      "changes": [
+        {
+          "field": "nome",
+          "label": "Nome",
+          "from": "Ana Maria",
+          "to": null
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "at": "2026-08-25T14:32:10-03:00",
+      "user": {
+        "id": 7,
+        "name": "Gestão",
+        "email": "gestao@mdca.org"
+      },
+      "action": "editado",
+      "entity": {
+        "domain": "gestao",
+        "type": "pessoa",
+        "label": "Pessoa",
+        "id": "00123456789",
+        "description": "Ana Maria",
+        "deleted": true
+      },
+      "reason": null,
+      "changes": [
+        {
+          "field": "nome",
+          "label": "Nome",
+          "from": "Ana",
+          "to": "Ana Maria"
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "at": "2026-08-25T14:32:10-03:00",
+      "user": {
+        "id": 7,
+        "name": "Gestão",
+        "email": "gestao@mdca.org"
+      },
+      "action": "criado",
+      "entity": {
+        "domain": "gestao",
+        "type": "pessoa",
+        "label": "Pessoa",
+        "id": "00123456789",
+        "description": "Ana",
+        "deleted": true
+      },
+      "reason": null,
+      "changes": [
+        {
+          "field": "nome",
+          "label": "Nome",
+          "from": null,
+          "to": "Ana"
+        }
+      ]
+    }
+  ],
+  "count": 3,
+  "totals": {
+    "criado": 1,
+    "editado": 1,
+    "cancelado": 0,
+    "reativado": 0,
+    "excluido": 1,
+    "restaurado": 0,
+    "pago": 0
+  }
+}
