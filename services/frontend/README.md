@@ -267,7 +267,9 @@ de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexe
 - **`recuperacao-de-senha.ts`**: a recuperação de senha e o SMTP do mock. O captcha é um
   desafio ALTCHA de verdade (resolve em instantes); o código enviado é sempre **`123456`**
   (aparece também no console do navegador). A espera entre pedidos cresce como no
-  auth-service (60 s, 5 min, 15 min…), então pedir de novo antes da hora dá `429`. No SMTP,
+  auth-service (60 s, 5 min, 15 min…), então pedir de novo antes da hora dá `429`. Como lá,
+  um pedido novo invalida o código e o token anteriores, e redefinir a senha encerra as sessões
+  do usuário (o refresh token dele deixa de valer). No SMTP,
   host terminado em `.invalid` simula o servidor de e-mail fora do ar (`502` no teste).
 - **`relogio.ts`**: o mock roda com a data fixa de `2026-08-25`, para as telas e os testes
   serem previsíveis. As telas leem essa data pela API (`GET /today` e o `today` das

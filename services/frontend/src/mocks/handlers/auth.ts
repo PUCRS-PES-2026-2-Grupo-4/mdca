@@ -49,7 +49,9 @@ function usuarioDaRequisicao(request: Request): UserDto | Response {
 function exigirAdmin(request: Request): UserDto | Response {
   const usuario = usuarioDaRequisicao(request)
   if (usuario instanceof Response) return usuario
-  if (!usuario.roles.includes('admin')) return erro(403, 'Acesso restrito a administradores.')
+  if (!usuario.roles.includes('admin')) {
+    return erro(403, 'Acesso negado. Apenas administradores podem gerenciar as configurações de e-mail.')
+  }
 
   return usuario
 }
@@ -115,7 +117,9 @@ function avisarNoNavegador(mensagem: string): void {
 }
 
 /** GET /password-reset/challenge — desafio ALTCHA que o widget resolve. */
-const desafio = http.get(rotaDeAuth('/password-reset/challenge'), async () => HttpResponse.json(await criarDesafio()))
+const desafio = http.get(rotaDeAuth('/password-reset/challenge'), async () =>
+  HttpResponse.json(await criarDesafio(), { headers: { 'Cache-Control': 'no-store' } }),
+)
 
 /** POST /password-reset/request — mesma resposta exista ou não o e-mail; 429 antes da hora. */
 const pedirCodigo = http.post(rotaDeAuth('/password-reset/request'), async ({ request }) => {
@@ -123,13 +127,13 @@ const pedirCodigo = http.post(rotaDeAuth('/password-reset/request'), async ({ re
   if (!corpo) return erro(400, 'Corpo da requisição inválido.')
 
   const email = texto(corpo.email).trim().toLowerCase()
-  if (!EMAIL.test(email)) return erro(400, 'E-mail inválido.')
-  if (!(await conferirCaptcha(texto(corpo.altcha)))) return erro(400, 'Verificação de captcha inválida.')
+  if (!EMAIL.test(email)) return erro(400, 'Informe um e-mail válido.')
+  if (!(await conferirCaptcha(texto(corpo.altcha)))) return erro(400, 'Captcha inválido ou expirado.')
 
   const pedido = registrarPedido(email)
   if ('bloqueado' in pedido) {
     return HttpResponse.json(
-      { error: 'Muitas solicitações. Aguarde antes de pedir um novo código.', retry_after_seconds: pedido.bloqueado },
+      { error: 'Aguarde antes de solicitar um novo código.', retry_after_seconds: pedido.bloqueado },
       { status: 429, headers: { 'Retry-After': String(pedido.bloqueado) } },
     )
   }
@@ -143,7 +147,7 @@ const pedirCodigo = http.post(rotaDeAuth('/password-reset/request'), async ({ re
 
   return HttpResponse.json(
     {
-      message: 'Se o e-mail estiver cadastrado, você receberá um código em instantes.',
+      message: 'Se o e-mail estiver cadastrado, enviaremos um código de verificação.',
       retry_after_seconds: pedido.aguardar,
     },
     { status: 202 },
@@ -166,11 +170,16 @@ const confirmarSenha = http.post(rotaDeAuth('/password-reset/confirm'), async ({
   const corpo = await corpoDe(request)
   if (!corpo) return erro(400, 'Corpo da requisição inválido.')
 
+  // Como no auth-service: tamanho em bytes (UTF-8), conferido antes do token (que não se gasta).
   const senha = texto(corpo.password)
-  if (senha.length < 6) return erro(400, 'A senha deve ter pelo menos 6 caracteres.')
+  const bytes = new TextEncoder().encode(senha).length
+  if (bytes < 6) return erro(400, 'Senha deve ter pelo menos 6 caracteres.')
+  if (bytes > 72) return erro(400, 'Senha deve ter no máximo 72 bytes.')
 
   const email = consumirToken(texto(corpo.reset_token))
-  if (!email || !definirSenha(email, senha)) return erro(400, 'Token de redefinição inválido ou expirado.')
+  if (!email || !definirSenha(email, senha)) {
+    return erro(400, 'Solicitação de redefinição inválida ou expirada. Solicite um novo código.')
+  }
 
   return HttpResponse.json({ message: 'Senha redefinida com sucesso.' })
 })
@@ -183,7 +192,8 @@ function smtpParaDto(): SmtpSettingsDto {
     return {
       configured: false,
       host: '',
-      port: 587,
+      // O auth-service manda a porta zerada enquanto não há configuração.
+      port: 0,
       security: 'starttls',
       username: '',
       from_email: '',
@@ -215,11 +225,16 @@ const salvarSmtp = http.put(rotaDeAuth('/settings/smtp'), async ({ request }) =>
 
   const host = texto(corpo.host).trim()
   const porta = Number(corpo.port)
-  const seguranca = texto(corpo.security) as SmtpSecurityDto
+  const seguranca = texto(corpo.security).trim().toLowerCase() as SmtpSecurityDto
   const remetente = texto(corpo.from_email).trim()
-  if (!host) return erro(400, 'Host é obrigatório.')
-  if (!Number.isInteger(porta) || porta < 1 || porta > 65535) return erro(400, 'Porta inválida.')
-  if (!SEGURANCAS.includes(seguranca)) return erro(400, 'Segurança inválida.')
+  const campos = [corpo.host, corpo.username, corpo.password, corpo.from_email, corpo.from_name, corpo.security]
+  if (campos.some((campo) => /[\r\n]/.test(texto(campo)))) {
+    return erro(400, 'Os campos não podem conter quebras de linha.')
+  }
+  if (!host) return erro(400, 'Servidor SMTP (host) é obrigatório.')
+  if (/[ /\\]/.test(host)) return erro(400, 'Servidor SMTP (host) inválido.')
+  if (!Number.isInteger(porta) || porta < 1 || porta > 65535) return erro(400, 'Porta deve estar entre 1 e 65535.')
+  if (!SEGURANCAS.includes(seguranca)) return erro(400, 'Segurança inválida. Valores permitidos: starttls, tls, none')
   if (!EMAIL.test(remetente)) return erro(400, 'E-mail do remetente inválido.')
 
   const senha = texto(corpo.password)
@@ -244,8 +259,10 @@ const testarSmtp = http.post(rotaDeAuth('/settings/smtp/test'), ({ request }) =>
   if (admin instanceof Response) return admin
 
   const atual = lerSmtp()
-  if (!atual) return erro(400, 'SMTP não configurado.')
-  if (atual.host.endsWith('.invalid')) return erro(502, `Não foi possível conectar a ${atual.host}:${atual.port}.`)
+  if (!atual) return erro(400, 'Configure o servidor SMTP antes de enviar um e-mail de teste.')
+  if (atual.host.endsWith('.invalid')) {
+    return erro(502, `Falha ao enviar e-mail: dial tcp ${atual.host}:${atual.port}: no such host`)
+  }
 
   avisarNoNavegador(`E-mail de teste "enviado" para ${admin.email} via ${atual.host}:${atual.port}.`)
   return HttpResponse.json({ message: `E-mail de teste enviado para ${admin.email}.` })

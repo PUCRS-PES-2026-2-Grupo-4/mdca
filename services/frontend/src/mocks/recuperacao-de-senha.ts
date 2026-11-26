@@ -20,8 +20,8 @@ export const ESPERAS_EM_SEGUNDOS = [60, 300, 900, 1800, 3600]
 export const TENTATIVAS_POR_CODIGO = 5
 
 const CHAVE_DO_HMAC = 'mdca-mock-altcha'
-const VALIDADE_DO_DESAFIO_EM_SEGUNDOS = 10 * 60
-const VALIDADE_DO_CODIGO_EM_MS = 15 * 60 * 1000
+export const VALIDADE_DO_DESAFIO_EM_SEGUNDOS = 5 * 60
+export const VALIDADE_DO_CODIGO_EM_MS = 10 * 60 * 1000
 export const VALIDADE_DO_TOKEN_EM_SEGUNDOS = 10 * 60
 
 export type DesafioAltcha = {
@@ -138,6 +138,10 @@ export function registrarPedido(email: string): { aguardar: number } | { bloquea
   const aguardar = ESPERAS_EM_SEGUNDOS[Math.min(quantidade, ESPERAS_EM_SEGUNDOS.length) - 1]
   pedidos.set(email, { quantidade, liberaEm: agora + aguardar * 1000 })
 
+  // Como no auth-service, um pedido aceito apaga o código e o token de redefinição anteriores.
+  codigos.delete(email)
+  for (const [token, dados] of tokens) if (dados.email === email) tokens.delete(token)
+
   return { aguardar }
 }
 
@@ -154,7 +158,7 @@ export function conferirCodigo(email: string, codigo: string): string | null {
     return null
   }
 
-  if (codigo !== CODIGO_DO_MOCK) {
+  if (codigo.trim() !== CODIGO_DO_MOCK) {
     atual.erros += 1
     if (atual.erros >= TENTATIVAS_POR_CODIGO) codigos.delete(email)
     return null
