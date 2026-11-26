@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -160,5 +161,105 @@ func TestVerifyIgnoresExtraFieldsAndSweepsUsed(t *testing.T) {
 	}
 	if len(s.used) != 1 {
 		t.Fatalf("expired entries were not swept: %d", len(s.used))
+	}
+}
+
+func TestVerifyValidJustBeforeExpiry(t *testing.T) {
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	s := newTestService(c)
+	_, encoded := solve(t, s)
+	c.Advance(DefaultTTL - time.Second)
+	if err := s.Verify(encoded); err != nil {
+		t.Fatalf("payload 1s before expiry rejected: %v", err)
+	}
+}
+
+// Every accepted base64 flavour of a used payload is still a replay.
+func TestVerifyReplayWithOtherEncoding(t *testing.T) {
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	s := newTestService(c)
+	_, encoded := solve(t, s)
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Verify(base64.RawURLEncoding.EncodeToString(raw)); err != nil {
+		t.Fatalf("raw URL encoding rejected: %v", err)
+	}
+	for name, enc := range map[string]*base64.Encoding{
+		"std": base64.StdEncoding, "raw std": base64.RawStdEncoding, "url": base64.URLEncoding, "raw url": base64.RawURLEncoding,
+	} {
+		if err := s.Verify("  " + enc.EncodeToString(raw) + "\n"); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s replay accepted: %v", name, err)
+		}
+	}
+}
+
+// The expiry lives in the salt, which is bound by the signed hash: it cannot
+// be extended, and negative numbers are rejected.
+func TestVerifyRejectsExtendedExpiryAndNegativeNumber(t *testing.T) {
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	s := newTestService(c)
+	_, encoded := solve(t, s)
+	raw, _ := base64.StdEncoding.DecodeString(encoded)
+	var good payload
+	if err := json.Unmarshal(raw, &good); err != nil {
+		t.Fatal(err)
+	}
+	encode := func(p payload) string {
+		b, _ := json.Marshal(p)
+		return base64.StdEncoding.EncodeToString(b)
+	}
+	extended := good
+	extended.Salt = strings.SplitN(good.Salt, "?", 2)[0] + "?expires=9999999999"
+	negative := good
+	negative.Number = -1
+	negative.Challenge = HashSolution(good.Salt, -1)
+	negative.Signature = s.sign(negative.Challenge)
+
+	c.Advance(DefaultTTL) // the original is now expired
+	for name, p := range map[string]payload{"extended expiry": extended, "negative number": negative} {
+		if err := s.Verify(encode(p)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s accepted: %v", name, err)
+		}
+	}
+}
+
+// Concurrent submissions of one solution: exactly one is accepted.
+func TestVerifyConcurrentReplay(t *testing.T) {
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	s := newTestService(c)
+	_, encoded := solve(t, s)
+	const n = 20
+	var (
+		wg sync.WaitGroup
+		mu sync.Mutex
+		ok int
+	)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if s.Verify(encoded) == nil {
+				mu.Lock()
+				ok++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if ok != 1 {
+		t.Fatalf("expected exactly one accepted submission, got %d", ok)
+	}
+}
+
+// A challenge signed by another deployment (different secret) is rejected
+// even when solved correctly.
+func TestVerifyRejectsOtherServerChallenge(t *testing.T) {
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	other := New("other_secret", Options{MaxNumber: 50, Now: c.Now})
+	_, encoded := solve(t, other)
+	if err := newTestService(c).Verify(encoded); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("foreign challenge accepted: %v", err)
 	}
 }

@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -200,6 +201,9 @@ func TestSettingsValidation(t *testing.T) {
 		"crlf in host":  `{"host":"smtp.x\nfoo","port":587,"security":"starttls","from_email":"a@b.com"}`,
 		"crlf in user":  `{"host":"smtp.x","port":587,"security":"starttls","from_email":"a@b.com","username":"a\r\nb"}`,
 		"crlf in email": `{"host":"smtp.x","port":587,"security":"starttls","from_email":"a@b.com\r\nBcc: x@y.z"}`,
+		"crlf in pass":  `{"host":"smtp.x","port":587,"security":"starttls","from_email":"a@b.com","password":"p\r\nRSET"}`,
+		"host w/ space": `{"host":"smtp.x foo","port":587,"security":"starttls","from_email":"a@b.com"}`,
+		"host w/ path":  `{"host":"smtp.x/a","port":587,"security":"starttls","from_email":"a@b.com"}`,
 	}
 	for name, body := range cases {
 		rec := f.do(http.MethodPut, "/api/v1/settings/smtp", "admin", body)
@@ -266,5 +270,115 @@ func TestMailerRequiresSettingsOnlyForSMTP(t *testing.T) {
 	}
 	if len(sender.sent) != 1 {
 		t.Fatalf("expected 1 message, got %d", len(sender.sent))
+	}
+}
+
+// A stored password encrypted with another key (SMTP_ENCRYPTION_KEY changed)
+// fails loudly: nothing is sent with an empty password and the error text
+// does not reach the client.
+func TestSettingsWrongEncryptionKey(t *testing.T) {
+	oldCipher, _ := NewCipher("old-key", "test_secret")
+	enc, err := oldCipher.Encrypt("s3cret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &fakeSettingsStore{row: &StoredSettings{
+		ID: 1, Host: "smtp.example.com", Port: 587, Security: SecurityStartTLS,
+		Username: "mailer", PasswordEncrypted: enc, FromEmail: "no-reply@mdca.test",
+	}}
+	newCipher, _ := NewCipher("new-key", "test_secret")
+	sender := &recordingSender{}
+	svc := NewSettingsService(store, newCipher, sender)
+
+	if _, _, err := svc.Load(context.Background()); err == nil {
+		t.Fatal("Load must fail with the wrong key")
+	}
+	if err := NewMailer(svc, sender, true).Send(context.Background(), Message{To: "a@example.com", Subject: "Oi", Text: "x"}); err == nil {
+		t.Fatal("Mailer must fail with the wrong key")
+	}
+	if len(sender.sent) != 0 {
+		t.Fatal("nothing may be sent with an undecryptable password")
+	}
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	auth := fakeAuth{users: map[string]user.DTO{"admin": {ID: 1, Email: "admin@mdca.test", Roles: []string{"admin"}}}}
+	NewSettingsHandler(auth, svc).Routes(router.Group("/api/v1"))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/settings/smtp/test", nil)
+	req.Header.Set("Authorization", "Bearer admin")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusInternalServerError || rec.Body.String() != `{"error":"Erro interno do servidor."}` {
+		t.Fatalf("test e-mail with the wrong key: %d %s", rec.Code, rec.Body)
+	}
+
+	// GET still works (it never decrypts) and saving a new password recovers.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/settings/smtp", nil)
+	req.Header.Set("Authorization", "Bearer admin")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := svc.Update(context.Background(), 1, UpdateSettingsRequest{
+		Host: "smtp.example.com", Port: 587, Security: "starttls", Username: "mailer", Password: "novo", FromEmail: "no-reply@mdca.test",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if st, ok, err := svc.Load(context.Background()); err != nil || !ok || st.Password != "novo" {
+		t.Fatalf("after re-saving: %+v %v %v", st, ok, err)
+	}
+}
+
+func TestCipherRejectsTampering(t *testing.T) {
+	c, _ := NewCipher("k", "")
+	enc, _ := c.Encrypt("app-password")
+	raw, _ := base64.StdEncoding.DecodeString(enc)
+	raw[len(raw)-1] ^= 1
+	if _, err := c.Decrypt(base64.StdEncoding.EncodeToString(raw)); err == nil {
+		t.Error("tampered ciphertext must not decrypt")
+	}
+	if _, err := c.Decrypt(base64.StdEncoding.EncodeToString([]byte("short"))); err == nil {
+		t.Error("ciphertext shorter than the nonce must fail")
+	}
+	if p, err := c.Decrypt(""); err != nil || p != "" {
+		t.Errorf("empty stays empty: %q %v", p, err)
+	}
+	// The explicit key and the JWT-derived key are different keys.
+	derived, _ := NewCipher("", "k")
+	if _, err := derived.Decrypt(enc); err == nil {
+		t.Error("JWT-derived key must differ from the explicit key")
+	}
+}
+
+type failingSettingsStore struct{}
+
+func (failingSettingsStore) Get(context.Context) (*StoredSettings, error) {
+	return nil, errors.New("db: connection refused")
+}
+
+func (failingSettingsStore) Save(context.Context, *StoredSettings) error {
+	return errors.New("db: connection refused")
+}
+
+func TestSettingsStoreErrorsAre500(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cipher, _ := NewCipher("", "x")
+	router := gin.New()
+	auth := fakeAuth{users: map[string]user.DTO{"admin": {ID: 1, Email: "admin@mdca.test", Roles: []string{"admin"}}}}
+	NewSettingsHandler(auth, NewSettingsService(failingSettingsStore{}, cipher, &recordingSender{})).Routes(router.Group("/api/v1"))
+	for _, r := range []struct{ method, path, body string }{
+		{http.MethodGet, "/api/v1/settings/smtp", ""},
+		{http.MethodPut, "/api/v1/settings/smtp", validPut},
+		{http.MethodPost, "/api/v1/settings/smtp/test", ""},
+	} {
+		req := httptest.NewRequest(r.method, r.path, strings.NewReader(r.body))
+		req.Header.Set("Authorization", "Bearer admin")
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "connection refused") {
+			t.Errorf("%s %s: %d %s", r.method, r.path, rec.Code, rec.Body)
+		}
 	}
 }
