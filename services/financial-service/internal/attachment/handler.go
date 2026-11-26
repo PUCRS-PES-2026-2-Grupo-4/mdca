@@ -70,6 +70,18 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 // create ports the mock POST /transactions/:id/attachments: multipart upload on
 // field `file`. The bytes go to the object store; the response url is a
 // presigned link (see storage.DownloadURLTTL).
+// @Summary Anexa um arquivo a um lançamento
+// @Description multipart/form-data no campo file; PDF, PNG ou JPG de até 5 MB. url é um link de download temporário ("" sem armazenamento configurado).
+// @Tags attachments
+// @Accept multipart/form-data
+// @Produce json
+// @Param id path int true "ID do lançamento" minimum(1)
+// @Param file formData file true "Arquivo (PDF, PNG ou JPG, até 5 MB)"
+// @Success 201 {object} finance.AttachmentDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/transactions/{id}/attachments [post]
 func (h *Handler) create(c *gin.Context) {
 	txID, ok := parseID(c, "id")
 	if !ok {
@@ -126,6 +138,16 @@ func (h *Handler) create(c *gin.Context) {
 // the attachment must exist and belong to the transaction in the path. The
 // stored file is removed by the Cleaner: a trigger queues its key in the same
 // transaction as the row delete (this also covers ON DELETE CASCADE).
+// @Summary Remove um anexo de um lançamento
+// @Tags attachments
+// @Produce json
+// @Param id path int true "ID do lançamento" minimum(1)
+// @Param attachmentId path int true "ID do anexo" minimum(1)
+// @Success 204 "Sem conteúdo"
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 404 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/transactions/{id}/attachments/{attachmentId} [delete]
 func (h *Handler) delete(c *gin.Context) {
 	txID, ok := parseID(c, "id")
 	if !ok {

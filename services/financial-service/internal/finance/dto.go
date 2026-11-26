@@ -203,3 +203,39 @@ type LookupDTO struct {
 type TodayResponseDTO struct {
 	Today string `json:"today"`
 }
+
+// ErrorResponse is the {"error": "..."} envelope every handler answers
+// failures with.
+type ErrorResponse struct {
+	Error string `json:"error"`
+}
+
+// TransactionInputDTO documents the TransactionInput body of
+// POST /transactions and PUT /transactions/{id} (contract 2.1). The handler
+// validates the raw JSON field by field; this type is for Swagger only.
+type TransactionInputDTO struct {
+	Description         string         `json:"description" example:"Conta de luz"`
+	Type                string         `json:"type" enums:"entrada,saida,planejado"`
+	Status              string         `json:"status" enums:"pago,pendente"`
+	Amount              string         `json:"amount" example:"1500.50"`
+	Date                string         `json:"date" example:"2026-11-04"`
+	CategoryID          int64          `json:"categoryId"`
+	ProjectID           int64          `json:"projectId"`
+	AccountID           int64          `json:"accountId"`
+	PartnerID           *int64         `json:"partnerId"`
+	Notes               string         `json:"notes"`
+	Recurrence          *RecurrenceDTO `json:"recurrence"`
+	BudgetID            *int64         `json:"budgetId"`
+	PairedTransactionID *int64         `json:"pairedTransactionId"`
+}
+
+// CancellationInputDTO is the body of POST /transactions/{id}/cancellation.
+type CancellationInputDTO struct {
+	Reason string `json:"reason" example:"Lançado em duplicidade"`
+}
+
+// PaymentInputDTO is the optional body of POST /transactions/{id}/payment;
+// without date the payment is recorded today.
+type PaymentInputDTO struct {
+	Date string `json:"date" example:"2026-11-04"`
+}

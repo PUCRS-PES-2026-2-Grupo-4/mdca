@@ -224,6 +224,12 @@ func (handler *Handler) delete(context *gin.Context) {
 }
 
 // listLookups is the flat {id, name} lookup of every account (form selects).
+// @Summary Lista todas as contas (id e nome)
+// @Tags accounts
+// @Produce json
+// @Success 200 {array} finance.LookupDTO
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/accounts [get]
 func (handler *Handler) listLookups(context *gin.Context) {
 	accounts, err := handler.store.ListAll(context.Request.Context())
 	if err != nil {

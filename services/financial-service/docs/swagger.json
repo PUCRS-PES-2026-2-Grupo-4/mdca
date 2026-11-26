@@ -1,7 +1,4 @@
 {
-    "produces": [
-        "application/json"
-    ],
     "swagger": "2.0",
     "info": {
         "description": "API de contas, categorias e lançamentos financeiros.",
@@ -11,6 +8,713 @@
     },
     "basePath": "/",
     "paths": {
+        "/api/v1/accounts": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "accounts"
+                ],
+                "summary": "Lista todas as contas (id e nome)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/finance.LookupDTO"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/account.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/audit-log/search": {
+            "get": {
+                "description": "Mais recente primeiro. totals conta por ação com os outros filtros (ignora action).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "audit"
+                ],
+                "summary": "Busca no log de auditoria",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Ações separadas por vírgula (criado,editado,cancelado,reativado,excluido,restaurado,pago)",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "yyyy-mm-dd, inclusivo",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "yyyy-mm-dd, inclusivo",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Na descrição e no usuário, sem diferenciar maiúsculas e acentos",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "financeiro (padrão) ou gestao",
+                        "name": "domain",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/audit.SearchResponseDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/audit.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/audit.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/budgets": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "budgets"
+                ],
+                "summary": "Lista orçamentos",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Filtrar por projeto",
+                        "name": "projectId",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Filtrar por conta",
+                        "name": "accountId",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "Mensal",
+                            "Semestral",
+                            "Anual"
+                        ],
+                        "type": "string",
+                        "description": "Período",
+                        "name": "period",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/budget.Budget"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Responde com o card derivado do orçamento (mesmo formato de /budgets/search).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "budgets"
+                ],
+                "summary": "Cria um orçamento",
+                "parameters": [
+                    {
+                        "description": "Dados do orçamento",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/budget.BudgetInputDoc"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/finance.BudgetCardDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Projeto já tem orçamento no período",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Projeto não existe",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/budgets/search": {
+            "get": {
+                "description": "Cards derivados (realizado, planejado, disponível etc.) na janela do período em torno do mês.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "budgets"
+                ],
+                "summary": "Busca os cards de orçamento da tela",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Mês de referência (yyyy-mm, padrão: mês atual)",
+                        "name": "month",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de projeto separados por vírgula",
+                        "name": "projectId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Períodos separados por vírgula (Mensal,Semestral,Anual)",
+                        "name": "period",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "true",
+                            "false"
+                        ],
+                        "type": "string",
+                        "description": "true: só os acima do limite",
+                        "name": "overLimit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/finance.BudgetSearchResponseDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/budgets/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "budgets"
+                ],
+                "summary": "Busca um orçamento",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do orçamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/budget.Budget"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Responde com o card derivado do orçamento (mesmo formato de /budgets/search).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "budgets"
+                ],
+                "summary": "Atualiza um orçamento",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do orçamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Dados do orçamento",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/budget.BudgetInputDoc"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/finance.BudgetCardDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Projeto já tem orçamento no período",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Projeto não existe",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "budgets"
+                ],
+                "summary": "Exclui um orçamento",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do orçamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Sem conteúdo"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/budgets/{id}/items": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "budgets"
+                ],
+                "summary": "Lista os itens de um orçamento",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do orçamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/budget.Item"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "budgets"
+                ],
+                "summary": "Cria um item (categoria) no orçamento",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do orçamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Dados do item",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/budget.ItemInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/budget.Item"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Categoria já está no orçamento",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Orçamento ou categoria não existe",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/budgets/{id}/items/{categoryId}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "budgets"
+                ],
+                "summary": "Busca o item de uma categoria no orçamento",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do orçamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID da categoria",
+                        "name": "categoryId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/budget.Item"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "budgets"
+                ],
+                "summary": "Atualiza o item de uma categoria no orçamento",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do orçamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID da categoria",
+                        "name": "categoryId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Dados do item",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/budget.ItemUpdateInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/budget.Item"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "budgets"
+                ],
+                "summary": "Exclui o item de uma categoria do orçamento",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do orçamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID da categoria",
+                        "name": "categoryId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Sem conteúdo"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/categories": {
             "get": {
                 "produces": [
@@ -241,6 +945,150 @@
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/category.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/pages/visao-geral": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Dados da tela Visão geral",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Mês (yyyy-mm, padrão: mês atual)",
+                        "name": "month",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/finance.VisaoGeralResponseDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/partners": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "partners"
+                ],
+                "summary": "Lista parceiros (id e nome)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/finance.LookupDTO"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "partners"
+                ],
+                "summary": "Cria um parceiro",
+                "parameters": [
+                    {
+                        "description": "Nome do parceiro",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/partner.CreateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/partner.Partner"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Nome já existe",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/projects": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "references"
+                ],
+                "summary": "Lista projetos (id e nome) do serviço de gestão",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/finance.LookupDTO"
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Serviço de gestão indisponível",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     }
                 }
@@ -529,6 +1377,25 @@
                 }
             }
         },
+        "/api/v1/today": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "references"
+                ],
+                "summary": "Data de hoje no relógio do servidor",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/finance.TodayResponseDTO"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/transactions": {
             "get": {
                 "produces": [
@@ -540,58 +1407,57 @@
                 "summary": "Lista lançamentos",
                 "parameters": [
                     {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Filtrar por conta",
-                        "name": "accountId",
-                        "in": "query"
-                    },
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Filtrar por categoria",
-                        "name": "categoryId",
-                        "in": "query"
-                    },
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Filtrar por orçamento",
-                        "name": "budgetId",
-                        "in": "query"
-                    },
-                    {
-                        "enum": [
-                            "entrada",
-                            "saida",
-                            "planejado"
-                        ],
                         "type": "string",
-                        "description": "Tipo",
-                        "name": "type",
-                        "in": "query"
-                    },
-                    {
-                        "enum": [
-                            "pago",
-                            "pendente",
-                            "cancelado"
-                        ],
-                        "type": "string",
-                        "description": "Status",
-                        "name": "status",
+                        "description": "Mês (yyyy-mm); from/to têm precedência",
+                        "name": "month",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Data inicial (AAAA-MM-DD)",
+                        "description": "Data inicial (yyyy-mm-dd), inclusiva",
                         "name": "from",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Data final (AAAA-MM-DD)",
+                        "description": "Data final (yyyy-mm-dd), inclusiva",
                         "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tipos separados por vírgula (entrada,saida,planejado)",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Status separados por vírgula (pago,pendente,cancelado)",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de categoria separados por vírgula",
+                        "name": "categoryId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de projeto separados por vírgula",
+                        "name": "projectId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de conta separados por vírgula",
+                        "name": "accountId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de orçamento separados por vírgula",
+                        "name": "budgetId",
                         "in": "query"
                     }
                 ],
@@ -601,20 +1467,20 @@
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/transaction.Transaction"
+                                "$ref": "#/definitions/finance.TransactionDetailDTO"
                             }
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     }
                 }
@@ -637,7 +1503,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/transaction.Input"
+                            "$ref": "#/definitions/finance.TransactionInputDTO"
                         }
                     }
                 ],
@@ -645,25 +1511,248 @@
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/transaction.Transaction"
+                            "$ref": "#/definitions/finance.TransactionDetailDTO"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transactions/pending/export.ics": {
+            "post": {
+                "description": "Corpo vazio; os filtros vão na query, como na busca. Content-Disposition: attachment; filename=\"\u003choje\u003e-\u003cperíodo\u003e-\u003cprojetos\u003e.ics\".",
+                "produces": [
+                    "text/calendar"
+                ],
+                "tags": [
+                    "transactions"
+                ],
+                "summary": "Exporta as pendências como calendário (.ics)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "atrasadas",
+                            "hoje",
+                            "7d",
+                            "30d",
+                            "todas"
+                        ],
+                        "type": "string",
+                        "description": "Período (padrão 30d)",
+                        "name": "period",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de projeto separados por vírgula",
+                        "name": "projectId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tipos separados por vírgula (entrada,saida,planejado)",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de categoria separados por vírgula",
+                        "name": "categoryId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Arquivo .ics",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transactions/pending/search": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "transactions"
+                ],
+                "summary": "Busca as pendências agrupadas por vencimento",
+                "parameters": [
+                    {
+                        "enum": [
+                            "atrasadas",
+                            "hoje",
+                            "7d",
+                            "30d",
+                            "todas"
+                        ],
+                        "type": "string",
+                        "description": "Período (padrão 30d)",
+                        "name": "period",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de projeto separados por vírgula",
+                        "name": "projectId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tipos separados por vírgula (entrada,saida,planejado)",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de categoria separados por vírgula",
+                        "name": "categoryId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/finance.PendingSearchResponseDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transactions/search": {
+            "get": {
+                "description": "Ordenado por data desc, id desc. As métricas são calculadas sobre o mesmo conjunto filtrado.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "transactions"
+                ],
+                "summary": "Busca lançamentos com as métricas da tela",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Mês (yyyy-mm); from/to têm precedência",
+                        "name": "month",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Data inicial (yyyy-mm-dd), inclusiva",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Data final (yyyy-mm-dd), inclusiva",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tipos separados por vírgula (entrada,saida,planejado)",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Status separados por vírgula (pago,pendente,cancelado)",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de categoria separados por vírgula",
+                        "name": "categoryId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de projeto separados por vírgula",
+                        "name": "projectId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de conta separados por vírgula",
+                        "name": "accountId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IDs de orçamento separados por vírgula",
+                        "name": "budgetId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Texto na descrição, sem diferenciar maiúsculas e acentos",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/finance.TransactionSearchResponseDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     }
                 }
@@ -692,25 +1781,25 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/transaction.Transaction"
+                            "$ref": "#/definitions/finance.TransactionDetailDTO"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     }
                 }
@@ -741,7 +1830,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/transaction.Input"
+                            "$ref": "#/definitions/finance.TransactionInputDTO"
                         }
                     }
                 ],
@@ -749,31 +1838,37 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/transaction.Transaction"
+                            "$ref": "#/definitions/finance.TransactionDetailDTO"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Lançamento cancelado",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     }
                 }
@@ -794,6 +1889,13 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Motivo da exclusão (vai para o log de auditoria)",
+                        "name": "reason",
+                        "in": "query",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -803,19 +1905,310 @@
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/transaction.ErrorResponse"
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transactions/{id}/attachments": {
+            "post": {
+                "description": "multipart/form-data no campo file; PDF, PNG ou JPG de até 5 MB. url é um link de download temporário (\"\" sem armazenamento configurado).",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "attachments"
+                ],
+                "summary": "Anexa um arquivo a um lançamento",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do lançamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Arquivo (PDF, PNG ou JPG, até 5 MB)",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/finance.AttachmentDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transactions/{id}/attachments/{attachmentId}": {
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "attachments"
+                ],
+                "summary": "Remove um anexo de um lançamento",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do lançamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do anexo",
+                        "name": "attachmentId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Sem conteúdo"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transactions/{id}/cancellation": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "transactions"
+                ],
+                "summary": "Cancela um lançamento",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do lançamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Motivo do cancelamento",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/finance.CancellationInputDTO"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/finance.TransactionDetailDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Já cancelado",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "transactions"
+                ],
+                "summary": "Reativa um lançamento cancelado",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do lançamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/finance.TransactionDetailDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Não está cancelado",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transactions/{id}/payment": {
+            "post": {
+                "description": "Cria o lançamento pago; o pendente avança para a próxima ocorrência (pending) ou é consumido (pending null).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "transactions"
+                ],
+                "summary": "Registra o pagamento de um lançamento pendente",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID do lançamento",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Data do pagamento (padrão: hoje)",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/finance.PaymentInputDTO"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/finance.PaymentResponseDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Só pendentes podem ser pagos",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
                         }
                     }
                 }
@@ -913,11 +2306,219 @@
                 }
             }
         },
+        "audit.Change": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "audit.EntityDTO": {
+            "type": "object",
+            "properties": {
+                "domain": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "audit.EntryDTO": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "at": {
+                    "type": "string"
+                },
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/audit.Change"
+                    }
+                },
+                "entity": {
+                    "$ref": "#/definitions/audit.EntityDTO"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "transaction": {
+                    "$ref": "#/definitions/audit.TransactionRefDTO"
+                },
+                "user": {
+                    "$ref": "#/definitions/audit.UserDTO"
+                }
+            }
+        },
+        "audit.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                }
+            }
+        },
+        "audit.SearchResponseDTO": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/audit.EntryDTO"
+                    }
+                },
+                "totals": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "audit.TransactionRefDTO": {
+            "type": "object",
+            "properties": {
+                "deleted": {
+                    "type": "boolean"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "audit.UserDTO": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "budget.Budget": {
+            "type": "object",
+            "properties": {
+                "accountId": {
+                    "type": "integer"
+                },
+                "amount": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "period": {
+                    "type": "string"
+                },
+                "projectId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "budget.BudgetInputDoc": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string",
+                    "example": "40000.00"
+                },
+                "period": {
+                    "type": "string",
+                    "enum": [
+                        "Mensal",
+                        "Semestral",
+                        "Anual"
+                    ]
+                },
+                "projectId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "budget.Item": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "budgetId": {
+                    "type": "integer"
+                },
+                "categoryId": {
+                    "type": "integer"
+                },
+                "notes": {
+                    "type": "string"
+                }
+            }
+        },
+        "budget.ItemInput": {
+            "type": "object",
+            "required": [
+                "amount",
+                "categoryId"
+            ],
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "categoryId": {
+                    "type": "integer"
+                },
+                "notes": {
+                    "type": "string"
+                }
+            }
+        },
+        "budget.ItemUpdateInput": {
+            "type": "object",
+            "required": [
+                "amount"
+            ],
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string"
+                }
+            }
+        },
         "category.Category": {
             "type": "object",
             "properties": {
                 "id": {
                     "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string"
@@ -938,21 +2539,131 @@
                 "name"
             ],
             "properties": {
+                "kind": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string",
                     "maxLength": 120
                 }
             }
         },
-        "http.HealthResponse": {
+        "finance.AttachmentDTO": {
             "type": "object",
             "properties": {
-                "status": {
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "url": {
                     "type": "string"
                 }
             }
         },
-        "transaction.ErrorResponse": {
+        "finance.BudgetCardDTO": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "available": {
+                    "type": "string"
+                },
+                "balance": {
+                    "type": "string"
+                },
+                "expenses": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "income": {
+                    "type": "string"
+                },
+                "overLimit": {
+                    "type": "boolean"
+                },
+                "period": {
+                    "type": "string"
+                },
+                "planned": {
+                    "type": "string"
+                },
+                "projectId": {
+                    "type": "integer"
+                },
+                "projectName": {
+                    "type": "string"
+                },
+                "realized": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.BudgetSearchResponseDTO": {
+            "type": "object",
+            "properties": {
+                "budgets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.BudgetCardDTO"
+                    }
+                },
+                "month": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.BudgetUsageDTO": {
+            "type": "object",
+            "properties": {
+                "pct": {
+                    "type": "number"
+                },
+                "projectId": {
+                    "type": "integer"
+                },
+                "projectName": {
+                    "type": "string"
+                },
+                "spent": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.CancellationInputDTO": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "example": "Lançado em duplicidade"
+                }
+            }
+        },
+        "finance.CategoryBreakdownDTO": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "categoryId": {
+                    "type": "integer"
+                },
+                "categoryName": {
+                    "type": "string"
+                },
+                "pct": {
+                    "type": "number"
+                }
+            }
+        },
+        "finance.ErrorResponse": {
             "type": "object",
             "properties": {
                 "error": {
@@ -960,22 +2671,269 @@
                 }
             }
         },
-        "transaction.Input": {
+        "finance.LookupDTO": {
             "type": "object",
-            "required": [
-                "accountId",
-                "amount",
-                "categoryId",
-                "date",
-                "status",
-                "type"
-            ],
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.MilestoneDTO": {
+            "type": "object",
+            "properties": {
+                "balance": {
+                    "type": "string"
+                },
+                "milestone": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.PaymentInputDTO": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string",
+                    "example": "2026-11-04"
+                }
+            }
+        },
+        "finance.PaymentResponseDTO": {
+            "type": "object",
+            "properties": {
+                "pending": {
+                    "$ref": "#/definitions/finance.TransactionDetailDTO"
+                },
+                "transaction": {
+                    "$ref": "#/definitions/finance.TransactionDetailDTO"
+                }
+            }
+        },
+        "finance.PendingGroupDTO": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.TransactionSummaryDTO"
+                    }
+                },
+                "key": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.PendingMetricsDTO": {
+            "type": "object",
+            "properties": {
+                "currentBalance": {
+                    "type": "string"
+                },
+                "payable": {
+                    "type": "string"
+                },
+                "projectedBalance30d": {
+                    "type": "string"
+                },
+                "receivable": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.PendingSearchResponseDTO": {
+            "type": "object",
+            "properties": {
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.PendingGroupDTO"
+                    }
+                },
+                "metrics": {
+                    "$ref": "#/definitions/finance.PendingMetricsDTO"
+                },
+                "projection": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.MilestoneDTO"
+                    }
+                },
+                "today": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "finance.ProjectResultDTO": {
+            "type": "object",
+            "properties": {
+                "balance": {
+                    "type": "string"
+                },
+                "expenses": {
+                    "type": "string"
+                },
+                "income": {
+                    "type": "string"
+                },
+                "planned": {
+                    "type": "string"
+                },
+                "projectId": {
+                    "type": "integer"
+                },
+                "projectName": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.ProjectTotalsDTO": {
+            "type": "object",
+            "properties": {
+                "balance": {
+                    "type": "string"
+                },
+                "expenses": {
+                    "type": "string"
+                },
+                "income": {
+                    "type": "string"
+                },
+                "planned": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.RecurrenceDTO": {
+            "type": "object",
+            "properties": {
+                "end": {
+                    "$ref": "#/definitions/finance.RecurrenceEndDTO"
+                },
+                "frequency": {
+                    "description": "mensal | quinzenal | semanal",
+                    "type": "string"
+                }
+            }
+        },
+        "finance.RecurrenceEndDTO": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "description": "nunca | ocorrencias | data",
+                    "type": "string"
+                },
+                "value": {
+                    "description": "count or date; absent for nunca",
+                    "type": "string"
+                }
+            }
+        },
+        "finance.SearchMetricsDTO": {
+            "type": "object",
+            "properties": {
+                "balance": {
+                    "type": "string"
+                },
+                "expenses": {
+                    "type": "string"
+                },
+                "income": {
+                    "type": "string"
+                },
+                "pending": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.TodayResponseDTO": {
+            "type": "object",
+            "properties": {
+                "today": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.TransactionDetailDTO": {
+            "type": "object",
+            "properties": {
+                "accountId": {
+                    "type": "integer"
+                },
+                "accountName": {
+                    "type": "string"
+                },
+                "amount": {
+                    "type": "string"
+                },
+                "attachments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.AttachmentDTO"
+                    }
+                },
+                "cancelReason": {
+                    "type": "string"
+                },
+                "categoryId": {
+                    "type": "integer"
+                },
+                "categoryName": {
+                    "type": "string"
+                },
+                "date": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "partnerId": {
+                    "type": "integer"
+                },
+                "partnerName": {
+                    "type": "string"
+                },
+                "projectId": {
+                    "type": "integer"
+                },
+                "projectName": {
+                    "type": "string"
+                },
+                "recurrence": {
+                    "$ref": "#/definitions/finance.RecurrenceDTO"
+                },
+                "recurring": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.TransactionInputDTO": {
+            "type": "object",
             "properties": {
                 "accountId": {
                     "type": "integer"
                 },
                 "amount": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "1500.50"
                 },
                 "budgetId": {
                     "type": "integer"
@@ -984,7 +2942,12 @@
                     "type": "integer"
                 },
                 "date": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-11-04"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Conta de luz"
                 },
                 "notes": {
                     "type": "string"
@@ -992,12 +2955,20 @@
                 "pairedTransactionId": {
                     "type": "integer"
                 },
+                "partnerId": {
+                    "type": "integer"
+                },
+                "projectId": {
+                    "type": "integer"
+                },
+                "recurrence": {
+                    "$ref": "#/definitions/finance.RecurrenceDTO"
+                },
                 "status": {
                     "type": "string",
                     "enum": [
                         "pago",
-                        "pendente",
-                        "cancelado"
+                        "pendente"
                     ]
                 },
                 "type": {
@@ -1010,37 +2981,167 @@
                 }
             }
         },
-        "transaction.Transaction": {
+        "finance.TransactionSearchResponseDTO": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "metrics": {
+                    "$ref": "#/definitions/finance.SearchMetricsDTO"
+                },
+                "transactions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.TransactionDetailDTO"
+                    }
+                }
+            }
+        },
+        "finance.TransactionSummaryDTO": {
             "type": "object",
             "properties": {
                 "accountId": {
                     "type": "integer"
                 },
+                "accountName": {
+                    "type": "string"
+                },
                 "amount": {
                     "type": "string"
                 },
-                "budgetId": {
-                    "type": "integer"
+                "cancelReason": {
+                    "type": "string"
                 },
                 "categoryId": {
                     "type": "integer"
                 },
+                "categoryName": {
+                    "type": "string"
+                },
                 "date": {
+                    "type": "string"
+                },
+                "description": {
                     "type": "string"
                 },
                 "id": {
                     "type": "integer"
                 },
-                "notes": {
+                "projectId": {
+                    "type": "integer"
+                },
+                "projectName": {
                     "type": "string"
                 },
-                "pairedTransactionId": {
-                    "type": "integer"
+                "recurring": {
+                    "type": "boolean"
                 },
                 "status": {
                     "type": "string"
                 },
                 "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "finance.VisaoGeralResponseDTO": {
+            "type": "object",
+            "properties": {
+                "activeRecurringCount": {
+                    "type": "integer"
+                },
+                "budgetUsage": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.BudgetUsageDTO"
+                    }
+                },
+                "byProject": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.ProjectResultDTO"
+                    }
+                },
+                "expensesByCategory": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.CategoryBreakdownDTO"
+                    }
+                },
+                "incomeByCategory": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.CategoryBreakdownDTO"
+                    }
+                },
+                "latestTransactions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.TransactionSummaryDTO"
+                    }
+                },
+                "month": {
+                    "type": "string"
+                },
+                "result": {
+                    "$ref": "#/definitions/finance.VisaoGeralResultDTO"
+                },
+                "totalByProject": {
+                    "$ref": "#/definitions/finance.ProjectTotalsDTO"
+                },
+                "upcomingDue": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.TransactionSummaryDTO"
+                    }
+                }
+            }
+        },
+        "finance.VisaoGeralResultDTO": {
+            "type": "object",
+            "properties": {
+                "balance": {
+                    "type": "string"
+                },
+                "expenses": {
+                    "type": "string"
+                },
+                "income": {
+                    "type": "string"
+                },
+                "planned": {
+                    "type": "string"
+                },
+                "projectedBalance30d": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.HealthResponse": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "partner.CreateRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Parceiro A"
+                }
+            }
+        },
+        "partner.Partner": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
                     "type": "string"
                 }
             }
