@@ -4,6 +4,7 @@ import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import Card from '../../../components/cards/card/index.tsx'
 import { Modal } from '../../../components/modals/modal/index.tsx'
+import ConfirmDialog from '../../../components/modals/confirm-dialog/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import Select from '../../../components/inputs/select/index.tsx'
 import TextField from '../../../components/inputs/text-field/index.tsx'
@@ -99,7 +100,7 @@ function GestaoAtividades() {
   })
 
   const remover = useMutation({
-    mutationFn: (id: number) => removerAtividade(id),
+    mutationFn: ({ id, motivo }: { id: number; motivo: string }) => removerAtividade(id, motivo),
     onSuccess: async () => {
       await invalidarGestao(queryClient)
       showToast('Atividade removida.')
@@ -141,9 +142,9 @@ function GestaoAtividades() {
   const abrirModalExclusao = (atividade: Atividade) => setAtividadeParaExcluir(atividade)
   const fecharModalExclusao = () => setAtividadeParaExcluir(null)
 
-  const confirmarExclusao = () => {
+  const confirmarExclusao = (motivo: string) => {
     if (!atividadeParaExcluir) return
-    remover.mutate(atividadeParaExcluir.id, { onSettled: () => setAtividadeParaExcluir(null) })
+    remover.mutate({ id: atividadeParaExcluir.id, motivo }, { onSettled: () => setAtividadeParaExcluir(null) })
   }
 
   function atualizarCampo<K extends keyof AtividadeFormState>(campo: K) {
@@ -340,29 +341,25 @@ function GestaoAtividades() {
         </form>
       </Modal>
 
-      <Modal isOpen={atividadeParaExcluir !== null} onClose={fecharModalExclusao} title="Excluir Atividade">
-        <div className="mt-4 space-y-6">
-          <p className="text-base-content/80">
+      <ConfirmDialog
+        isOpen={atividadeParaExcluir !== null}
+        title="Excluir Atividade"
+        message={
+          <>
             Tem certeza que deseja excluir{' '}
             <strong className="text-base-content">{atividadeParaExcluir?.titulo}</strong>? Essa ação não pode ser
-            desfeita.
-          </p>
-
-          <div className="mt-8 flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={fecharModalExclusao}>
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              className="btn-error text-error-content"
-              loading={remover.isPending}
-              onClick={confirmarExclusao}
-            >
-              Sim, excluir
-            </Button>
-          </div>
-        </div>
-      </Modal>
+            desfeita. O motivo fica registrado na auditoria.
+          </>
+        }
+        cancelLabel="Cancelar"
+        confirmLabel="Sim, excluir"
+        tone="danger"
+        requireReason
+        reasonPlaceholder="Ex: atividade cancelada"
+        loading={remover.isPending}
+        onConfirm={confirmarExclusao}
+        onCancel={fecharModalExclusao}
+      />
     </main>
   )
 }
