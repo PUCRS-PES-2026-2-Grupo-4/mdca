@@ -23,6 +23,7 @@ import (
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/mail"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/user"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/uptrace/bun"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -77,7 +78,7 @@ func (e *ThrottleError) Error() string { return MsgThrottled }
 type Users interface {
 	GetByID(ctx context.Context, id int64) (*user.User, error)
 	GetByEmailInsensitive(ctx context.Context, email string) (*user.User, error)
-	Update(ctx context.Context, u *user.User) error
+	SetPassword(ctx context.Context, db bun.IDB, id int64, passwordHash string) (bool, error)
 }
 
 // Captcha issues and verifies proof-of-work challenges.
@@ -153,7 +154,7 @@ func (s *Service) Request(ctx context.Context, email, altcha string) (RequestRes
 	}
 
 	var retryAfter int
-	err = s.store.Mutate(ctx, norm, func(rec *Record) error {
+	err = s.store.Mutate(ctx, norm, func(_ bun.IDB, rec *Record) error {
 		now := s.now()
 		if rec.LastSentAt != nil && now.Sub(*rec.LastSentAt) >= SendCountResetAt {
 			rec.SendCount = 0
@@ -238,7 +239,7 @@ func (s *Service) Verify(ctx context.Context, email, code string) (VerifyResult,
 		token   string
 		outcome error
 	)
-	err := s.store.Mutate(ctx, norm, func(rec *Record) error {
+	err := s.store.Mutate(ctx, norm, func(_ bun.IDB, rec *Record) error {
 		now := s.now()
 		if rec.CodeHash == nil || rec.UserID == nil || rec.CodeExpiresAt == nil ||
 			!now.Before(*rec.CodeExpiresAt) || rec.Attempts >= MaxAttempts {
@@ -276,7 +277,8 @@ func (s *Service) Verify(ctx context.Context, email, code string) (VerifyResult,
 }
 
 // Confirm sets the new password with a reset token from Verify. The token is
-// single-use and every session of the user is ended.
+// single-use and the user's refresh token is revoked; access tokens already
+// issued stay valid until they expire (ACCESS_TOKEN_EXPIRES).
 func (s *Service) Confirm(ctx context.Context, resetToken, password string) error {
 	if len(password) < MinPasswordLen {
 		return apperr.InvalidInput(MsgShortPassword)
@@ -301,15 +303,22 @@ func (s *Service) Confirm(ctx context.Context, resetToken, password string) erro
 		return err
 	}
 
-	return s.store.Mutate(ctx, normalizeEmail(u.Email), func(rec *Record) error {
+	// The password is written through the transaction that holds the reset
+	// row: the new password and the consumed token commit (or roll back)
+	// together. The write touches only password_hash and refresh_token, and
+	// only while the user is still active, so concurrent changes such as a
+	// ban are neither undone nor bypassed.
+	return s.store.Mutate(ctx, normalizeEmail(u.Email), func(tx bun.IDB, rec *Record) error {
 		if rec.ResetTokenID == nil || !hmac.Equal([]byte(*rec.ResetTokenID), []byte(jti)) ||
 			rec.UserID == nil || *rec.UserID != u.ID {
 			return apperr.InvalidInput(MsgInvalidToken)
 		}
-		u.PasswordHash = string(hash)
-		u.RefreshToken = nil
-		if err := s.users.Update(ctx, u); err != nil {
+		updated, err := s.users.SetPassword(ctx, tx, u.ID, string(hash))
+		if err != nil {
 			return err
+		}
+		if !updated {
+			return apperr.InvalidInput(MsgInvalidToken)
 		}
 		rec.CodeHash, rec.CodeExpiresAt, rec.ResetTokenID = nil, nil, nil
 		rec.Attempts = 0

@@ -507,7 +507,7 @@ sequenceDiagram
     U->>A: POST /password-reset/verify { email, code }
     A-->>U: 200 { reset_token, expires_in: 600 }
     U->>A: POST /password-reset/confirm { reset_token, password }
-    A-->>U: 200 { message } (sessões antigas encerradas)
+    A-->>U: 200 { message } (refresh tokens revogados)
 ```
 
 | Rota | Método | Corpo | Sucesso | Erros |
@@ -531,7 +531,10 @@ Regras:
   (peça outro). Um novo envio substitui o código anterior.
 - **`reset_token`**: guarde só em memória (estado da página), nunca no `localStorage`. Vale
   10 minutos e só pode ser usado uma vez. Não serve como `access_token`.
-- Depois do `confirm`, o refresh token do usuário é revogado: mande-o para `/login`.
+- Depois do `confirm`, o refresh token do usuário é revogado (nenhum `/refresh` funciona mais) e
+  só a nova senha faz login: mande-o para `/login`. Os `access_token` já emitidos **não** são
+  revogados: continuam válidos até expirar naturalmente, no máximo `ACCESS_TOKEN_EXPIRES`
+  (15 min por padrão) depois de emitidos.
 
 ### Configurações de SMTP (só `admin`)
 

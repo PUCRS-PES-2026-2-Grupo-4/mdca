@@ -3,6 +3,7 @@ package passwordreset
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/user"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/uptrace/bun"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -45,21 +47,41 @@ func (c *fakeClock) Advance(d time.Duration) {
 type fakeStore struct {
 	mu   sync.Mutex
 	rows map[string]Record
+	// failSave, when set, makes the final save fail after fn succeeded, like
+	// a failing UPDATE or COMMIT: nothing fn wrote through the tx is kept.
+	failSave error
+}
+
+// fakeTx stands for the transaction Mutate runs fn in. Writes made through it
+// are staged and applied only when the transaction commits.
+type fakeTx struct {
+	bun.IDB // nil: the fakes never run SQL
+	active  bool
+	pending []func()
 }
 
 func newFakeStore() *fakeStore { return &fakeStore{rows: map[string]Record{}} }
 
-func (s *fakeStore) Mutate(_ context.Context, email string, fn func(rec *Record) error) error {
+func (s *fakeStore) Mutate(_ context.Context, email string, fn func(tx bun.IDB, rec *Record) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rec, ok := s.rows[email]
 	if !ok {
 		rec = Record{Email: email}
 	}
-	if err := fn(&rec); err != nil {
+	tx := &fakeTx{active: true}
+	err := fn(tx, &rec)
+	tx.active = false
+	if err != nil {
 		return err
 	}
+	if s.failSave != nil {
+		return s.failSave
+	}
 	s.rows[email] = rec
+	for _, apply := range tx.pending {
+		apply()
+	}
 	return nil
 }
 
@@ -71,9 +93,14 @@ func (s *fakeStore) get(email string) (Record, bool) {
 }
 
 type fakeUsers struct {
-	mu      sync.Mutex
-	byID    map[int64]*user.User
+	mu   sync.Mutex
+	byID map[int64]*user.User
+	// updated holds the users as committed by each password change.
 	updated []user.User
+	// outsideTx counts SetPassword calls not made through an open fakeTx.
+	outsideTx int
+	// wholeRow counts whole-row writes (Update), which the flows must not use.
+	wholeRow int
 }
 
 func (f *fakeUsers) add(u *user.User) { f.byID[u.ID] = u }
@@ -101,13 +128,34 @@ func (f *fakeUsers) GetByEmailInsensitive(_ context.Context, email string) (*use
 	return nil, nil
 }
 
-func (f *fakeUsers) Update(_ context.Context, u *user.User) error {
+// SetPassword mirrors UPDATE users SET password_hash, refresh_token = NULL
+// WHERE id = ? AND status = 'active': the match is checked now, the write
+// lands when the transaction commits.
+func (f *fakeUsers) SetPassword(_ context.Context, db bun.IDB, id int64, passwordHash string) (bool, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	cp := *u
-	f.byID[u.ID] = &cp
-	f.updated = append(f.updated, cp)
-	return nil
+	u, ok := f.byID[id]
+	match := ok && u.Status == "active"
+	f.mu.Unlock()
+	if !match {
+		return false, nil
+	}
+	apply := func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		u := f.byID[id]
+		u.PasswordHash = passwordHash
+		u.RefreshToken = nil
+		f.updated = append(f.updated, *u)
+	}
+	if tx, isTx := db.(*fakeTx); isTx && tx.active {
+		tx.pending = append(tx.pending, apply)
+	} else {
+		f.mu.Lock()
+		f.outsideTx++
+		f.mu.Unlock()
+		apply()
+	}
+	return true, nil
 }
 
 type recordingMailer struct {
@@ -666,6 +714,71 @@ func TestConfirmSuccessAndSingleUse(t *testing.T) {
 	if len(f.users.updated) != 1 {
 		t.Fatalf("expected exactly one user update, got %d", len(f.users.updated))
 	}
+	if f.users.outsideTx != 0 || f.users.wholeRow != 0 {
+		t.Fatalf("the password must be set by the targeted write inside the reset transaction (outside tx: %d, whole row: %d)",
+			f.users.outsideTx, f.users.wholeRow)
+	}
+}
+
+// If saving the reset row fails (final UPDATE or COMMIT), the new password is
+// rolled back with it, and the token stays usable for a retry.
+func TestConfirmPasswordAndTokenCommitTogether(t *testing.T) {
+	f := newFixture(t)
+	token := f.resetToken()
+	f.store.failSave = errors.New("commit failed")
+	if rec := f.confirm(token, "nova-senha"); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("failed save: %d %s", rec.Code, rec.Body)
+	}
+	u, _ := f.users.GetByID(context.Background(), 1)
+	if u.PasswordHash != "old-hash" || u.RefreshToken == nil || len(f.users.updated) != 0 {
+		t.Fatalf("password changed although the reset was rolled back: %+v", u)
+	}
+	row, _ := f.store.get("joao@example.com")
+	if row.ResetTokenID == nil {
+		t.Fatal("reset state must be untouched by the failed save")
+	}
+
+	f.store.failSave = nil
+	if rec := f.confirm(token, "nova-senha"); rec.Code != http.StatusOK {
+		t.Fatalf("retry: %d %s", rec.Code, rec.Body)
+	}
+	if rec := f.confirm(token, "outra-senha"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("token reused after success: %d %s", rec.Code, rec.Body)
+	}
+	if len(f.users.updated) != 1 {
+		t.Fatalf("expected exactly one password change, got %d", len(f.users.updated))
+	}
+}
+
+// A ban that lands after Confirm read the user (status still active) wins:
+// the conditioned write matches no active user, nothing is changed and the
+// token is not consumed.
+func TestConfirmUserBannedMeanwhile(t *testing.T) {
+	f := newFixture(t)
+	token := f.resetToken()
+	f.svc.users = banOnFirstSetPassword{f.users}
+	if rec := f.confirm(token, "nova-senha"); rec.Code != http.StatusBadRequest || errorOf(t, rec) != MsgInvalidToken {
+		t.Fatalf("banned meanwhile: %d %s", rec.Code, rec.Body)
+	}
+	u, _ := f.users.GetByID(context.Background(), 1)
+	if u.Status != "banned" || u.PasswordHash != "old-hash" || len(f.users.updated) != 0 {
+		t.Fatalf("ban undone or password changed: %+v", u)
+	}
+	row, _ := f.store.get("joao@example.com")
+	if row.ResetTokenID == nil {
+		t.Fatal("the failed confirm must roll back")
+	}
+}
+
+// banOnFirstSetPassword bans user 1 right before the password write, i.e.
+// after Confirm's own GetByID saw an active user.
+type banOnFirstSetPassword struct{ *fakeUsers }
+
+func (b banOnFirstSetPassword) SetPassword(ctx context.Context, db bun.IDB, id int64, hash string) (bool, error) {
+	b.mu.Lock()
+	b.byID[1].Status = "banned"
+	b.mu.Unlock()
+	return b.fakeUsers.SetPassword(ctx, db, id, hash)
 }
 
 func TestConfirmShortPassword(t *testing.T) {

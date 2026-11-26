@@ -26,10 +26,12 @@ type Record struct {
 // Store serializes changes to a Record.
 type Store interface {
 	// Mutate calls fn with the row for email locked against concurrent
-	// changes (a zero Record with only Email set when there is none yet).
-	// When fn returns nil the row is saved; when it returns an error nothing
-	// is written and that error is returned.
-	Mutate(ctx context.Context, email string, fn func(rec *Record) error) error
+	// changes (a zero Record with only Email set when there is none yet) and
+	// with the transaction holding the lock. When fn returns nil the row is
+	// saved and the transaction commits, together with whatever fn wrote
+	// through tx; when it returns an error everything is rolled back and that
+	// error is returned.
+	Mutate(ctx context.Context, email string, fn func(tx bun.IDB, rec *Record) error) error
 }
 
 type repository struct {
@@ -43,7 +45,7 @@ func NewRepository(db *bun.DB) Store {
 // Mutate uses INSERT ... ON CONFLICT DO NOTHING so the row always exists, then
 // SELECT ... FOR UPDATE: concurrent requests for the same e-mail queue up on
 // the row lock, which makes the throttle check-and-increment race-free.
-func (r *repository) Mutate(ctx context.Context, email string, fn func(rec *Record) error) error {
+func (r *repository) Mutate(ctx context.Context, email string, fn func(tx bun.IDB, rec *Record) error) error {
 	return r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewInsert().
 			Model(&Record{Email: email}).
@@ -59,7 +61,7 @@ func (r *repository) Mutate(ctx context.Context, email string, fn func(rec *Reco
 			Scan(ctx); err != nil {
 			return err
 		}
-		if err := fn(rec); err != nil {
+		if err := fn(tx, rec); err != nil {
 			return err
 		}
 		_, err := tx.NewUpdate().Model(rec).WherePK().Exec(ctx)

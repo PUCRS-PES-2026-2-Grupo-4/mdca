@@ -38,6 +38,44 @@ func (f *fakeUsers) ListAll(context.Context, int, int) ([]user.User, error) { re
 
 func (f *fakeUsers) CountAll(context.Context) (int, error) { return 0, nil }
 
+func (f *fakeUsers) Update(_ context.Context, u *user.User) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.wholeRow++
+	cp := *f.byID[u.ID]
+	hash := cp.PasswordHash // Update never writes password_hash
+	cp = *u
+	cp.PasswordHash = hash
+	f.byID[u.ID] = &cp
+	return nil
+}
+
+// StoreRefreshToken mirrors the conditioned UPDATE: it matches only while the
+// stored hash is still passwordHash.
+func (f *fakeUsers) StoreRefreshToken(_ context.Context, id int64, passwordHash, token string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.byID[id]
+	if !ok || u.PasswordHash != passwordHash {
+		return false, nil
+	}
+	u.RefreshToken = &token
+	return true, nil
+}
+
+func (f *fakeUsers) ClearRefreshToken(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if u, ok := f.byID[id]; ok {
+		u.RefreshToken = nil
+	}
+	return nil
+}
+
+func (f *fakeUsers) AddRole(context.Context, int64, string) (*user.User, error) { return nil, nil }
+
+func (f *fakeUsers) SetStatus(context.Context, int64, string) (*user.User, error) { return nil, nil }
+
 var _ user.Repository = (*fakeUsers)(nil)
 
 // withAuth mounts the real auth routes (same JWT secret) next to the password
@@ -87,7 +125,7 @@ func TestConfirmRejectsSessionTokens(t *testing.T) {
 			t.Errorf("%s token: %d %s", name, rec.Code, rec.Body)
 		}
 	}
-	if len(f.users.updated) != 1 { // the login only
+	if len(f.users.updated) != 0 {
 		t.Fatalf("no password may change, updates: %d", len(f.users.updated))
 	}
 }

@@ -183,7 +183,7 @@
         },
         "/api/v1/password-reset/confirm": {
             "post": {
-                "description": "Sets the new password (at least 6 characters) with the reset token from /password-reset/verify. The token is single use, and all sessions of the user are ended (the refresh token is revoked).",
+                "description": "Sets the new password (at least 6 characters) with the reset token from /password-reset/verify. The token is single use. The user's refresh token is revoked, so no session can be renewed; access tokens already issued are not revoked and stay valid until they expire naturally (at most ACCESS_TOKEN_EXPIRES, 15 minutes by default).",
                 "consumes": [
                     "application/json"
                 ],

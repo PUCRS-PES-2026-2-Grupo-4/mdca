@@ -129,7 +129,7 @@ func (h *Handler) verify(c *gin.Context) {
 
 // confirm godoc
 // @Summary		Set a new password
-// @Description	Sets the new password (at least 6 characters) with the reset token from /password-reset/verify. The token is single use, and all sessions of the user are ended (the refresh token is revoked).
+// @Description	Sets the new password (at least 6 characters) with the reset token from /password-reset/verify. The token is single use. The user's refresh token is revoked, so no session can be renewed; access tokens already issued are not revoked and stay valid until they expire naturally (at most ACCESS_TOKEN_EXPIRES, 15 minutes by default).
 // @Tags			password-reset
 // @Accept			json
 // @Produce		json
