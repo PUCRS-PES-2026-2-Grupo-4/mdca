@@ -47,6 +47,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	g.GET("/search", h.search)
 	g.GET("/pending/search", h.pendingSearch)
 	g.POST("/pending/export.ics", h.exportICS)
+	g.POST("/export", h.export)
 	g.GET("", h.list)
 	g.POST("", h.create)
 	g.GET("/:id", h.get)
