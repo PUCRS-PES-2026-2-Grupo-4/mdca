@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resolverDesafio, type DesafioAltcha } from '../recuperacao-de-senha.ts'
 import { servidor } from '../node.ts'
 import { criarToken, lerToken, SENHA_DO_MOCK, tokenValido } from '../usuarios.ts'
 import { exigirToken } from './exigir-token.ts'
@@ -77,5 +78,39 @@ describe('exigirToken', () => {
     const valido = criarToken(1, 'access')
     const comValido = await fetch(`${FINANCEIRO}/today`, { headers: { Authorization: `Bearer ${valido}` } })
     expect(comValido.status).toBe(200)
+  })
+})
+
+describe('mock da recuperação de senha', () => {
+  afterEach(() => vi.useRealTimers())
+
+  async function pedir(email: string) {
+    const desafio = (await (await fetch(`${AUTH}/password-reset/challenge`)).json()) as DesafioAltcha
+
+    return post('/password-reset/request', { email, altcha: await resolverDesafio(desafio) })
+  }
+
+  it('o desafio é um ALTCHA clássico, resolvível', async () => {
+    const desafio = (await (await fetch(`${AUTH}/password-reset/challenge`)).json()) as DesafioAltcha
+
+    expect(desafio).toMatchObject({ algorithm: 'SHA-256', maxnumber: 1000 })
+    expect(desafio.salt).toMatch(/\?expires=\d+$/)
+    expect(desafio.challenge).toMatch(/^[0-9a-f]{64}$/)
+    await expect(resolverDesafio(desafio)).resolves.toBeTruthy()
+  })
+
+  it('a espera entre pedidos cresce, e o 429 traz Retry-After', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-26T12:00:00Z'))
+
+    expect(await (await pedir('admin@mdca.org')).json()).toMatchObject({ retry_after_seconds: 60 })
+
+    const cedo = await pedir('admin@mdca.org')
+    expect(cedo.status).toBe(429)
+    expect(cedo.headers.get('Retry-After')).toBe('60')
+    expect(await cedo.json()).toMatchObject({ retry_after_seconds: 60 })
+
+    vi.setSystemTime(new Date('2026-11-26T12:01:00Z'))
+    expect(await (await pedir('admin@mdca.org')).json()).toMatchObject({ retry_after_seconds: 300 })
   })
 })

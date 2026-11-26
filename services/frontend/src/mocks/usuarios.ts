@@ -109,6 +109,22 @@ export function buscarUsuarioPorCredenciais(email: string, senha: string): UserD
   return usuario ? semSenha(usuario) : null
 }
 
+/** Usuário pelo e-mail, sem olhar a senha (recuperação de senha). */
+export function buscarUsuarioPorEmail(email: string): UserDto | null {
+  const usuario = USUARIOS.find((item) => item.email === email.trim().toLowerCase())
+
+  return usuario ? semSenha(usuario) : null
+}
+
+/** Troca a senha de um usuário (fim da recuperação de senha). Volta à da semente em `reiniciarSessoes`. */
+export function definirSenha(email: string, senha: string): boolean {
+  const usuario = USUARIOS.find((item) => item.email === email.trim().toLowerCase())
+  if (!usuario) return false
+
+  usuario.senha = senha
+  return true
+}
+
 export function buscarUsuarioPorId(id: number): UserDto | null {
   const usuario = USUARIOS.find((item) => item.id === id)
 
@@ -122,6 +138,8 @@ function semSenha(usuario: UsuarioDoMock): UserDto {
   return dto as UserDto
 }
 
+/** Esquece os logouts e devolve a senha da semente a quem a redefiniu. */
 export function reiniciarSessoes(): void {
   revogados.clear()
+  for (const usuario of USUARIOS) usuario.senha = SENHA_DO_MOCK
 }

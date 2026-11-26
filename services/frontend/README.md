@@ -60,6 +60,7 @@ frontend/
     │   │   ├── route.tsx
     │   │   ├── index.tsx
     │   │   └── styles.css
+    │   ├── recuperar-senha/  # recuperação de senha por e-mail (pública)
     │   ├── financeiro/
     │   │   ├── route.tsx
     │   │   ├── visao-geral/      # cada tela: index.tsx + styles.css
@@ -75,7 +76,8 @@ frontend/
     │       ├── projetos/
     │       ├── educandos/
     │       ├── equipe/
-    │       └── atividades/
+    │       ├── atividades/
+    │       └── configuracoes-email/  # SMTP (só admin)
     │
     ├── lib/                  # funções puras compartilhadas (formatação, datas, regras)
     │
@@ -106,8 +108,8 @@ frontend/
     │   ├── icons/            # grid, money, pencil, trash, switch, logout
     │   ├── inputs/           # text-field, search-field, select, textarea,
     │   │                     # checkbox, switch, date-field, currency-field,
-    │   │                     # segmented-control, file-input, field-message
-    │   ├── layout/           # sidebar, page-header, action-bar
+    │   │                     # segmented-control, file-input, field-message, captcha
+    │   ├── layout/           # sidebar, page-header, action-bar, auth-layout
     │   ├── lists/            # list, list-row
     │   ├── modals/           # modal, confirm-dialog
     │   ├── tables/           # data-table
@@ -206,6 +208,12 @@ pelo prefixo `/api/auth`, que o proxy do Vite encaminha para `http://localhost:8
   protegida; não repita a checagem na página.
 - **Quem está logado**: os layouts usam `useSessao()` (`pages/usar-sessao.ts`), que entrega
   o usuário e o `encerrar` para a sidebar.
+- **Tela só para um papel**: `exigirPapel('admin')` no `beforeLoad` da rota (ex.:
+  `/gestao/configuracoes/email`, o SMTP). Sem o papel, volta para o início do módulo.
+- **Recuperação de senha** (`/recuperar-senha`, pública como o login): e-mail + captcha
+  ([ALTCHA](https://altcha.org) 2.x, `components/inputs/captcha`) → código de 6 dígitos →
+  senha nova → `/login?senha=redefinida`. As etapas e o token ficam no estado da tela, nunca
+  na URL. As rotas `/auth/password-reset/*` não tentam renovar sessão num 401.
 
 Para testar contra o serviço de verdade, com o financeiro ainda no mock:
 
@@ -256,6 +264,11 @@ de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexe
   todos com a senha `mdca1234` (só existe no mock). No navegador, o financeiro do mock
   **exige o access token** (`handlers/exigir-token.ts`) e responde `401` quando ele vence,
   como um backend protegido; nos testes essa exigência fica desligada.
+- **`recuperacao-de-senha.ts`**: a recuperação de senha e o SMTP do mock. O captcha é um
+  desafio ALTCHA de verdade (resolve em instantes); o código enviado é sempre **`123456`**
+  (aparece também no console do navegador). A espera entre pedidos cresce como no
+  auth-service (60 s, 5 min, 15 min…), então pedir de novo antes da hora dá `429`. No SMTP,
+  host terminado em `.invalid` simula o servidor de e-mail fora do ar (`502` no teste).
 - **`relogio.ts`**: o mock roda com a data fixa de `2026-08-25`, para as telas e os testes
   serem previsíveis. As telas leem essa data pela API (`GET /today` e o `today` das
   respostas), nunca do relógio do navegador nem direto deste arquivo.

@@ -113,4 +113,18 @@ describe('cliente HTTP com sessão', () => {
     expect(chamadas).toHaveLength(0)
     expect(lerSessao()).not.toBeNull()
   })
+
+  it('rotas públicas da recuperação de senha não tentam renovar', async () => {
+    const chamadas = renovacao()
+    servidor.use(
+      http.post(`${BASE}/auth/password-reset/verify`, () =>
+        HttpResponse.json({ error: 'Não autorizado.' }, { status: 401 }),
+      ),
+    )
+    gravarSessao({ accessToken: 'vencido', refreshToken: 'r' })
+
+    await expect(api.post('/auth/password-reset/verify', {})).rejects.toMatchObject({ status: 401 })
+    expect(chamadas).toHaveLength(0)
+    expect(lerSessao()).not.toBeNull()
+  })
 })
