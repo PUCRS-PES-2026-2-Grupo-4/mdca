@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Button from '../../../../../components/buttons/button/index.tsx'
 import IconButton from '../../../../../components/buttons/icon-button/index.tsx'
 import Select from '../../../../../components/inputs/select/index.tsx'
+import ConfirmDialog from '../../../../../components/modals/confirm-dialog/index.tsx'
 import { TrashIcon } from '../../../../../components/icons/trash-icon/index.tsx'
 import { useToast } from '../../../../../components/feedback/toast/toast-context.ts'
 import { mensagemDeErro } from '../../../../../api/client/index.ts'
@@ -61,6 +62,7 @@ function ParticipantesDaAtividade({ atividadeId, projetoId }: ParticipantesProps
   const { showToast } = useToast()
   const [adicionando, setAdicionando] = useState(false)
   const [cpfSelecionado, setCpfSelecionado] = useState('')
+  const [participanteParaRemover, setParticipanteParaRemover] = useState<ParticipanteAtividade | null>(null)
 
   const participantesQuery = useQuery(participantesQueryOptions(atividadeId))
   const participantes = participantesQuery.data ?? []
@@ -101,10 +103,18 @@ function ParticipantesDaAtividade({ atividadeId, projetoId }: ParticipantesProps
   })
 
   const remover = useMutation({
-    mutationFn: (cpf: string) => removerParticipante(atividadeId, cpf),
+    mutationFn: ({ cpf, motivo }: { cpf: string; motivo: string }) => removerParticipante(atividadeId, cpf, motivo),
     onSuccess: () => invalidarGestao(queryClient),
     onError: avisarErro('Erro ao remover participante.'),
   })
+
+  const confirmarRemocao = (motivo: string) => {
+    if (!participanteParaRemover) return
+    remover.mutate(
+      { cpf: participanteParaRemover.pessoaCpf, motivo },
+      { onSettled: () => setParticipanteParaRemover(null) },
+    )
+  }
 
   if (participantesQuery.isPending) {
     return <p className="px-6 py-3 text-sm text-base-content/60">Carregando participantes…</p>
@@ -122,65 +132,86 @@ function ParticipantesDaAtividade({ atividadeId, projetoId }: ParticipantesProps
   }
 
   return (
-    <ul className="divide-y divide-base-300 px-6 py-1" aria-label="Participantes">
-      {participantes.length === 0 && (
-        <li className="py-2 text-sm text-base-content/60">Nenhum participante ainda.</li>
-      )}
+    <>
+      <ul className="divide-y divide-base-300 px-6 py-1" aria-label="Participantes">
+        {participantes.length === 0 && (
+          <li className="py-2 text-sm text-base-content/60">Nenhum participante ainda.</li>
+        )}
 
-      {participantes.map((participante) => (
-        <li key={participante.pessoaCpf} className="flex items-center justify-between gap-3 py-2">
-          <span className="text-sm">{participante.pessoaNome}</span>
-          <div className="flex items-center gap-2">
-            <MarcadorDePresenca
-              participante={participante}
-              desabilitado={marcar.isPending && marcar.variables?.cpf === participante.pessoaCpf}
-              onMarcar={(presenca) => marcar.mutate({ cpf: participante.pessoaCpf, presenca })}
-            />
-            <IconButton
-              icon={<TrashIcon className="h-4 w-4" />}
-              label={`Remover ${participante.pessoaNome}`}
-              size="sm"
-              className="hover:text-error"
-              disabled={remover.isPending && remover.variables === participante.pessoaCpf}
-              onClick={() => remover.mutate(participante.pessoaCpf)}
-            />
-          </div>
-        </li>
-      ))}
-
-      <li className="py-2">
-        {adicionando ? (
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (cpfSelecionado) adicionar.mutate(cpfSelecionado)
-            }}
-          >
-            <div className="w-80 max-w-full">
-              <Select
-                label={projetoId === null ? 'Educando' : 'Educando do projeto'}
+        {participantes.map((participante) => (
+          <li key={participante.pessoaCpf} className="flex items-center justify-between gap-3 py-2">
+            <span className="text-sm">{participante.pessoaNome}</span>
+            <div className="flex items-center gap-2">
+              <MarcadorDePresenca
+                participante={participante}
+                desabilitado={marcar.isPending && marcar.variables?.cpf === participante.pessoaCpf}
+                onMarcar={(presenca) => marcar.mutate({ cpf: participante.pessoaCpf, presenca })}
+              />
+              <IconButton
+                icon={<TrashIcon className="h-4 w-4" />}
+                label={`Remover ${participante.pessoaNome}`}
                 size="sm"
-                placeholder={educandoOptions.length ? 'Selecione um educando' : 'Nenhum educando disponível'}
-                options={educandoOptions}
-                value={cpfSelecionado}
-                onChange={(event) => setCpfSelecionado(event.target.value)}
+                className="hover:text-error"
+                disabled={remover.isPending && remover.variables?.cpf === participante.pessoaCpf}
+                onClick={() => setParticipanteParaRemover(participante)}
               />
             </div>
-            <Button type="submit" size="sm" color="primary" disabled={!cpfSelecionado} loading={adicionar.isPending}>
-              Adicionar
+          </li>
+        ))}
+
+        <li className="py-2">
+          {adicionando ? (
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (cpfSelecionado) adicionar.mutate(cpfSelecionado)
+              }}
+            >
+              <div className="w-80 max-w-full">
+                <Select
+                  label={projetoId === null ? 'Educando' : 'Educando do projeto'}
+                  size="sm"
+                  placeholder={educandoOptions.length ? 'Selecione um educando' : 'Nenhum educando disponível'}
+                  options={educandoOptions}
+                  value={cpfSelecionado}
+                  onChange={(event) => setCpfSelecionado(event.target.value)}
+                />
+              </div>
+              <Button type="submit" size="sm" color="primary" disabled={!cpfSelecionado} loading={adicionar.isPending}>
+                Adicionar
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={fecharAdicao}>
+                Cancelar
+              </Button>
+            </form>
+          ) : (
+            <Button type="button" size="sm" variant="ghost" onClick={() => setAdicionando(true)}>
+              + Adicionar participante
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={fecharAdicao}>
-              Cancelar
-            </Button>
-          </form>
-        ) : (
-          <Button type="button" size="sm" variant="ghost" onClick={() => setAdicionando(true)}>
-            + Adicionar participante
-          </Button>
-        )}
-      </li>
-    </ul>
+          )}
+        </li>
+      </ul>
+
+      <ConfirmDialog
+        isOpen={participanteParaRemover !== null}
+        title="Remover participante"
+        message={
+          <>
+            Remover <strong className="text-base-content">{participanteParaRemover?.pessoaNome}</strong> desta
+            atividade? A presença registrada sai junto. O motivo fica registrado na auditoria.
+          </>
+        }
+        cancelLabel="Cancelar"
+        confirmLabel="Remover"
+        tone="danger"
+        requireReason
+        reasonPlaceholder="Ex: inscrição por engano"
+        loading={remover.isPending}
+        onConfirm={confirmarRemocao}
+        onCancel={() => setParticipanteParaRemover(null)}
+      />
+    </>
   )
 }
 

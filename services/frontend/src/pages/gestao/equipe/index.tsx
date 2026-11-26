@@ -4,6 +4,7 @@ import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import Card from '../../../components/cards/card/index.tsx'
 import { Modal } from '../../../components/modals/modal/index.tsx'
+import ConfirmDialog from '../../../components/modals/confirm-dialog/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import ChipGroup from '../../../components/filters/chip-group'
 import Select from '../../../components/inputs/select/index.tsx'
@@ -118,7 +119,7 @@ function GestaoEquipe() {
   })
 
   const remover = useMutation({
-    mutationFn: removerFuncionario,
+    mutationFn: ({ cpf, motivo }: { cpf: string; motivo: string }) => removerFuncionario(cpf, motivo),
     onSuccess: async () => {
       await invalidarGestao(queryClient)
       showToast('Membro removido.')
@@ -152,9 +153,9 @@ function GestaoEquipe() {
   const abrirModalExclusao = (membro: Funcionario) => setMembroParaExcluir(membro)
   const fecharModalExclusao = () => setMembroParaExcluir(null)
 
-  const confirmarExclusao = () => {
+  const confirmarExclusao = (motivo: string) => {
     if (!membroParaExcluir) return
-    remover.mutate(membroParaExcluir.cpf, { onSettled: () => setMembroParaExcluir(null) })
+    remover.mutate({ cpf: membroParaExcluir.cpf, motivo }, { onSettled: () => setMembroParaExcluir(null) })
   }
 
   const alternarFiltroTipo = (valor: string) => {
@@ -446,28 +447,24 @@ function GestaoEquipe() {
         </form>
       </Modal>
 
-      <Modal isOpen={membroParaExcluir !== null} onClose={fecharModalExclusao} title="Excluir Membro">
-        <div className="mt-4 space-y-6">
-          <p className="text-base-content/80">
+      <ConfirmDialog
+        isOpen={membroParaExcluir !== null}
+        title="Excluir Membro"
+        message={
+          <>
             Tem certeza que deseja excluir <strong className="text-base-content">{membroParaExcluir?.nome}</strong>{' '}
-            da equipe? Essa ação não pode ser desfeita.
-          </p>
-
-          <div className="mt-8 flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={fecharModalExclusao}>
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              className="btn-error text-error-content"
-              loading={remover.isPending}
-              onClick={confirmarExclusao}
-            >
-              Sim, excluir
-            </Button>
-          </div>
-        </div>
-      </Modal>
+            da equipe? Essa ação não pode ser desfeita. O motivo fica registrado na auditoria.
+          </>
+        }
+        cancelLabel="Cancelar"
+        confirmLabel="Sim, excluir"
+        tone="danger"
+        requireReason
+        reasonPlaceholder="Ex: desligamento"
+        loading={remover.isPending}
+        onConfirm={confirmarExclusao}
+        onCancel={fecharModalExclusao}
+      />
     </main>
   )
 }

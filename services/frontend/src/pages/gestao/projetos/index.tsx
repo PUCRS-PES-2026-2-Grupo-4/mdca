@@ -4,6 +4,7 @@ import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import Card from '../../../components/cards/card/index.tsx'
 import { Modal } from '../../../components/modals/modal/index.tsx'
+import ConfirmDialog from '../../../components/modals/confirm-dialog/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import Select from '../../../components/inputs/select/index.tsx'
 import TextField from '../../../components/inputs/text-field/index.tsx'
@@ -150,7 +151,7 @@ function GestaoProjetos() {
   })
 
   const removeProj = useMutation({
-    mutationFn: (id: number) => removerProjeto(id),
+    mutationFn: ({ id, motivo }: { id: number; motivo: string }) => removerProjeto(id, motivo),
     onSuccess: async () => {
       await refresh()
       showToast('Projeto removido.')
@@ -209,14 +210,14 @@ function GestaoProjetos() {
   const abrirModalExclusao = (projeto: Projeto) => setProjetoParaExcluir(projeto)
   const fecharModalExclusao = () => setProjetoParaExcluir(null)
 
-  const confirmarExclusao = () => {
+  const confirmarExclusao = (motivo: string) => {
     if (!projetoParaExcluir) return
     // GS: isso retorna um boolean se quiserem usar para mensagens de erro/sucesso
     // var b = removerProjeto(projetoParaExcluir.id)
     // console.log(b)
     // refresh()
     // setProjetoParaExcluir(null)
-    removeProj.mutate(projetoParaExcluir.id, { onSettled: () => setProjetoParaExcluir(null) })
+    removeProj.mutate({ id: projetoParaExcluir.id, motivo }, { onSettled: () => setProjetoParaExcluir(null) })
   }
 
   function atualizarCampo<K extends keyof ProjetoFormState>(campo: K) {
@@ -437,24 +438,25 @@ function GestaoProjetos() {
         </form>
       </Modal>
 
-      <Modal isOpen={projetoParaExcluir !== null} onClose={fecharModalExclusao} title="Excluir Projeto">
-        <div className="mt-4 space-y-6">
-          <p className="text-base-content/80">
+      <ConfirmDialog
+        isOpen={projetoParaExcluir !== null}
+        title="Excluir Projeto"
+        message={
+          <>
             Tem certeza que deseja excluir o projeto{' '}
             <strong className="text-base-content">{projetoParaExcluir?.nome}</strong>? Essa ação não pode ser
-            desfeita.
-          </p>
-
-          <div className="mt-8 flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={fecharModalExclusao}>
-              Cancelar
-            </Button>
-            <Button type="button" className="btn-error text-error-content" onClick={confirmarExclusao}>
-              Sim, excluir
-            </Button>
-          </div>
-        </div>
-      </Modal>
+            desfeita. O motivo fica registrado na auditoria.
+          </>
+        }
+        cancelLabel="Cancelar"
+        confirmLabel="Sim, excluir"
+        tone="danger"
+        requireReason
+        reasonPlaceholder="Ex: projeto encerrado"
+        loading={removeProj.isPending}
+        onConfirm={confirmarExclusao}
+        onCancel={fecharModalExclusao}
+      />
     </main>
   )
 }
