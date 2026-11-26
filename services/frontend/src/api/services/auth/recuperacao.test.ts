@@ -149,3 +149,113 @@ describe('redefinirSenha', () => {
     await expect(redefinirSenha({ token, senha: '1234567' })).rejects.toMatchObject({ status: 400 })
   })
 })
+
+describe('esperaDoErro: corpos fora do contrato', () => {
+  const de = (corpo: unknown) => esperaDoErro(new ApiError(429, 'Espere.', corpo))
+
+  it('ignora corpo que não é objeto, ou valor que não é número positivo', () => {
+    expect(de(undefined)).toBeNull()
+    expect(de(null)).toBeNull()
+    expect(de('<html>Too Many Requests</html>')).toBeNull()
+    expect(de([60])).toBeNull()
+    expect(de({ retry_after_seconds: null })).toBeNull()
+    expect(de({ retry_after_seconds: 'abc' })).toBeNull()
+    expect(de({ retry_after_seconds: 0 })).toBeNull()
+    expect(de({ retry_after_seconds: -5 })).toBeNull()
+    expect(de({ retry_after_seconds: {} })).toBeNull()
+  })
+
+  it('aceita número em texto e arredonda fração para cima', () => {
+    expect(de({ retry_after_seconds: '42' })).toBe(42)
+    expect(de({ retry_after_seconds: 1.2 })).toBe(2)
+  })
+
+  it('429 de um proxy, sem JSON nem retry_after_seconds: sem espera, com a mensagem padrão', async () => {
+    servidor.use(
+      http.post('*/api/auth/password-reset/request', () =>
+        new HttpResponse('<html>Too Many Requests</html>', {
+          status: 429,
+          headers: { 'Content-Type': 'text/html', 'Retry-After': '30' },
+        }),
+      ),
+    )
+
+    const falha: unknown = await solicitarRedefinicao({ email: EMAIL, captcha: 'x' }).catch((e) => e)
+
+    expect(falha).toMatchObject({ status: 429, message: 'Algo deu errado. Tente de novo.' })
+    expect(esperaDoErro(falha)).toBeNull()
+  })
+
+  it('429 só com o header Retry-After (sem o campo no corpo) também fica sem espera', async () => {
+    servidor.use(
+      http.post('*/api/auth/password-reset/request', () =>
+        HttpResponse.json({ error: 'Aguarde.' }, { status: 429, headers: { 'Retry-After': '30' } }),
+      ),
+    )
+
+    const falha: unknown = await solicitarRedefinicao({ email: EMAIL, captcha: 'x' }).catch((e) => e)
+
+    expect(falha).toMatchObject({ status: 429, message: 'Aguarde.' })
+    expect(esperaDoErro(falha)).toBeNull()
+  })
+})
+
+describe('fluxo completo contra o mock', () => {
+  it('o e-mail vai sem espaços e o código chega ao servidor como foi digitado', async () => {
+    await solicitarRedefinicao({ email: `  ${EMAIL.toUpperCase()} `, captcha: await captcha() })
+
+    await expect(verificarCodigo({ email: EMAIL, codigo: CODIGO_DO_MOCK })).resolves.toBeTruthy()
+  })
+
+  it('código pedido para um e-mail não vale para outro', async () => {
+    await solicitarRedefinicao({ email: EMAIL, captcha: await captcha() })
+
+    await expect(verificarCodigo({ email: 'admin@mdca.org', codigo: CODIGO_DO_MOCK })).rejects.toMatchObject({
+      status: 400,
+    })
+  })
+
+  it('e-mail não cadastrado: 202 igual, mas nenhum código vale', async () => {
+    await solicitarRedefinicao({ email: 'ninguem@mdca.org', captcha: await captcha() })
+
+    await expect(verificarCodigo({ email: 'ninguem@mdca.org', codigo: CODIGO_DO_MOCK })).rejects.toMatchObject({
+      status: 400,
+    })
+  })
+
+  it('o código é de uso único', async () => {
+    await solicitarRedefinicao({ email: EMAIL, captcha: await captcha() })
+    await verificarCodigo({ email: EMAIL, codigo: CODIGO_DO_MOCK })
+
+    await expect(verificarCodigo({ email: EMAIL, codigo: CODIGO_DO_MOCK })).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('com uma sessão velha no navegador, o fluxo inteiro passa sem renovar nem derrubar a sessão', async () => {
+    const renovacoes: unknown[] = []
+    servidor.use(
+      http.post('*/api/auth/refresh', () => {
+        renovacoes.push(1)
+        return HttpResponse.json({ error: 'Token de refresh inválido.' }, { status: 401 })
+      }),
+    )
+    gravarSessao({ accessToken: 'lixo', refreshToken: 'lixo' })
+
+    await redefinirSenha({ token: await tokenDe(), senha: 'nova-senha' })
+
+    expect(renovacoes).toHaveLength(0)
+    expect(lerSessao()).toEqual({ accessToken: 'lixo', refreshToken: 'lixo' })
+  })
+
+  it('depois de redefinir, a sessão aberta antes não renova mais', async () => {
+    await entrar({ email: EMAIL, senha: SENHA_DO_MOCK })
+    const antes = lerSessao()
+
+    await redefinirSenha({ token: await tokenDe(), senha: 'nova-senha' })
+
+    const resposta = await fetch('http://localhost/api/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refresh_token: antes?.refreshToken }),
+    })
+    expect(resposta.status).toBe(401)
+  })
+})

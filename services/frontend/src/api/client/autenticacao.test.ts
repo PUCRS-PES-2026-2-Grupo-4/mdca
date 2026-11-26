@@ -128,3 +128,98 @@ describe('cliente HTTP com sessão', () => {
     expect(lerSessao()).not.toBeNull()
   })
 })
+
+describe('rotas sem renovação (SEM_RENOVACAO)', () => {
+  /** Responde `status` em `caminho` (relativo a /api) e conta as chamadas. */
+  function responder(metodo: 'get' | 'post', caminho: string, status: number, corpo: object = { error: 'x' }) {
+    const chamadas: string[] = []
+    servidor.use(
+      http[metodo](`${BASE}${caminho}`, ({ request }) => {
+        chamadas.push(request.headers.get('Authorization') ?? '')
+        return HttpResponse.json(corpo, { status })
+      }),
+    )
+
+    return chamadas
+  }
+
+  it.each([
+    ['/auth/password-reset/request', 400, { error: 'Captcha inválido ou expirado.' }],
+    ['/auth/password-reset/request', 429, { error: 'Aguarde.', retry_after_seconds: 60 }],
+    ['/auth/password-reset/verify', 400, { error: 'Código inválido ou expirado.' }],
+    ['/auth/password-reset/confirm', 400, { error: 'Solicitação de redefinição inválida ou expirada.' }],
+    ['/auth/password-reset/confirm', 401, { error: 'Não autorizado.' }],
+  ])('%s com %i e sessão velha: sem renovar, sem derrubar a sessão', async (caminho, status, corpo) => {
+    const renovacoes = renovacao()
+    const chamadas = responder('post', caminho, status, corpo)
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    gravarSessao({ accessToken: 'vencido', refreshToken: 'revogado' })
+
+    await expect(api.post(caminho, {})).rejects.toMatchObject({ status, corpo })
+
+    expect(chamadas).toHaveLength(1)
+    expect(renovacoes).toHaveLength(0)
+    expect(ouvinte).not.toHaveBeenCalled()
+    expect(lerSessao()).toEqual({ accessToken: 'vencido', refreshToken: 'revogado' })
+    cancelar()
+  })
+
+  it('o desafio do captcha (GET) também fica de fora', async () => {
+    const renovacoes = renovacao()
+    responder('get', '/auth/password-reset/challenge', 401)
+    gravarSessao({ accessToken: 'vencido', refreshToken: 'r' })
+
+    await expect(api.get('/auth/password-reset/challenge')).rejects.toMatchObject({ status: 401 })
+    expect(renovacoes).toHaveLength(0)
+  })
+
+  it('401 do refresh (chamado pela api) não entra em laço de renovação', async () => {
+    const renovacoes = renovacao()
+    gravarSessao({ accessToken: 'vencido', refreshToken: 'x' })
+
+    await expect(api.post('/auth/refresh', { refresh_token: 'x' })).rejects.toMatchObject({ status: 401 })
+    expect(renovacoes).toHaveLength(1)
+    expect(lerSessao()).not.toBeNull()
+  })
+
+  it.each([
+    // Entradas sem `/` no fim continuam casando o caminho exato, como antes da troca para prefixo.
+    '/auth/login/extra',
+    '/auth/loginx',
+    '/auth/refresh-x',
+    // O prefixo só vale com a barra: parecido não é rota pública.
+    '/auth/password-reset',
+    '/auth/password-resetx/verify',
+    '/auth/me',
+    '/auth/settings/smtp',
+  ])('%s com 401 ainda renova e repete', async (caminho) => {
+    const renovacoes = renovacao()
+    const recebidos: (string | null)[] = []
+    servidor.use(
+      http.post(`${BASE}${caminho}`, ({ request }) => {
+        const cabecalho = request.headers.get('Authorization')
+        recebidos.push(cabecalho)
+        return cabecalho === 'Bearer novo'
+          ? HttpResponse.json({ ok: true })
+          : HttpResponse.json({ error: 'Token expirado.' }, { status: 401 })
+      }),
+    )
+    gravarSessao({ accessToken: 'vencido', refreshToken: 'r' })
+
+    await expect(api.post(caminho, {})).resolves.toEqual({ ok: true })
+    expect(renovacoes).toHaveLength(1)
+    expect(recebidos).toEqual(['Bearer vencido', 'Bearer novo'])
+  })
+
+  it('a query string não entra na comparação', async () => {
+    const renovacoes = renovacao()
+    responder('post', '/auth/password-reset/verify', 401)
+    gravarSessao({ accessToken: 'vencido', refreshToken: 'r' })
+
+    await expect(api.post('/auth/password-reset/verify', {}, { query: { a: 1 } })).rejects.toMatchObject({
+      status: 401,
+    })
+    expect(renovacoes).toHaveLength(0)
+  })
+})

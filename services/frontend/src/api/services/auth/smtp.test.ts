@@ -10,6 +10,7 @@ import {
   paraConfiguracaoSmtp,
   salvarConfiguracaoSmtp,
 } from './smtp.ts'
+import type { SmtpSecurityDto } from './contrato.ts'
 import type { EntradaDeConfiguracaoSmtp } from './types.ts'
 
 const ENTRADA: EntradaDeConfiguracaoSmtp = {
@@ -123,5 +124,82 @@ describe('configuração de SMTP', () => {
     await expect(obterConfiguracaoSmtp()).rejects.toMatchObject({ status: 403 })
     await expect(salvarConfiguracaoSmtp(ENTRADA)).rejects.toMatchObject({ status: 403 })
     await expect(enviarEmailDeTeste()).rejects.toMatchObject({ status: 403 })
+  })
+})
+
+describe('configuração de SMTP: respostas do servidor nas bordas', () => {
+  const NAO_CONFIGURADO = {
+    configured: false,
+    host: '',
+    port: 0,
+    security: 'starttls',
+    username: '',
+    from_email: '',
+    from_name: '',
+    password_set: false,
+    updated_at: null,
+  } as const
+
+  it('sem configuração, o auth-service manda porta 0: o domínio guarda 0 e o formulário usa a de costume', async () => {
+    await entrarComoAdmin()
+
+    const configuracao = await obterConfiguracaoSmtp()
+
+    expect(configuracao).toEqual({
+      configurado: false,
+      host: '',
+      porta: 0,
+      seguranca: 'starttls',
+      usuario: '',
+      remetenteEmail: '',
+      remetenteNome: '',
+      senhaSalva: false,
+      atualizadoEm: null,
+    })
+    expect(paraConfiguracaoSmtp(NAO_CONFIGURADO)).toEqual(configuracao)
+  })
+
+  it('segurança desconhecida vira starttls, em vez de quebrar o select', () => {
+    expect(
+      paraConfiguracaoSmtp({ ...NAO_CONFIGURADO, security: 'ssl' as unknown as SmtpSecurityDto }).seguranca,
+    ).toBe('starttls')
+  })
+
+  it('a senha nunca vem na resposta, nem depois de salvar', async () => {
+    await entrarComoAdmin()
+    const corpos: unknown[] = []
+    servidor.events.on('response:mocked', async ({ response }) => {
+      corpos.push(await response.clone().json())
+    })
+
+    await salvarConfiguracaoSmtp(ENTRADA)
+    await obterConfiguracaoSmtp()
+    servidor.events.removeAllListeners()
+
+    expect(corpos).toHaveLength(2)
+    for (const corpo of corpos) expect(corpo).not.toHaveProperty('password')
+  })
+
+  it('erro de validação do servidor chega como ApiError 400 com a mensagem dele', async () => {
+    await entrarComoAdmin()
+
+    await expect(salvarConfiguracaoSmtp({ ...ENTRADA, host: 'smtp mdca.org' })).rejects.toMatchObject({
+      status: 400,
+      message: 'Servidor SMTP (host) inválido.',
+    })
+  })
+
+  it('cada modo de segurança vai com o nome do contrato', async () => {
+    const corpos: { security: string }[] = []
+    servidor.use(
+      http.put('*/api/auth/settings/smtp', async ({ request }) => {
+        corpos.push((await request.json()) as { security: string })
+        return HttpResponse.json({ ...NAO_CONFIGURADO, configured: true })
+      }),
+    )
+
+    for (const seguranca of ['starttls', 'tls', 'nenhuma'] as const) await salvarConfiguracaoSmtp({ ...ENTRADA, seguranca })
+
+    expect(corpos.map((corpo) => corpo.security)).toEqual(['starttls', 'tls', 'none'])
   })
 })

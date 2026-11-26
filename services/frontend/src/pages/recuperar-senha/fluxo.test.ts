@@ -158,3 +158,205 @@ describe('entradas fora do contrato', () => {
     expect(validarNovaSenha('ç'.repeat(36), 'ç'.repeat(36))).toEqual({})
   })
 })
+
+describe('recuperacaoReducer: reenvio e corridas', () => {
+  const naEtapaDoCodigo = aplicar(enviado)
+
+  it('reenvio aceito fica no código e recomeça a contagem com a espera nova', () => {
+    const estado = recuperacaoReducer(naEtapaDoCodigo, {
+      tipo: 'codigo-enviado',
+      email: 'ana@mdca.org',
+      aguardarSegundos: 300,
+      agora: T0 + 61_000,
+    })
+
+    expect(estado).toMatchObject({ etapa: 'codigo', token: null, agora: T0 + 61_000 })
+    expect(segundosDeEspera(estado, 'ana@mdca.org')).toBe(300)
+  })
+
+  it('429 no reenvio fica no código, sem token, contando o que o servidor mandou', () => {
+    const estado = recuperacaoReducer(naEtapaDoCodigo, {
+      tipo: 'aguardar',
+      email: 'Ana@MDCA.org',
+      aguardarSegundos: 240,
+      agora: T0 + 10_000,
+    })
+
+    expect(estado).toMatchObject({ etapa: 'codigo', email: 'Ana@MDCA.org', token: null })
+    expect(segundosDeEspera(estado, estado.email)).toBe(240)
+  })
+
+  it('reenvio que chega depois da verificação volta ao código: o pedido novo apagou o token no servidor', () => {
+    const naSenha = recuperacaoReducer(naEtapaDoCodigo, { tipo: 'codigo-verificado', token: 'tok' })
+    const estado = recuperacaoReducer(naSenha, {
+      tipo: 'codigo-enviado',
+      email: 'ana@mdca.org',
+      aguardarSegundos: 300,
+      agora: T0 + 61_000,
+    })
+
+    expect(estado).toMatchObject({ etapa: 'codigo', token: null })
+  })
+
+  it('429 na etapa da senha não tira o usuário dela nem apaga o token', () => {
+    const naSenha = recuperacaoReducer(naEtapaDoCodigo, { tipo: 'codigo-verificado', token: 'tok' })
+    const estado = recuperacaoReducer(naSenha, {
+      tipo: 'aguardar',
+      email: 'ana@mdca.org',
+      aguardarSegundos: 30,
+      agora: T0,
+    })
+
+    expect(estado).toMatchObject({ etapa: 'senha', token: 'tok' })
+  })
+
+  it('verificação depois de trocar de e-mail é ignorada', () => {
+    const trocou = recuperacaoReducer(naEtapaDoCodigo, { tipo: 'trocar-email' })
+
+    expect(recuperacaoReducer(trocou, { tipo: 'codigo-verificado', token: 'tok' })).toBe(trocou)
+  })
+
+  it('a segunda verificação na etapa da senha não troca o token', () => {
+    const naSenha = recuperacaoReducer(naEtapaDoCodigo, { tipo: 'codigo-verificado', token: 'tok' })
+
+    expect(recuperacaoReducer(naSenha, { tipo: 'codigo-verificado', token: 'outro' })).toBe(naSenha)
+  })
+
+  it('a contagem só guarda um e-mail: a espera de outro substitui a anterior', () => {
+    const estado = recuperacaoReducer(naEtapaDoCodigo, {
+      tipo: 'aguardar',
+      email: 'bia@mdca.org',
+      aguardarSegundos: 900,
+      agora: T0,
+    })
+
+    expect(segundosDeEspera(estado, 'bia@mdca.org')).toBe(900)
+    expect(segundosDeEspera(estado, 'ana@mdca.org')).toBe(0)
+  })
+
+  it('o tique só mexe no relógio', () => {
+    const naSenha = recuperacaoReducer(naEtapaDoCodigo, { tipo: 'codigo-verificado', token: 'tok' })
+    const estado = recuperacaoReducer(naSenha, { tipo: 'tique', agora: T0 + 5_000 })
+
+    expect(estado).toEqual({ ...naSenha, agora: T0 + 5_000 })
+  })
+
+  it('não muda o estado recebido', () => {
+    const antes = structuredClone(naEtapaDoCodigo)
+    const acoes: AcaoDaRecuperacao[] = [
+      { tipo: 'codigo-enviado', email: 'x@y.z', aguardarSegundos: 1, agora: 1 },
+      { tipo: 'aguardar', email: 'x@y.z', aguardarSegundos: 1, agora: 1 },
+      { tipo: 'ja-tenho-codigo', email: 'x@y.z' },
+      { tipo: 'codigo-verificado', token: 't' },
+      { tipo: 'trocar-email' },
+      { tipo: 'tique', agora: 1 },
+    ]
+
+    for (const acao of acoes) recuperacaoReducer(naEtapaDoCodigo, acao)
+
+    expect(naEtapaDoCodigo).toEqual(antes)
+  })
+})
+
+describe('contagem: bordas', () => {
+  it('espera zero não liga o relógio e libera na hora', () => {
+    const estado = aplicar({ ...enviado, aguardarSegundos: 0 })
+
+    expect(contando(estado)).toBe(false)
+    expect(segundosDeEspera(estado, 'ana@mdca.org')).toBe(0)
+  })
+
+  it('no instante exato do fim, já libera', () => {
+    const estado = aplicar(enviado, { tipo: 'tique', agora: T0 + 60_000 })
+
+    expect(segundosDeEspera(estado, 'ana@mdca.org')).toBe(0)
+    expect(contando(estado)).toBe(false)
+  })
+
+  it('fração de segundo arredonda para cima', () => {
+    const estado = aplicar({ ...enviado, aguardarSegundos: 0.4 })
+
+    expect(segundosDeEspera(estado, 'ana@mdca.org')).toBe(1)
+  })
+
+  it('relógio que volta (ajuste de hora) não deixa a contagem negativa nem a zera', () => {
+    const estado = aplicar(enviado, { tipo: 'tique', agora: T0 - 5_000 })
+
+    expect(segundosDeEspera(estado, 'ana@mdca.org')).toBe(65)
+  })
+
+  it('a maior espera do servidor (1 h) e acima dela', () => {
+    const umaHora = aplicar({ ...enviado, aguardarSegundos: 3600 })
+
+    expect(formatarContagem(segundosDeEspera(umaHora, 'ana@mdca.org'))).toBe('60:00')
+    expect(formatarContagem(3599)).toBe('59:59')
+    expect(formatarContagem(3601)).toBe('60:01')
+    expect(formatarContagem(7200)).toBe('120:00')
+  })
+
+  it('e-mail vazio nunca casa com uma espera', () => {
+    expect(segundosDeEspera(aplicar(enviado), '')).toBe(0)
+    expect(segundosDeEspera(ESTADO_INICIAL, '')).toBe(0)
+  })
+})
+
+describe('validação: bordas', () => {
+  it('código colado com separadores, espaços ou dígitos a mais', () => {
+    expect(somenteDigitos('123 456')).toBe('123456')
+    expect(somenteDigitos('123-456')).toBe('123456')
+    expect(somenteDigitos(' 123456\n')).toBe('123456')
+    expect(somenteDigitos('Seu código: 042137.')).toBe('042137')
+    expect(somenteDigitos('1234567890')).toBe('123456')
+    expect(somenteDigitos('abc')).toBe('')
+    // Só dígitos ASCII: o servidor compara o texto, não o valor.
+    expect(somenteDigitos('１２３４５６')).toBe('')
+  })
+
+  it('código: o que não é exatamente 6 dígitos ASCII não passa', () => {
+    expect(validarCodigo('000000')).toBeNull()
+    expect(validarCodigo('042137')).toBeNull()
+    for (const invalido of ['123 456', ' 123456', '12345a', '1234567', '１２３４５６', '12.345']) {
+      expect(validarCodigo(invalido), invalido).toBe('O código tem 6 dígitos.')
+    }
+  })
+
+  it('o que somenteDigitos devolve com 6 dígitos sempre passa na validação', () => {
+    for (const colado of ['123 456', '12-34-56', 'código 654321!', '9876543210']) {
+      expect(validarCodigo(somenteDigitos(colado)), colado).toBeNull()
+    }
+  })
+
+  it('e-mail', () => {
+    expect(validarEmail('   ')).toBe('Informe o e-mail.')
+    for (const invalido of ['ana@mdca', 'ana mdca@x.org', 'ana@@mdca.org', '@mdca.org', 'ana@.org']) {
+      expect(validarEmail(invalido), invalido).toBe('Informe um e-mail válido.')
+    }
+    expect(validarEmail('ana.souza+teste@mdca.org.br')).toBeNull()
+  })
+
+  it('nova senha: limite exato, espaços e confirmação', () => {
+    expect(validarNovaSenha('123456', '123456')).toEqual({})
+    // O servidor conta só o tamanho: seis espaços são uma senha válida para ele.
+    expect(validarNovaSenha('      ', '      ')).toEqual({})
+    expect(validarNovaSenha('123456', '123456 ')).toEqual({ confirmacao: 'As senhas não conferem.' })
+    expect(validarNovaSenha('123456', '')).toEqual({ confirmacao: 'Repita a nova senha.' })
+    expect(validarNovaSenha('', '123456')).toEqual({
+      senha: 'Informe a nova senha.',
+      confirmacao: 'As senhas não conferem.',
+    })
+    expect(validarNovaSenha('12345', '1234')).toEqual({
+      senha: 'A senha precisa ter pelo menos 6 caracteres.',
+      confirmacao: 'As senhas não conferem.',
+    })
+  })
+})
+
+describe('mensagemDeFalha: bordas', () => {
+  it('429 mostra a mensagem do servidor; erro que não é da API, a padrão', () => {
+    expect(mensagemDeFalha(new ApiError(429, 'Aguarde antes de solicitar um novo código.'))).toBe(
+      'Aguarde antes de solicitar um novo código.',
+    )
+    expect(mensagemDeFalha(new ApiError(500, 'x'))).toBe('Não foi possível falar com o servidor. Tente de novo.')
+    expect(mensagemDeFalha(new TypeError('x'))).toBe('Algo deu errado. Tente de novo.')
+  })
+})
