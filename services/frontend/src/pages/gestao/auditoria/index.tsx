@@ -7,8 +7,7 @@ import type {
   AcaoDeAuditoria,
   FiltrosDeAuditoria,
   RegistroDeAuditoria,
-  TipoDeEntidade,
-} from '../../../api/services/gestao/auditoria/types.tsx'
+} from '../../../api/services/gestao/auditoria/types.ts'
 
 import StatusBadge from '../../../components/badges/status-badge/index.tsx'
 import Button from '../../../components/buttons/button/index.tsx'
@@ -21,7 +20,7 @@ import SearchField from '../../../components/inputs/search-field/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
 import { useDebouncedValue } from '../../../lib/use-debounced-value.ts'
-import { ACOES, dataHora, resumir, rotuloDoTipo, TIPOS_DE_ENTIDADE } from './apresentacao.ts'
+import { ACOES, ACOES_DO_FILTRO, dataHora, resumir, TIPOS_DE_ENTIDADE } from './apresentacao.ts'
 import DetalheDoRegistro from './detalhe.tsx'
 import './styles.css'
 
@@ -33,7 +32,7 @@ function alternar<T extends string>(lista: T[], valor: T): T[] {
 
 function GestaoAuditoria() {
   const [acoes, setAcoes] = useState<AcaoDeAuditoria[]>([])
-  const [tipos, setTipos] = useState<TipoDeEntidade[]>([])
+  const [tipos, setTipos] = useState<string[]>([])
   const [busca, setBusca] = useState('')
   const [de, setDe] = useState('')
   const [ate, setAte] = useState('')
@@ -85,7 +84,7 @@ function GestaoAuditoria() {
       header: 'Cadastro',
       render: ({ entidade }) => (
         <div>
-          <p className="text-xs text-base-content/60">{rotuloDoTipo(entidade.tipo)}</p>
+          <p className="text-xs text-base-content/60">{entidade.rotulo}</p>
           <p className={entidade.excluido ? 'line-through text-base-content/60' : ''}>{entidade.descricao}</p>
         </div>
       ),
@@ -131,9 +130,9 @@ function GestaoAuditoria() {
         <ChipGroup
           label="Ação"
           color="primary"
-          options={ACOES.map((acao) => ({
+          options={ACOES_DO_FILTRO.map((acao) => ({
             value: acao.value,
-            label: data ? `${acao.label} (${data.totaisPorAcao[acao.value] ?? 0})` : acao.label,
+            label: data?.totaisPorAcao ? `${acao.label} (${data.totaisPorAcao[acao.value] ?? 0})` : acao.label,
           }))}
           selected={acoes}
           onToggle={(valor) => setAcoes((atuais) => alternar(atuais, valor as AcaoDeAuditoria))}
@@ -141,12 +140,9 @@ function GestaoAuditoria() {
         <ChipGroup
           label="Cadastro"
           color="primary"
-          options={TIPOS_DE_ENTIDADE.map((tipo) => ({
-            value: tipo.value,
-            label: data ? `${tipo.label} (${data.totaisPorTipo[tipo.value] ?? 0})` : tipo.label,
-          }))}
+          options={TIPOS_DE_ENTIDADE.map((tipo) => ({ value: tipo.value, label: tipo.label }))}
           selected={tipos}
-          onToggle={(valor) => setTipos((atuais) => alternar(atuais, valor as TipoDeEntidade))}
+          onToggle={(valor) => setTipos((atuais) => alternar(atuais, valor))}
         />
       </div>
 

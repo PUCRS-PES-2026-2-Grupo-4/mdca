@@ -3,10 +3,9 @@ import type { ReactNode } from 'react'
 import type { RegistroDeAuditoria } from '../../../api/services/gestao/auditoria/types.ts'
 import StatusBadge from '../../../components/badges/status-badge/index.tsx'
 import { Modal } from '../../../components/modals/modal/index.tsx'
-import { ACOES, dataHora, formatarValor, rotuloDoCampo, rotuloDoTipo } from './apresentacao.ts'
+import { ACOES, dataHora, formatarValor } from './apresentacao.ts'
 
 type Props = {
-  // `null` fecha o detalhe.
   registro: RegistroDeAuditoria | null
   onClose: () => void
 }
@@ -20,7 +19,7 @@ function Item({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   )
 }
 
-
+/** O registro inteiro: quem, quando, o motivo e o antes → depois de cada campo. */
 function DetalheDoRegistro({ registro, onClose }: Props) {
   const acao = registro ? ACOES.find((item) => item.value === registro.acao) : undefined
 
@@ -41,7 +40,7 @@ function DetalheDoRegistro({ registro, onClose }: Props) {
             </Item>
             <Item rotulo="Cadastro">
               <p className="text-xs text-base-content/60">
-                {rotuloDoTipo(registro.entidade.tipo)} · <span className="tabular-nums">{registro.entidade.id}</span>
+                {registro.entidade.rotulo} ·<span className="tabular-nums">{registro.entidade.id}</span>
               </p>
               <p className={registro.entidade.excluido ? 'line-through text-base-content/60' : ''}>
                 {registro.entidade.descricao}
@@ -74,10 +73,10 @@ function DetalheDoRegistro({ registro, onClose }: Props) {
                     </tr>
                   </thead>
                   <tbody>
-                    {registro.mudancas.map(({ campo, de, para }) => (
+                    {registro.mudancas.map(({ campo, rotulo, de, para }) => (
                       <tr key={campo}>
                         <th scope="row" className="font-medium">
-                          {rotuloDoCampo(campo)}
+                          {rotulo}
                         </th>
                         <td className={de === null ? 'text-base-content/40' : 'text-base-content/70'}>{formatarValor(campo, de)}</td>
                         <td aria-hidden="true" className="text-base-content/40">

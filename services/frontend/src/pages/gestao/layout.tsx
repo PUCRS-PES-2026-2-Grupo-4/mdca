@@ -9,6 +9,7 @@ const gestaoItems = [
   { label: 'Educandos', to: '/gestao/educandos' },
   { label: 'Equipe', to: '/gestao/equipe' },
   { label: 'Atividades', to: '/gestao/atividades'},
+  { label: 'Auditoria', to: '/gestao/auditoria' },
 ]
 
 export function GestaoLayout() {
@@ -23,7 +24,7 @@ export function GestaoLayout() {
         canSwitchModule={podeTrocarDeModulo}
         onLogout={encerrar}
       />
-      
+
       <main className="flex-1 overflow-x-hidden">
         <Outlet />
       </main>
