@@ -21,7 +21,10 @@ type HealthResponse struct {
 	Status string `json:"status" example:"ok"`
 }
 
-func NewRouter(cfg config.Config, db *bun.DB) (http.Handler, error) {
+// NewRouter builds the HTTP handler. waitBackground blocks until background
+// work started by requests (password reset e-mails being sent) is done; call
+// it after the server stopped accepting requests.
+func NewRouter(cfg config.Config, db *bun.DB) (handler http.Handler, waitBackground func(), err error) {
 	router := gin.New()
 	router.Use(gin.Logger(), gin.Recovery())
 
@@ -32,7 +35,7 @@ func NewRouter(cfg config.Config, db *bun.DB) (http.Handler, error) {
 
 	cipher, err := mail.NewCipher(cfg.SMTPEncryptionKey, cfg.JWTSecret)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var sender mail.Sender = mail.NewSMTPSender()
 	if cfg.MailDriver == config.MailDriverLog {
@@ -55,7 +58,7 @@ func NewRouter(cfg config.Config, db *bun.DB) (http.Handler, error) {
 
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
-	return router, nil
+	return router, resets.Wait, nil
 }
 
 // health godoc
