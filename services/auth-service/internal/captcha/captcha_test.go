@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -159,8 +160,8 @@ func TestVerifyIgnoresExtraFieldsAndSweepsUsed(t *testing.T) {
 	if err := s.Verify(next); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.used) != 1 {
-		t.Fatalf("expired entries were not swept: %d", len(s.used))
+	if len(s.used) != 1 || len(s.byExpiry) != 1 {
+		t.Fatalf("expired entries were not swept: %d/%d", len(s.used), len(s.byExpiry))
 	}
 }
 
@@ -261,5 +262,144 @@ func TestVerifyRejectsOtherServerChallenge(t *testing.T) {
 	_, encoded := solve(t, other)
 	if err := newTestService(c).Verify(encoded); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("foreign challenge accepted: %v", err)
+	}
+}
+
+func decodePayload(t *testing.T, encoded string) payload {
+	t.Helper()
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p payload
+	if err := json.Unmarshal(raw, &p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func encodePayload(p payload) string {
+	b, _ := json.Marshal(p)
+	return base64.StdEncoding.EncodeToString(b)
+}
+
+// The signed hash is sha256(salt + number) with plain concatenation, so the
+// leading digits of the number can be appended to the salt's expiry without
+// changing hash or signature. Such a payload carries an expiry far in the
+// future and must be rejected (it used to be accepted 30 days later).
+func TestVerifyRejectsDigitsMovedFromNumberToExpiry(t *testing.T) {
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	s := newTestService(c)
+	var good payload
+	for { // a solution with at least two digits
+		_, encoded := solve(t, s)
+		if good = decodePayload(t, encoded); good.Number >= 10 {
+			break
+		}
+	}
+	digits := strconv.FormatInt(good.Number, 10)
+	forged := good
+	forged.Salt = good.Salt + digits[:1]
+	forged.Number, _ = strconv.ParseInt(digits[1:], 10, 64)
+	if digits[1] == '0' { // keep the concatenation identical: move all but the last digit
+		forged.Salt = good.Salt + digits[:len(digits)-1]
+		forged.Number, _ = strconv.ParseInt(digits[len(digits)-1:], 10, 64)
+	}
+	if HashSolution(forged.Salt, forged.Number) != good.Challenge {
+		t.Fatalf("precondition: forged payload must keep the signed hash (%q, %d)", forged.Salt, forged.Number)
+	}
+
+	c.Advance(30 * 24 * time.Hour)
+	if err := s.Verify(encodePayload(forged)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("forged expiry accepted 30 days later: %v", err)
+	}
+	c.t = time.Unix(1_800_000_000, 0)
+	if err := s.Verify(encodePayload(forged)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("forged expiry accepted: %v", err)
+	}
+	if len(s.used) != 0 {
+		t.Fatal("a rejected payload must not be recorded")
+	}
+}
+
+// The other direction: the expiry's last digit moved into the number gives
+// an expiry in the past and a number above maxnumber.
+func TestVerifyRejectsDigitsMovedFromExpiryToNumber(t *testing.T) {
+	c := &clock{t: time.Unix(1_800_000_007, 0)} // expiry ends in 7, not 0
+	s := newTestService(c)
+	_, encoded := solve(t, s)
+	good := decodePayload(t, encoded)
+	forged := good
+	forged.Salt = good.Salt[:len(good.Salt)-1]
+	forged.Number, _ = strconv.ParseInt(good.Salt[len(good.Salt)-1:]+strconv.FormatInt(good.Number, 10), 10, 64)
+	if HashSolution(forged.Salt, forged.Number) != good.Challenge {
+		t.Fatal("precondition: forged payload must keep the signed hash")
+	}
+	if err := s.Verify(encodePayload(forged)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("forged payload accepted: %v", err)
+	}
+	if err := s.Verify(encoded); err != nil {
+		t.Fatalf("original payload rejected: %v", err)
+	}
+}
+
+// Validly signed payloads outside the bounds the server issues are rejected.
+func TestVerifyBounds(t *testing.T) {
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	s := newTestService(c)
+	now := c.Now().Unix()
+	signed := func(salt string, number int64) string {
+		ch := HashSolution(salt, number)
+		return encodePayload(payload{Algorithm: Algorithm, Challenge: ch, Number: number, Salt: salt, Signature: s.sign(ch)})
+	}
+	hex24 := strings.Repeat("ab", 12)
+	exp := func(unix int64) string { return hex24 + "?expires=" + strconv.FormatInt(unix, 10) }
+	limit := now + int64((DefaultTTL+MaxClockSkew)/time.Second)
+
+	rejected := map[string]string{
+		"number above maxnumber": signed(exp(now+60), 51),
+		"negative number":        signed(exp(now+60), -1),
+		"expiry beyond ttl+skew": signed(exp(limit+1), 7),
+		"expiry far in future":   signed(exp(17641603001991), 7),
+		"expiry now":             signed(exp(now), 7),
+		"short random part":      signed(strings.Repeat("ab", 11)+"?expires="+strconv.FormatInt(now+60, 10), 7),
+		"upper-case hex":         signed(strings.ToUpper(hex24)+"?expires="+strconv.FormatInt(now+60, 10), 7),
+		"extra query parameter":  signed(exp(now+60)+"&x=1", 7),
+		"leading zero expiry":    signed(hex24+"?expires=0"+strconv.FormatInt(now+60, 10), 7),
+		"no expiry":              signed(hex24, 7),
+	}
+	for name, p := range rejected {
+		if err := s.Verify(p); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: accepted (%v)", name, err)
+		}
+	}
+	for name, p := range map[string]string{
+		"maxnumber":               signed(exp(now+60), 50),
+		"zero":                    signed(exp(now+61), 0),
+		"expiry exactly ttl+skew": signed(exp(limit), 7),
+		"expiry one second ahead": signed(exp(now+1), 7),
+	} {
+		if err := s.Verify(p); err != nil {
+			t.Errorf("%s: rejected (%v)", name, err)
+		}
+	}
+}
+
+// The replay set holds only challenges that have not expired yet: it is
+// bounded by what is accepted within one TTL.
+func TestVerifyUsedSetBoundedByTTL(t *testing.T) {
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	s := newTestService(c)
+	for round := 0; round < 5; round++ {
+		for i := 0; i < 10; i++ {
+			_, encoded := solve(t, s)
+			if err := s.Verify(encoded); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(s.used) > 10 || len(s.byExpiry) != len(s.used) {
+			t.Fatalf("round %d: used=%d heap=%d", round, len(s.used), len(s.byExpiry))
+		}
+		c.Advance(DefaultTTL)
 	}
 }

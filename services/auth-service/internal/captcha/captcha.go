@@ -5,9 +5,17 @@
 // SHA-256 of salt+secretNumber and an HMAC signature of that hash. The client
 // brute-forces the number in [0, maxnumber] and sends back a base64 JSON
 // payload, which Verify checks. A solved challenge is accepted only once.
+//
+// The signature covers only the hash of salt and number concatenated, so a
+// payload could move digits between the end of the salt (the expiry) and the
+// number without changing the hash. Verify therefore accepts only salts in
+// the exact format the server issues, numbers in [0, maxnumber] and expiries
+// no later than now+TTL (plus MaxClockSkew): any such shift yields an expiry
+// that is either in the past or too far in the future.
 package captcha
 
 import (
+	"container/heap"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -16,7 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
-	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,7 +35,15 @@ const (
 	Algorithm        = "SHA-256"
 	DefaultMaxNumber = 100000
 	DefaultTTL       = 5 * time.Minute
+	// MaxClockSkew is how far past now+TTL an expiry may lie (clock
+	// differences between instances sharing the secret).
+	MaxClockSkew = time.Minute
+
+	saltRandomBytes = 12
 )
+
+// saltFormat is the only salt Verify accepts: what NewChallenge issues.
+var saltFormat = regexp.MustCompile(`^[0-9a-f]{24}\?expires=([1-9][0-9]{0,18})$`)
 
 // ErrInvalid is returned for any payload that does not prove a fresh,
 // unused, server-issued challenge.
@@ -68,7 +84,29 @@ type Service struct {
 	now       func() time.Time
 
 	mu   sync.Mutex
-	used map[string]time.Time // challenge -> expiry
+	used map[string]time.Time // challenge -> expiry, for O(1) replay checks
+	// byExpiry orders the used challenges by expiry so expired ones are
+	// evicted without scanning: the map never outgrows the challenges
+	// accepted within one TTL (+ MaxClockSkew).
+	byExpiry expiryHeap
+}
+
+type usedEntry struct {
+	challenge string
+	expires   time.Time
+}
+
+type expiryHeap []usedEntry
+
+func (h expiryHeap) Len() int           { return len(h) }
+func (h expiryHeap) Less(i, j int) bool { return h[i].expires.Before(h[j].expires) }
+func (h expiryHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *expiryHeap) Push(x any)        { *h = append(*h, x.(usedEntry)) }
+func (h *expiryHeap) Pop() any {
+	old := *h
+	e := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return e
 }
 
 // New derives the HMAC key from the service secret (JWT_SECRET).
@@ -95,7 +133,7 @@ func New(secret string, opts Options) *Service {
 
 // NewChallenge issues a signed challenge that expires after the TTL.
 func (s *Service) NewChallenge() (Challenge, error) {
-	saltBytes := make([]byte, 12)
+	saltBytes := make([]byte, saltRandomBytes)
 	if _, err := rand.Read(saltBytes); err != nil {
 		return Challenge{}, err
 	}
@@ -129,7 +167,12 @@ func (s *Service) Verify(encoded string) error {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return ErrInvalid
 	}
-	if p.Algorithm != Algorithm || p.Number < 0 || p.Challenge == "" {
+	if p.Algorithm != Algorithm || p.Challenge == "" || p.Number < 0 || p.Number > s.maxNumber {
+		return ErrInvalid
+	}
+	expires, ok := saltExpiry(p.Salt)
+	now := s.now()
+	if !ok || !now.Before(expires) || expires.After(now.Add(s.ttl+MaxClockSkew)) {
 		return ErrInvalid
 	}
 	if !hmac.Equal([]byte(p.Signature), []byte(s.sign(p.Challenge))) {
@@ -138,23 +181,17 @@ func (s *Service) Verify(encoded string) error {
 	if !hmac.Equal([]byte(p.Challenge), []byte(HashSolution(p.Salt, p.Number))) {
 		return ErrInvalid
 	}
-	expires, ok := saltExpiry(p.Salt)
-	now := s.now()
-	if !ok || !now.Before(expires) {
-		return ErrInvalid
-	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for challenge, exp := range s.used {
-		if !now.Before(exp) {
-			delete(s.used, challenge)
-		}
+	for len(s.byExpiry) > 0 && !now.Before(s.byExpiry[0].expires) {
+		delete(s.used, heap.Pop(&s.byExpiry).(usedEntry).challenge)
 	}
 	if _, replayed := s.used[p.Challenge]; replayed {
 		return ErrInvalid
 	}
 	s.used[p.Challenge] = expires
+	heap.Push(&s.byExpiry, usedEntry{challenge: p.Challenge, expires: expires})
 	return nil
 }
 
@@ -170,16 +207,14 @@ func (s *Service) sign(challenge string) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+// saltExpiry returns the expiry of a salt in the exact format NewChallenge
+// issues (24 hex characters, then "?expires=" and the Unix time).
 func saltExpiry(salt string) (time.Time, bool) {
-	_, query, found := strings.Cut(salt, "?")
-	if !found {
+	m := saltFormat.FindStringSubmatch(salt)
+	if m == nil {
 		return time.Time{}, false
 	}
-	values, err := url.ParseQuery(query)
-	if err != nil {
-		return time.Time{}, false
-	}
-	unix, err := strconv.ParseInt(values.Get("expires"), 10, 64)
+	unix, err := strconv.ParseInt(m[1], 10, 64)
 	if err != nil {
 		return time.Time{}, false
 	}
