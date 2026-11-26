@@ -1,0 +1,354 @@
+package mail
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"errors"
+	"io"
+	"mime"
+	"mime/quotedprintable"
+	"net"
+	"net/mail"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakeSMTP is a minimal SMTP server on a real net.Listener that records the
+// envelope and the DATA of each session.
+type fakeSMTP struct {
+	t        *testing.T
+	ln       net.Listener
+	startTLS bool
+
+	mu       sync.Mutex
+	from     string
+	rcpt     []string
+	data     string
+	auth     string
+	commands []string
+	done     chan struct{}
+}
+
+func newFakeSMTP(t *testing.T, startTLS bool) *fakeSMTP {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &fakeSMTP{t: t, ln: ln, startTLS: startTLS, done: make(chan struct{})}
+	t.Cleanup(func() { _ = ln.Close() })
+	go s.serve()
+	return s
+}
+
+func (s *fakeSMTP) port() int { return s.ln.Addr().(*net.TCPAddr).Port }
+
+func (s *fakeSMTP) serve() {
+	defer close(s.done)
+	conn, err := s.ln.Accept()
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	r := bufio.NewReader(conn)
+	write := func(line string) { _, _ = io.WriteString(conn, line+"\r\n") }
+
+	write("220 fake ESMTP")
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return
+		}
+		line = strings.TrimRight(line, "\r\n")
+		s.mu.Lock()
+		s.commands = append(s.commands, line)
+		s.mu.Unlock()
+		verb := strings.ToUpper(strings.SplitN(line, " ", 2)[0])
+		switch verb {
+		case "EHLO":
+			write("250-fake")
+			if s.startTLS {
+				write("250-STARTTLS")
+			}
+			write("250-AUTH PLAIN")
+			write("250 8BITMIME")
+		case "AUTH":
+			s.mu.Lock()
+			s.auth = line
+			s.mu.Unlock()
+			write("235 2.7.0 Authentication successful")
+		case "MAIL":
+			s.mu.Lock()
+			s.from = line
+			s.mu.Unlock()
+			write("250 OK")
+		case "RCPT":
+			s.mu.Lock()
+			s.rcpt = append(s.rcpt, line)
+			s.mu.Unlock()
+			write("250 OK")
+		case "DATA":
+			write("354 End data with <CR><LF>.<CR><LF>")
+			var buf strings.Builder
+			for {
+				l, err := r.ReadString('\n')
+				if err != nil {
+					return
+				}
+				if l == ".\r\n" {
+					break
+				}
+				// Undo dot-stuffing (RFC 5321 4.5.2).
+				buf.WriteString(strings.TrimPrefix(l, "."))
+			}
+			s.mu.Lock()
+			s.data = buf.String()
+			s.mu.Unlock()
+			write("250 OK queued")
+		case "QUIT":
+			write("221 Bye")
+			return
+		default:
+			write("250 OK")
+		}
+	}
+}
+
+func (s *fakeSMTP) wait(t *testing.T) {
+	t.Helper()
+	select {
+	case <-s.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("fake SMTP server did not finish")
+	}
+}
+
+func testSettings(port int) Settings {
+	return Settings{
+		Host:      "127.0.0.1",
+		Port:      port,
+		Security:  SecurityNone,
+		FromEmail: "no-reply@mdca.test",
+		FromName:  "MDCA Notificações",
+	}
+}
+
+func TestSMTPSenderNoneMode(t *testing.T) {
+	srv := newFakeSMTP(t, false)
+	sender := NewSMTPSender()
+	sender.Now = func() time.Time { return time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC) }
+	st := testSettings(srv.port())
+	st.Username = "mailer"
+	st.Password = "s3cret"
+
+	msg := Message{
+		To:      "joao@example.com",
+		Subject: "Código de recuperação",
+		Text:    "Olá, João!\nSeu código é 123456.\n.linha com ponto\n",
+	}
+	if err := sender.Send(context.Background(), st, msg); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	srv.wait(t)
+
+	if srv.from != "MAIL FROM:<no-reply@mdca.test> BODY=8BITMIME" && srv.from != "MAIL FROM:<no-reply@mdca.test>" {
+		t.Errorf("unexpected MAIL FROM: %q", srv.from)
+	}
+	if len(srv.rcpt) != 1 || srv.rcpt[0] != "RCPT TO:<joao@example.com>" {
+		t.Errorf("unexpected RCPT: %v", srv.rcpt)
+	}
+	wantAuth := "AUTH PLAIN " + base64.StdEncoding.EncodeToString([]byte("\x00mailer\x00s3cret"))
+	if srv.auth != wantAuth {
+		t.Errorf("unexpected AUTH: %q", srv.auth)
+	}
+
+	parsed, err := mail.ReadMessage(strings.NewReader(srv.data))
+	if err != nil {
+		t.Fatalf("parse message: %v\n%s", err, srv.data)
+	}
+	h := parsed.Header
+	dec := new(mime.WordDecoder)
+	from, err := h.AddressList("From")
+	if err != nil || len(from) != 1 || from[0].Name != "MDCA Notificações" || from[0].Address != "no-reply@mdca.test" {
+		t.Errorf("unexpected From: %q (%v)", h.Get("From"), err)
+	}
+	if !strings.HasPrefix(h.Get("From"), "=?utf-8?q?") && !strings.HasPrefix(h.Get("From"), "=?UTF-8?q?") {
+		t.Errorf("From name must be RFC 2047 encoded: %q", h.Get("From"))
+	}
+	if h.Get("To") != "<joao@example.com>" {
+		t.Errorf("unexpected To: %q", h.Get("To"))
+	}
+	if subj, _ := dec.DecodeHeader(h.Get("Subject")); subj != msg.Subject {
+		t.Errorf("unexpected Subject: %q -> %q", h.Get("Subject"), subj)
+	}
+	if strings.Contains(h.Get("Subject"), "ó") {
+		t.Errorf("Subject must be encoded: %q", h.Get("Subject"))
+	}
+	if h.Get("Date") != "Thu, 26 Nov 2026 10:00:00 +0000" {
+		t.Errorf("unexpected Date: %q", h.Get("Date"))
+	}
+	if id := h.Get("Message-ID"); !strings.HasPrefix(id, "<") || !strings.HasSuffix(id, "@mdca.test>") {
+		t.Errorf("unexpected Message-ID: %q", id)
+	}
+	if h.Get("MIME-Version") != "1.0" || h.Get("Content-Type") != "text/plain; charset=UTF-8" ||
+		h.Get("Content-Transfer-Encoding") != "quoted-printable" {
+		t.Errorf("unexpected MIME headers: %v", h)
+	}
+
+	body, err := io.ReadAll(quotedprintable.NewReader(parsed.Body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantBody := "Olá, João!\r\nSeu código é 123456.\r\n.linha com ponto\r\n"
+	if !bytes.HasPrefix(body, []byte(wantBody)) {
+		t.Errorf("unexpected body:\n%q\nwant prefix\n%q", body, wantBody)
+	}
+}
+
+func TestSMTPSenderNoAuthWithoutUsername(t *testing.T) {
+	srv := newFakeSMTP(t, false)
+	if err := NewSMTPSender().Send(context.Background(), testSettings(srv.port()), Message{To: "a@example.com", Subject: "Oi", Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	srv.wait(t)
+	if srv.auth != "" {
+		t.Errorf("AUTH must not be sent without username, got %q", srv.auth)
+	}
+}
+
+func TestSMTPSenderStartTLSRequired(t *testing.T) {
+	srv := newFakeSMTP(t, false)
+	st := testSettings(srv.port())
+	st.Security = SecurityStartTLS
+	err := NewSMTPSender().Send(context.Background(), st, Message{To: "a@example.com", Subject: "Oi", Text: "x"})
+	if err == nil || !strings.Contains(err.Error(), "STARTTLS") {
+		t.Fatalf("expected STARTTLS error, got %v", err)
+	}
+	srv.wait(t)
+	if srv.from != "" {
+		t.Error("message must not be sent without STARTTLS")
+	}
+}
+
+func TestSMTPSenderRejectsHeaderInjection(t *testing.T) {
+	sender := NewSMTPSender()
+	// Port 1 is never dialled: validation happens first.
+	st := testSettings(1)
+	cases := map[string]func(*Settings, *Message){
+		"subject":   func(_ *Settings, m *Message) { m.Subject = "Oi\r\nBcc: x@evil.test" },
+		"to":        func(_ *Settings, m *Message) { m.To = "a@example.com\r\nBcc: x@evil.test" },
+		"to name":   func(_ *Settings, m *Message) { m.To = "Eve <a@example.com>" },
+		"from":      func(s *Settings, _ *Message) { s.FromEmail = "no-reply@mdca.test\nBcc: x@evil.test" },
+		"from name": func(s *Settings, _ *Message) { s.FromName = "MDCA\r\nBcc: x@evil.test" },
+		"bad to":    func(_ *Settings, m *Message) { m.To = "not-an-email" },
+	}
+	for name, mutate := range cases {
+		s := st
+		m := Message{To: "a@example.com", Subject: "Oi", Text: "x"}
+		mutate(&s, &m)
+		if err := sender.Send(context.Background(), s, m); err == nil {
+			t.Errorf("%s: expected error", name)
+		}
+	}
+}
+
+func TestSMTPSenderDialFailure(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	_ = ln.Close()
+	sender := &SMTPSender{DialTimeout: time.Second, Timeout: 2 * time.Second}
+	err = sender.Send(context.Background(), testSettings(port), Message{To: "a@example.com", Subject: "Oi", Text: "x"})
+	if err == nil || !strings.Contains(err.Error(), "127.0.0.1:"+strconv.Itoa(port)) {
+		t.Fatalf("expected dial error, got %v", err)
+	}
+}
+
+func TestSMTPSenderTimeout(t *testing.T) {
+	// A server that accepts but never greets.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		conn, err := ln.Accept()
+		if err == nil {
+			defer conn.Close()
+			time.Sleep(3 * time.Second)
+		}
+	}()
+	sender := &SMTPSender{DialTimeout: time.Second, Timeout: 200 * time.Millisecond}
+	start := time.Now()
+	err = sender.Send(context.Background(), testSettings(ln.Addr().(*net.TCPAddr).Port), Message{To: "a@example.com", Subject: "Oi", Text: "x"})
+	if err == nil {
+		t.Fatal("expected timeout error")
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("timeout not enforced: %v", time.Since(start))
+	}
+}
+
+func TestLogSender(t *testing.T) {
+	var buf bytes.Buffer
+	sender := NewLogSender(&buf)
+	err := sender.Send(context.Background(), Settings{Password: "never-log-me"}, Message{
+		To: "joao@example.com", Subject: "Código", Text: "Seu código é 123456.",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	for _, want := range []string{"Para: joao@example.com", "Assunto: Código", "Seu código é 123456."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "never-log-me") {
+		t.Error("log sender must not print the SMTP password")
+	}
+	if err := sender.Send(context.Background(), Settings{}, Message{To: "a@example.com", Subject: "x\nBcc: y"}); !errors.Is(err, errHeaderInjection) {
+		t.Errorf("expected header injection error, got %v", err)
+	}
+}
+
+func TestCipherRoundTrip(t *testing.T) {
+	c, err := NewCipher("", "jwt-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc, err := c.Encrypt("app-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if enc == "" || strings.Contains(enc, "app-password") {
+		t.Fatalf("unexpected ciphertext %q", enc)
+	}
+	enc2, _ := c.Encrypt("app-password")
+	if enc == enc2 {
+		t.Error("nonce must be random")
+	}
+	plain, err := c.Decrypt(enc)
+	if err != nil || plain != "app-password" {
+		t.Fatalf("round trip: %q, %v", plain, err)
+	}
+	if e, _ := c.Encrypt(""); e != "" {
+		t.Error("empty password must stay empty")
+	}
+
+	other, _ := NewCipher("explicit-key", "jwt-secret")
+	if _, err := other.Decrypt(enc); err == nil {
+		t.Error("a different key must not decrypt")
+	}
+	if _, err := c.Decrypt("not base64!"); err == nil {
+		t.Error("malformed input must fail")
+	}
+}

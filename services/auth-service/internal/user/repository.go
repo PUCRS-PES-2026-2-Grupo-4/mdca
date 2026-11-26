@@ -11,6 +11,9 @@ import (
 type Repository interface {
 	GetByID(ctx context.Context, id int64) (*User, error)
 	GetByEmail(ctx context.Context, email string) (*User, error)
+	// GetByEmailInsensitive matches the e-mail ignoring case. When more than
+	// one account matches, the exact match wins, then the oldest account.
+	GetByEmailInsensitive(ctx context.Context, email string) (*User, error)
 	GetByUsernameOrEmail(ctx context.Context, username, email string) (*User, error)
 	Create(ctx context.Context, u *User) error
 	Update(ctx context.Context, u *User) error
@@ -41,6 +44,23 @@ func (r *repository) GetByID(ctx context.Context, id int64) (*User, error) {
 func (r *repository) GetByEmail(ctx context.Context, email string) (*User, error) {
 	u := new(User)
 	err := r.db.NewSelect().Model(u).Where("u.email = ?", email).Scan(ctx)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
+func (r *repository) GetByEmailInsensitive(ctx context.Context, email string) (*User, error) {
+	u := new(User)
+	err := r.db.NewSelect().
+		Model(u).
+		Where("lower(u.email) = lower(?)", email).
+		OrderExpr("(u.email = ?) DESC, u.id ASC", email).
+		Limit(1).
+		Scan(ctx)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}

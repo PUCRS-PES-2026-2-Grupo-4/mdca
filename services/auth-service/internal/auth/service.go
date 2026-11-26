@@ -153,6 +153,10 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	if err != nil {
 		return err
 	}
+	// Only session tokens end a session; a password reset token must not.
+	if token.Type != tokenTypeRefresh && token.Type != tokenTypeAccess {
+		return errAuthentication("Token inválido")
+	}
 	userID, err := parseID(token.Sub)
 	if err != nil {
 		return errAuthentication("Token inválido")

@@ -44,6 +44,10 @@ func (m *mockRepo) GetByEmail(ctx context.Context, email string) (*user.User, er
 	return m.getByEmail(ctx, email)
 }
 
+func (m *mockRepo) GetByEmailInsensitive(ctx context.Context, email string) (*user.User, error) {
+	return m.getByEmail(ctx, email)
+}
+
 func (m *mockRepo) GetByUsernameOrEmail(ctx context.Context, username, email string) (*user.User, error) {
 	return m.getByUsernameOrEmail(ctx, username, email)
 }
@@ -878,4 +882,25 @@ func TestDecodeTokenWrongSigningMethod(t *testing.T) {
 	segments[0] = base64.RawURLEncoding.EncodeToString(header)
 	_, err = svc.decodeToken(strings.Join(segments, "."))
 	assertKind(t, err, KindAuthentication)
+}
+
+// A password reset token (issued by internal/passwordreset with the same
+// secret) must never be accepted as a session token.
+func TestPasswordResetTokenRejected(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	u := &user.User{ID: 1, Roles: []string{"admin"}, Status: "active"}
+	reset := svc.token(t, 1, "password_reset", 10*time.Minute)
+	u.RefreshToken = &reset
+	m.getByID = func(context.Context, int64) (*user.User, error) { return u, nil }
+
+	_, err := svc.CurrentUser(context.Background(), "Bearer "+reset)
+	assertKind(t, err, KindAuthentication)
+	_, err = svc.Refresh(context.Background(), reset)
+	assertKind(t, err, KindAuthentication)
+	err = svc.Logout(context.Background(), reset)
+	assertKind(t, err, KindAuthentication)
+	if u.RefreshToken == nil {
+		t.Error("logout with a password reset token must not clear the session")
+	}
 }
