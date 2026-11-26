@@ -131,3 +131,30 @@ describe('mensagemDeFalha', () => {
     expect(mensagemDeFalha(new ApiError(502, 'x'))).toBe('Não foi possível falar com o servidor. Tente de novo.')
   })
 })
+
+describe('entradas fora do contrato', () => {
+  it('202 sem retry_after_seconds (ou com lixo) não vira NaN: libera na hora', () => {
+    for (const aguardarSegundos of [Number.NaN, undefined as unknown as number, -30, 0]) {
+      const estado = aplicar({ ...enviado, aguardarSegundos })
+
+      expect(estado.etapa).toBe('codigo')
+      expect(segundosDeEspera(estado, 'ana@mdca.org')).toBe(0)
+      expect(contando(estado)).toBe(false)
+    }
+  })
+
+  it('contagem com valor inválido mostra 00:00', () => {
+    expect(formatarContagem(Number.NaN)).toBe('00:00')
+    expect(formatarContagem(Number.POSITIVE_INFINITY)).toBe('00:00')
+  })
+
+  it('senha acima de 72 bytes (limite do bcrypt no auth-service) é recusada antes de ir ao servidor', () => {
+    const longa = 'a'.repeat(73)
+    const acentuada = 'ç'.repeat(37) // 37 caracteres, 74 bytes
+
+    expect(validarNovaSenha('a'.repeat(72), 'a'.repeat(72))).toEqual({})
+    expect(validarNovaSenha(longa, longa).senha).toMatch(/longa demais/)
+    expect(validarNovaSenha(acentuada, acentuada).senha).toMatch(/longa demais/)
+    expect(validarNovaSenha('ç'.repeat(36), 'ç'.repeat(36))).toEqual({})
+  })
+})

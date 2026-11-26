@@ -6,7 +6,7 @@ import { gravarSessao } from '../api/client/sessao.ts'
 import { entrar } from '../api/services/auth/entrar.ts'
 import { servidor } from '../mocks/node.ts'
 import { SENHA_DO_MOCK } from '../mocks/usuarios.ts'
-import { exigirPapel, exigirSessao, sairSeLogado } from './exigir-sessao.ts'
+import { ehTelaPublica, exigirPapel, exigirSessao, sairSeLogado } from './exigir-sessao.ts'
 
 function contexto(href = '/financeiro/lancamentos?mes=2026-08') {
   return { context: { queryClient: new QueryClient() }, location: { href } }
@@ -108,5 +108,21 @@ describe('sairSeLogado', () => {
     await entrar({ email: 'financeiro@mdca.org', senha: SENHA_DO_MOCK })
 
     expect(await destinoDe(sairSeLogado(contexto()))).toMatchObject({ to: '/financeiro/visao-geral' })
+  })
+})
+
+describe('ehTelaPublica', () => {
+  it('login e recuperação de senha, com ou sem barra no fim', () => {
+    expect(ehTelaPublica('/login')).toBe(true)
+    expect(ehTelaPublica('/recuperar-senha')).toBe(true)
+    expect(ehTelaPublica('/recuperar-senha/')).toBe(true)
+    expect(ehTelaPublica('/login/')).toBe(true)
+  })
+
+  it('o resto não é', () => {
+    expect(ehTelaPublica('/')).toBe(false)
+    expect(ehTelaPublica('/gestao/configuracoes/email')).toBe(false)
+    expect(ehTelaPublica('/recuperar-senha-x')).toBe(false)
+    expect(ehTelaPublica('/financeiro/login')).toBe(false)
   })
 })

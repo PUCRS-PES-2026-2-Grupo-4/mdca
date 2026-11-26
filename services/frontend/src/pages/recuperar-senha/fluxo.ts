@@ -14,6 +14,8 @@ export const ETAPAS: { etapa: Etapa; rotulo: string }[] = [
 
 export const DIGITOS_DO_CODIGO = 6
 export const TAMANHO_MINIMO_DA_SENHA = 6
+/** Limite do bcrypt no auth-service: conta bytes em UTF-8, não caracteres (acento ocupa 2). */
+export const BYTES_MAXIMOS_DA_SENHA = 72
 
 /** Até quando (ms desde 1970) o servidor não aceita outro pedido de código para `email`. */
 export type Espera = { email: string; ate: number }
@@ -48,7 +50,10 @@ function normalizar(email: string): string {
 }
 
 function espera(email: string, segundos: number, agora: number): Espera {
-  return { email: normalizar(email), ate: agora + segundos * 1000 }
+  // Resposta sem `retry_after_seconds` (ou com lixo) não pode virar `NaN` na contagem.
+  const validos = Number.isFinite(segundos) && segundos > 0 ? segundos : 0
+
+  return { email: normalizar(email), ate: agora + validos * 1000 }
 }
 
 export function recuperacaoReducer(estado: EstadoDaRecuperacao, acao: AcaoDaRecuperacao): EstadoDaRecuperacao {
@@ -90,7 +95,7 @@ export function contando(estado: EstadoDaRecuperacao): boolean {
 
 /** `mm:ss` (minutos sem limite: uma hora é `60:00`). */
 export function formatarContagem(segundos: number): string {
-  const total = Math.max(0, Math.ceil(segundos))
+  const total = Number.isFinite(segundos) ? Math.max(0, Math.ceil(segundos)) : 0
   const minutos = Math.floor(total / 60)
 
   return `${String(minutos).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
@@ -125,6 +130,8 @@ export function validarNovaSenha(senha: string, confirmacao: string): ErrosDaSen
   if (!senha) erros.senha = 'Informe a nova senha.'
   else if (senha.length < TAMANHO_MINIMO_DA_SENHA) {
     erros.senha = `A senha precisa ter pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres.`
+  } else if (new TextEncoder().encode(senha).length > BYTES_MAXIMOS_DA_SENHA) {
+    erros.senha = 'A senha é longa demais: use até 72 caracteres (com acento, menos).'
   }
 
   if (!confirmacao) erros.confirmacao = 'Repita a nova senha.'
