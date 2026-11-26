@@ -515,7 +515,7 @@ sequenceDiagram
 | `/password-reset/challenge` | GET | — | 200 `{ algorithm, challenge, maxnumber, salt, signature }` (`Cache-Control: no-store`) | — |
 | `/password-reset/request` | POST | `{ email, altcha }` | 202 `{ message, retry_after_seconds }` | 400 e-mail inválido / `"Captcha inválido ou expirado."`, 429 `{ error, retry_after_seconds }` + header `Retry-After` |
 | `/password-reset/verify` | POST | `{ email, code }` | 200 `{ reset_token, expires_in }` | 400 `"Código inválido ou expirado."` |
-| `/password-reset/confirm` | POST | `{ reset_token, password }` | 200 `{ message: "Senha redefinida com sucesso." }` | 400 senha com menos de 6 caracteres / token inválido, expirado ou já usado |
+| `/password-reset/confirm` | POST | `{ reset_token, password }` | 200 `{ message: "Senha redefinida com sucesso." }` | 400 senha com menos de 6 caracteres ou mais de 72 bytes / token inválido, expirado ou já usado |
 
 Regras:
 

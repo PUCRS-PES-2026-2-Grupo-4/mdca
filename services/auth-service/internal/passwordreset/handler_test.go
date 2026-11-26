@@ -738,3 +738,16 @@ func TestConfirmRejectsInactiveUser(t *testing.T) {
 		t.Fatalf("banned user: %d", rec.Code)
 	}
 }
+
+// bcrypt rejects passwords over 72 bytes: that is a client error, not a 500.
+func TestConfirmTooLongPassword(t *testing.T) {
+	f := newFixture(t)
+	token := f.resetToken()
+	rec := f.confirm(token, strings.Repeat("a", MaxPasswordLen+1))
+	if rec.Code != http.StatusBadRequest || errorOf(t, rec) != MsgLongPassword {
+		t.Fatalf("73-byte password: %d %s", rec.Code, rec.Body)
+	}
+	if rec := f.confirm(token, strings.Repeat("a", MaxPasswordLen)); rec.Code != http.StatusOK {
+		t.Fatalf("72-byte password: %d %s", rec.Code, rec.Body)
+	}
+}

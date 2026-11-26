@@ -32,6 +32,7 @@ const (
 	MaxAttempts      = 5
 	SendCountResetAt = 24 * time.Hour
 	MinPasswordLen   = 6
+	MaxPasswordLen   = 72 // bcrypt's limit, in bytes
 
 	TokenType = "password_reset"
 
@@ -42,6 +43,7 @@ const (
 	MsgInvalidToken   = "Solicitação de redefinição inválida ou expirada. Solicite um novo código."
 	MsgInvalidCaptcha = "Captcha inválido ou expirado."
 	MsgShortPassword  = "Senha deve ter pelo menos 6 caracteres."
+	MsgLongPassword   = "Senha deve ter no máximo 72 bytes."
 	MsgPasswordReset  = "Senha redefinida com sucesso."
 )
 
@@ -278,6 +280,9 @@ func (s *Service) Verify(ctx context.Context, email, code string) (VerifyResult,
 func (s *Service) Confirm(ctx context.Context, resetToken, password string) error {
 	if len(password) < MinPasswordLen {
 		return apperr.InvalidInput(MsgShortPassword)
+	}
+	if len(password) > MaxPasswordLen {
+		return apperr.InvalidInput(MsgLongPassword)
 	}
 	userID, jti, err := s.parseToken(resetToken)
 	if err != nil {
