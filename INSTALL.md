@@ -68,6 +68,7 @@ O ambiente local não precisa de arquivo de variáveis: os padrões ficam em `do
 ### 2.1 Requisitos
 
 - Linux com Docker Engine e Compose **≥ 2.24.4** (necessário para `!reset`), `make` e Git. Mínimo sugerido: 2 vCPU, 4 GB RAM.
+- Docker habilitado no boot: `sudo systemctl enable --now docker`. Algumas distros não habilitam na instalação; sem isso, a stack não volta após reboot.
 - Dois domínios apontando (registro A/AAAA) para o servidor: um para a aplicação (`app.exemplo.org`) e um para os anexos (`arquivos.exemplo.org`).
 - Caminho padrão (`CADDY_TLS=acme`): **IP público**, com as portas 80 e 443 abertas para a internet. Nenhuma outra porta precisa ficar aberta. Com IP de tailnet, LAN ou VPN, veja a [seção 2.3](#23-certificado-https).
 
