@@ -1,5 +1,8 @@
 from contextlib import asynccontextmanager
 import json
+from collections.abc import Awaitable, Callable
+from typing import Annotated
+
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -66,8 +69,27 @@ auth_service = AuthService(base_url=settings.auth_serv_url)
 #     yield
 #     await auth_service.stop()
 
-async def verificar_usuario(credentials: HTTPAuthorizationCredentials = Depends(security)) -> User | None:
+async def verificar_usuario(credentials: HTTPAuthorizationCredentials = Depends(security)) -> User:
+    """Validates the token in auth-service; like the financial-service, only `active` users pass."""
     token = credentials.credentials
     user_payload = await auth_service.validate_token(token)
-    if user_payload == None: return None
-    return User.model_validate(user_payload)
+    user = User.model_validate(user_payload)
+    if user.status != "active":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Usuário inativo ou bloqueado.")
+    return user
+
+
+def exigir_perfil(*perfis: str) -> Callable[[User], Awaitable[User]]:
+    """Like the financial-service's RequireAnyRole: 403 unless the user has one of `perfis`."""
+
+    async def verificar_perfil(user: Annotated[User, Depends(verificar_usuario)]) -> User:
+        if not any(perfil in user.roles for perfil in perfis):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Usuário sem permissão para esta operação.",
+            )
+        return user
+
+    return verificar_perfil
+
+
+verificar_gestao = exigir_perfil("management", "admin")

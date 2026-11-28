@@ -2,7 +2,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from management_service.api.autenticacao import verificar_usuario
+from management_service.api.autenticacao import verificar_gestao
 from management_service.core.exceptions import ValidationError
 from management_service.schemas.auditoria import AuditSearchResponse
 from management_service.services.auditoria import AuditoriaService
@@ -10,7 +10,7 @@ from management_service.services.auditoria import AuditoriaService
 router = APIRouter(
     prefix="/audit-log",
     tags=["Auditoria"],
-    dependencies=[Depends(verificar_usuario)],
+    dependencies=[Depends(verificar_gestao)],
 )
 
 

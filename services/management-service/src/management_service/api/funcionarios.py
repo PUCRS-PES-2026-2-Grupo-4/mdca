@@ -8,9 +8,9 @@ from management_service.schemas import (
     so_digitos,
 )
 from management_service.services import FuncionarioService
-from management_service.api.autenticacao import verificar_usuario
+from management_service.api.autenticacao import verificar_gestao
 
-router = APIRouter(prefix="/funcionarios", tags=["Funcionários"], dependencies=[Depends(verificar_usuario)])
+router = APIRouter(prefix="/funcionarios", tags=["Funcionários"], dependencies=[Depends(verificar_gestao)])
 
 
 @router.get("/", response_model=list[FuncionarioResponse])

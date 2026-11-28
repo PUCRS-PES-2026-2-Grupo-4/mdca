@@ -30,12 +30,11 @@ Camadas (orientadas a domínio):
 - **Educando**: `status` (`ativo`/`inativo`), `data_ingresso` e `observacoes`; condições de saúde ficaram consolidadas em `observacoes` (tabela de doenças removida).
 - **Funcionário**: `tipo` (`clt`/`pj`/`voluntario`).
 - **Transações**: `get_cursor()` gerencia commit/rollback automaticamente.
-- **Autenticação das escritas e da consulta de auditoria**: o Bearer token é validado no auth-service (`GET /api/v1/me`),
-  seguindo o financeiro. Exige usuário `active` com perfil `management` ou `admin`; token inválido
-  retorna 401, usuário sem acesso retorna 403 e falha do auth retorna 503. O usuário validado é
-  registrado como autor na auditoria, na mesma transação da alteração. A consulta de auditoria
-  exige a mesma permissão. As demais leituras e `/health` continuam públicos, incluindo a consulta
-  de projetos usada pelo financeiro.
+- **Autenticação**: o Bearer token é validado no auth-service (`GET /api/v1/me`), seguindo o
+  financeiro. Toda rota, exceto `/health`, exige usuário `active` com perfil `management` ou `admin`; `GET /projetos/`
+  aceita também `finance` (usada pelo financeiro). Token inválido retorna 401, usuário inativo ou
+  sem perfil retorna 403 e falha do auth retorna 503. O usuário validado é registrado como autor na
+  auditoria, na mesma transação da alteração.
 - **Exceções**: `ManagementServiceError` (400/404/409/422/500) mapeadas no `main.py` para `{ "error": "mensagem" }`, o formato do contrato; erros internos nunca expõem detalhes do banco.
 - **JSON**: camelCase na entrada e na saída (`schemas/base.py`); CPF e CNPJ aceitos com ou sem máscara e guardados só com dígitos.
 - **Migrations**: versionadas em `db/migrations/` com tabela `schema_migrations`, checksum, advisory lock e CLI (`up/down/status/--baseline`).
@@ -178,7 +177,7 @@ Base: `http://localhost:8081` | Swagger: `http://localhost:8081/docs` | Contrato
 | Educandos | `GET/POST /educandos/`, `GET/PUT/DELETE /educandos/{cpf}` |
 | Auxiliares | `/responsaveis`, `/responsabilidades`, `/participacoes-projeto`, `/participacoes-atividade` |
 
-`GET /projetos/` também é usada pelo financial-service (lê `id` e `nome`): continua sendo uma lista simples.
+`GET /projetos/` também é usada pelo financial-service (lê `id` e `nome`, perfil `finance`): continua sendo uma lista simples.
 
 ### Motivo obrigatório nas exclusões
 

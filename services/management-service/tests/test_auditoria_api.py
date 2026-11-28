@@ -104,13 +104,17 @@ def test_auditoria_sem_token_valido_responde_401(
     assert result.status_code == 401
 
 
-@pytest.mark.xfail(reason="#272", strict=True, raises=AssertionError)
 @pytest.mark.parametrize(
-    ("roles", "status"),
-    [(["finance"], "active"), ([], "active"), (["management"], "inactive"), (["admin"], "banned")],
+    ("roles", "status", "message"),
+    [
+        (["finance"], "active", "Usuário sem permissão para esta operação."),
+        ([], "active", "Usuário sem permissão para esta operação."),
+        (["management"], "inactive", "Usuário inativo ou bloqueado."),
+        (["admin"], "banned", "Usuário inativo ou bloqueado."),
+    ],
 )
 def test_usuario_sem_acesso_nao_le_auditoria(
-    unauthenticated_client: TestClient, roles: list[str], status: str,
+    unauthenticated_client: TestClient, roles: list[str], status: str, message: str,
 ) -> None:
     with (
         patch.object(auth_service, "validate_token", return_value=user(roles=roles, status=status)),
@@ -119,6 +123,7 @@ def test_usuario_sem_acesso_nao_le_auditoria(
     ):
         result = unauthenticated_client.get(PATH, headers={"Authorization": "Bearer valid"})
     assert result.status_code == 403
+    assert result.json() == {"error": message}
     search.assert_not_called()
     cursor.assert_not_called()
 

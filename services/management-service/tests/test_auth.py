@@ -1,4 +1,5 @@
 import asyncio
+import re
 from collections.abc import Callable, Generator
 from contextlib import asynccontextmanager
 from threading import Barrier
@@ -8,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 from fastapi import Request
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
@@ -21,8 +23,16 @@ DELETE_SERVICE = "management_service.api.projetos.FinanciadorService.deletar_fin
 USER = {"id": 7, "username": "gestao", "email": "gestao@mdca.org", "roles": ["management"], "status": "active"}
 AuthBackend = Callable[[Callable[[httpx.Request], httpx.Response]], None]
 XFAIL_290 = pytest.mark.xfail(reason="#290", strict=True, raises=AssertionError)
-XFAIL_272 = pytest.mark.xfail(reason="#272", strict=True, raises=AssertionError)
 NO_TOKEN = [None, "", "Basic abc", "Bearer", "Bearer "]
+INATIVO = {"error": "Usuário inativo ou bloqueado."}
+SEM_PERFIL = {"error": "Usuário sem permissão para esta operação."}
+# /health fica fora: o PR de #265 o libera do Bearer.
+ROTAS = sorted(
+    (method, re.sub(r"\{[^}]+\}", "1", route.path) + ("?reason=teste" if method == "DELETE" else ""))
+    for route in app.routes
+    if isinstance(route, APIRoute) and route.path != "/health"
+    for method in route.methods
+)
 # Pass HTTPBearer today: the credentials reach auth-service (#290).
 SPACED_TOKEN = ["Bearer    ", "Bearer abc def"]
 
@@ -106,22 +116,22 @@ async def test_validacao_consulta_me_do_auth_service_com_o_token() -> None:
     assert auth_service.base_url == settings.auth_serv_url
 
 
-@XFAIL_272
 @pytest.mark.parametrize(
-    "user",
+    ("user", "error"),
     [
-        {**USER, "roles": ["finance"]},
-        {**USER, "roles": []},
-        {**USER, "status": "inactive"},
-        {**USER, "status": "banned", "roles": ["admin"]},
+        ({**USER, "roles": ["finance"]}, SEM_PERFIL),
+        ({**USER, "roles": []}, SEM_PERFIL),
+        ({**USER, "status": "inactive"}, INATIVO),
+        ({**USER, "status": "banned", "roles": ["admin"]}, INATIVO),
     ],
 )
 def test_usuario_sem_permissao_nao_executa_escrita(
-    unauthenticated_client: TestClient, user: dict[str, Any],
+    unauthenticated_client: TestClient, user: dict[str, Any], error: dict[str, str],
 ) -> None:
     with patch.object(auth_service, "validate_token", return_value=user), patch(DELETE_SERVICE) as delete:
         result = unauthenticated_client.delete(DELETE_PATH, headers={"Authorization": "Bearer token"})
     assert result.status_code == 403
+    assert result.json() == error
     delete.assert_not_called()
 
 
@@ -137,7 +147,6 @@ def test_finance_ativo_lista_projetos(unauthenticated_client: TestClient) -> Non
     listar.assert_called_once()
 
 
-@XFAIL_272
 def test_finance_ativo_nao_lista_educandos(unauthenticated_client: TestClient) -> None:
     finance = {**USER, "roles": ["finance"]}
     with (
@@ -147,6 +156,49 @@ def test_finance_ativo_nao_lista_educandos(unauthenticated_client: TestClient) -
         result = unauthenticated_client.get("/educandos/", headers={"Authorization": "Bearer token"})
     assert result.status_code == 403
     listar.assert_not_called()
+
+
+@pytest.mark.parametrize("roles", [["management"], ["admin"]])
+@pytest.mark.parametrize(
+    ("path", "service"),
+    [
+        ("/projetos/", "projetos.ProjetoService.listar_projetos"),
+        ("/educandos/", "educandos.EducandoService.listar_educandos"),
+    ],
+)
+def test_gestao_ativa_le_rotas(
+    unauthenticated_client: TestClient, roles: list[str], path: str, service: str,
+) -> None:
+    with (
+        patch.object(auth_service, "validate_token", return_value={**USER, "roles": roles}),
+        patch(f"management_service.api.{service}", return_value=[]) as listar,
+    ):
+        result = unauthenticated_client.get(path, headers={"Authorization": "Bearer token"})
+    assert result.status_code == 200
+    listar.assert_called_once()
+
+
+@pytest.mark.parametrize(("method", "path"), ROTAS)
+def test_usuario_inativo_recebe_403_em_toda_rota(
+    unauthenticated_client: TestClient, method: str, path: str,
+) -> None:
+    inativo = {**USER, "roles": ["admin", "management", "finance"], "status": "inactive"}
+    with patch.object(auth_service, "validate_token", return_value=inativo):
+        result = unauthenticated_client.request(method, path, headers={"Authorization": "Bearer token"})
+    assert (result.status_code, result.json()) == (403, INATIVO)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"), [rota for rota in ROTAS if rota != ("GET", "/projetos/")],
+)
+def test_finance_recebe_403_fora_da_listagem_de_projetos(
+    unauthenticated_client: TestClient, method: str, path: str,
+) -> None:
+    # Também cobre rotas novas: cada uma precisa declarar o perfil exigido.
+    finance = {**USER, "roles": ["finance"]}
+    with patch.object(auth_service, "validate_token", return_value=finance):
+        result = unauthenticated_client.request(method, path, headers={"Authorization": "Bearer token"})
+    assert (result.status_code, result.json()) == (403, SEM_PERFIL)
 
 
 @pytest.mark.parametrize(
