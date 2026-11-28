@@ -17,8 +17,9 @@ def test_health_check() -> None:
 
 def test_rota_protegida_sem_token_e_recusada() -> None:
     response = TestClient(app).get("/educandos/")
-    assert response.status_code == 403
-    assert response.json() == {"error": "Not authenticated"}
+    # Código e mensagem exatos variam: #290 troca 403 por 401 com WWW-Authenticate.
+    assert response.status_code in (401, 403)
+    assert isinstance(response.json().get("error"), str)
 
 
 def test_somente_health_dispensa_autenticacao_e_auditoria() -> None:
