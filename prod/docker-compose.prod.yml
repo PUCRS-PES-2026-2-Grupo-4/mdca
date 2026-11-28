@@ -15,6 +15,7 @@ services:
     ports: !reset []
     environment:
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET em prod/.env}
+      GIN_MODE: release
   auth-migrate:
     environment:
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET em prod/.env}
@@ -30,6 +31,7 @@ services:
     environment:
       # Host dos links de download: o navegador chega nele pelo Caddy.
       S3_PUBLIC_ENDPOINT: ${FILES_DOMAIN:?defina FILES_DOMAIN em prod/.env}
+      GIN_MODE: release
   frontend:
     ports: !reset []
     restart: unless-stopped
