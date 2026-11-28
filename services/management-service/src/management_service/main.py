@@ -48,7 +48,6 @@ app = FastAPI(
     description="API para gerenciamento de educandos, funcionários, projetos e atividades",
     version="1.0.0",
     lifespan=lifespan,
-    dependencies=[Depends(audit_actor)],
 )
 
 
@@ -117,16 +116,20 @@ async def health_check() -> dict[str, str]:
     return {"status": "healthy", "service": "management-service"}
 
 
-app.include_router(funcionarios_router)
-app.include_router(educandos_router)
-app.include_router(responsavel_router)
-app.include_router(responsabilidade_router)
-app.include_router(financiadores_router)
-app.include_router(projeto_router)
-app.include_router(participacao_projeto_router)
-app.include_router(atividades_router)
-app.include_router(participacao_atividade_router)
-app.include_router(auditoria_router)
+# audit_actor exige Bearer; fica só nos routers para /health responder sem token (#265).
+for router in (
+    funcionarios_router,
+    educandos_router,
+    responsavel_router,
+    responsabilidade_router,
+    financiadores_router,
+    projeto_router,
+    participacao_projeto_router,
+    atividades_router,
+    participacao_atividade_router,
+    auditoria_router,
+):
+    app.include_router(router, dependencies=[Depends(audit_actor)])
 
 
 if __name__ == "__main__":
