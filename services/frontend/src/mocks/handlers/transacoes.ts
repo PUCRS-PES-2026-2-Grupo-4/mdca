@@ -83,6 +83,16 @@ export const transacoes = [
     return HttpResponse.json(resposta)
   }),
 
+  // Depois de `/transactions/search`, para `:id` não casar com "search".
+  http.get(rota('/transactions/:id'), async ({ params }) => {
+    await delay()
+
+    const transacao = db.transacoes.obter(Number(params.id))
+    if (!transacao) return erro(404, NAO_ENCONTRADO)
+
+    return HttpResponse.json(paraTransactionDetail(transacao))
+  }),
+
   // Contrato 2.1: criar. Responde 201 com o TransactionDetail.
   http.post(rota('/transactions'), async ({ request }) => {
     await delay()

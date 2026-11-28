@@ -1,0 +1,146 @@
+import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { mensagemDeErro } from '../../../api/client/index.ts'
+import { lancamentoQueryOptions } from '../../../api/services/financeiro/lancamentos/obter-lancamento.ts'
+import type { Lancamento, LancamentoResumido } from '../../../api/services/financeiro/lancamentos/types.ts'
+import StatusBadge from '../../../components/badges/status-badge/index.tsx'
+import FileGallery from '../../../components/data-display/file-gallery/index.tsx'
+import ErrorState from '../../../components/feedback/error-state/index.tsx'
+import { Modal } from '../../../components/modals/modal/index.tsx'
+import { formatarMoeda, isoParaBR } from '../../../lib/format.ts'
+import {
+  CORES_POR_STATUS,
+  ROTULOS_POR_FREQUENCIA,
+  ROTULOS_POR_STATUS,
+  ROTULOS_POR_TIPO,
+  VARIANTES_POR_STATUS,
+} from './apresentacao.ts'
+
+type Props = {
+  /** O lançamento clicado na lista; `null` fecha o detalhe. */
+  lancamento: LancamentoResumido | null
+  onClose: () => void
+}
+
+function Item({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs uppercase tracking-wide text-base-content/60">{rotulo}</dt>
+      <dd className="mt-0.5">{children}</dd>
+    </div>
+  )
+}
+
+function recorrencia(lancamento: Lancamento): string {
+  if (!lancamento.frequencia) return 'Sim'
+  const fim = lancamento.fimRecorrencia
+  const ate =
+    fim?.modo === 'ocorrencias' && fim.valor
+      ? `${fim.valor} ocorrências`
+      : fim?.modo === 'data' && fim.valor
+        ? `até ${isoParaBR(fim.valor)}`
+        : 'sem data de fim'
+
+  return `${ROTULOS_POR_FREQUENCIA[lancamento.frequencia]}, ${ate}`
+}
+
+function Conteudo({ id }: { id: number }) {
+  const { data: lancamento, isPending, isError, error, isFetching, refetch } = useQuery(lancamentoQueryOptions(id))
+
+  if (isError) {
+    return (
+      <ErrorState
+        title="Não foi possível carregar o lançamento"
+        message={mensagemDeErro(error)}
+        retrying={isFetching}
+        onRetry={() => void refetch()}
+      />
+    )
+  }
+
+  if (isPending) {
+    return (
+      <div className="flex flex-col gap-3" aria-busy="true" aria-label="Carregando o lançamento">
+        <div className="skeleton h-6 w-2/3" />
+        <div className="skeleton h-24 w-full" />
+        <div className="skeleton h-20 w-full" />
+      </div>
+    )
+  }
+
+  const sinal = lancamento.tipo === 'entrada' ? '+' : '−'
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-medium">{lancamento.descricao}</p>
+        <StatusBadge
+          label={ROTULOS_POR_STATUS[lancamento.status]}
+          color={CORES_POR_STATUS[lancamento.status]}
+          variant={VARIANTES_POR_STATUS[lancamento.status]}
+        />
+      </div>
+
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Item rotulo="Valor">
+          <span
+            className={`tabular-nums font-semibold ${lancamento.tipo === 'entrada' ? 'text-success' : 'text-error'}`}
+          >
+            {sinal}
+            {formatarMoeda(lancamento.valor)}
+          </span>
+        </Item>
+        <Item rotulo="Tipo">{ROTULOS_POR_TIPO[lancamento.tipo]}</Item>
+        <Item rotulo="Data">
+          <span className="tabular-nums">{isoParaBR(lancamento.data)}</span>
+        </Item>
+        <Item rotulo="Categoria">{lancamento.categoria}</Item>
+        <Item rotulo="Projeto">{lancamento.projeto}</Item>
+        <Item rotulo="Conta">{lancamento.conta}</Item>
+        {lancamento.parceiro && <Item rotulo="Parceiro">{lancamento.parceiro}</Item>}
+        {lancamento.recorrente && <Item rotulo="Recorrência">{recorrencia(lancamento)}</Item>}
+        {lancamento.motivo && (
+          <div className="sm:col-span-2">
+            <Item rotulo="Motivo do cancelamento">{lancamento.motivo}</Item>
+          </div>
+        )}
+        {lancamento.observacoes && (
+          <div className="sm:col-span-2">
+            <Item rotulo="Observações">
+              <span className="whitespace-pre-line">{lancamento.observacoes}</span>
+            </Item>
+          </div>
+        )}
+      </dl>
+
+      <section aria-labelledby="anexos-titulo">
+        <h4 id="anexos-titulo" className="mb-2 font-semibold">
+          Anexos
+        </h4>
+        <FileGallery
+          files={lancamento.anexos.map((anexo) => ({
+            id: String(anexo.id),
+            name: anexo.nome,
+            // Anexos gravados antes do armazenamento de arquivos vêm sem link.
+            href: anexo.url || undefined,
+          }))}
+          emptyMessage="Nenhum anexo neste lançamento."
+        />
+      </section>
+    </div>
+  )
+}
+
+/**
+ * Tudo o que a API guarda do lançamento e a galeria dos anexos. Busca o detalhe ao abrir,
+ * para os links dos anexos estarem válidos (veja `lancamentoQueryOptions`).
+ */
+function DetalheDoLancamento({ lancamento, onClose }: Props) {
+  return (
+    <Modal isOpen={lancamento !== null} onClose={onClose} title="Detalhes do lançamento">
+      {lancamento && <Conteudo id={lancamento.id} />}
+    </Modal>
+  )
+}
+
+export default DetalheDoLancamento

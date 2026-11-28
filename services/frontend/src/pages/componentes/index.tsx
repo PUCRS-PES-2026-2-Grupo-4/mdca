@@ -8,6 +8,7 @@ import Card from '../../components/cards/card/index.tsx'
 import BarList from '../../components/charts/bar-list/index.tsx'
 import OptionCard from '../../components/cards/option-card/index.tsx'
 import StatCard from '../../components/cards/stat-card/index.tsx'
+import FileGallery from '../../components/data-display/file-gallery/index.tsx'
 import { LegendItem } from '../../components/data-display/legend/index.tsx'
 import ProgressBar from '../../components/data-display/progress-bar/index.tsx'
 import ErrorState from '../../components/feedback/error-state/index.tsx'
@@ -465,6 +466,24 @@ function Componentes() {
             <StatCard label="Saldo" value="R$ 23.510,00" sub="+18% sobre julho" tone={modulo} />
           </Demo>
 
+          <Demo nome="FileGallery" pasta="data-display/file-gallery" classes="rounded-box · link">
+            <div className="grid w-full gap-6 md:grid-cols-2">
+              <Variacao rotulo="imagem, arquivo e indisponível">
+                <FileGallery
+                  className="w-full"
+                  files={[
+                    { id: 'logo', name: 'favicon.svg', href: '/favicon.svg' },
+                    { id: 'nf', name: 'NF-2891.pdf', href: '#campos' },
+                    { id: 'antigo', name: 'contrato-antigo.pdf' },
+                  ]}
+                />
+              </Variacao>
+              <Variacao rotulo="vazio">
+                <FileGallery files={[]} emptyMessage="Nenhum anexo." />
+              </Variacao>
+            </div>
+          </Demo>
+
           <Demo nome="ProgressBar" pasta="data-display/progress-bar" classes="progress · progress-*">
             <div className="grid w-full gap-6 md:grid-cols-2">
               <Variacao rotulo="Cores">
@@ -539,11 +558,13 @@ function Componentes() {
                 />
                 <ListRow
                   icon="↓"
-                  title="Folha de pagamento"
+                  title="Folha de pagamento (clicável)"
                   meta="05/08/2026 · Pessoal · Geral"
                   badge={<StatusBadge label="Pendente" color="warning" />}
                   value="−R$ 32.000,00"
                   valueTone="error"
+                  onClick={() => showToast('Linha clicada.', 'info')}
+                  actions={<IconButton icon={<PencilIcon className="size-4" />} label="Editar" size="sm" />}
                 />
                 <ListRow
                   muted
