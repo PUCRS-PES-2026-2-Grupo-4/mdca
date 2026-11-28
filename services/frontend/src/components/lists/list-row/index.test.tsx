@@ -37,6 +37,22 @@ describe('ListRow', () => {
     expect(onClick).toHaveBeenCalledTimes(2)
   })
 
+  it('anuncia o diálogo só quando a linha abre um', () => {
+    const { rerender } = render(
+      <ul>
+        <ListRow title="Folha de pagamento" onClick={vi.fn()} />
+      </ul>,
+    )
+    expect(screen.getByRole('button', { name: 'Folha de pagamento' }).getAttribute('aria-haspopup')).toBeNull()
+
+    rerender(
+      <ul>
+        <ListRow title="Folha de pagamento" onClick={vi.fn()} opensDialog />
+      </ul>,
+    )
+    expect(screen.getByRole('button', { name: 'Folha de pagamento' }).getAttribute('aria-haspopup')).toBe('dialog')
+  })
+
   it('o clique numa ação não abre a linha', async () => {
     const usuario = userEvent.setup()
     const onClick = vi.fn()

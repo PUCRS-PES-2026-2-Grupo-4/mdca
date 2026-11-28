@@ -12,8 +12,9 @@ export async function obterLancamento(id: number, signal?: AbortSignal): Promise
 }
 
 /**
- * Busca de novo ao abrir o detalhe, em vez de reaproveitar a lista: os links dos anexos
- * são assinados e expiram em 1 h, e a lista pode estar aberta há mais tempo.
+ * O detalhe usa o lançamento da lista como `initialData` (com o `dataUpdatedAt` dela) e só
+ * busca de novo depois da validade padrão (5 min): os links dos anexos são assinados e
+ * expiram em 1 h, e a lista pode estar aberta há mais tempo.
  */
 export function lancamentoQueryOptions(id: number) {
   return queryOptions({

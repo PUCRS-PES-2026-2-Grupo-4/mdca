@@ -4,8 +4,13 @@ import { describe, expect, it } from 'vitest'
 import '../../../test/dom.tsx'
 import FileGallery from './index.tsx'
 
+/** A miniatura tem `alt=""`: o nome acessível vem do link que a envolve. */
+function miniatura(nome: string) {
+  return screen.getByRole('link', { name: nome }).querySelector('img')
+}
+
 describe('FileGallery', () => {
-  it('mostra imagem com miniatura e os demais arquivos com link de download', () => {
+  it('mostra imagem com miniatura e os demais arquivos com link para abrir', () => {
     render(
       <FileGallery
         files={[
@@ -16,21 +21,39 @@ describe('FileGallery', () => {
       />,
     )
 
-    expect(screen.getByRole('img', { name: 'comprovante.png' }).getAttribute('src')).toBe(
-      'https://arquivos/comprovante.png',
-    )
-    expect(screen.getByRole('link', { name: 'Baixar nota.pdf' }).getAttribute('href')).toBe('https://arquivos/nota.pdf')
-    expect(screen.queryByRole('link', { name: 'Baixar antigo.pdf' })).toBeNull()
+    expect(miniatura('comprovante.png')?.getAttribute('src')).toBe('https://arquivos/comprovante.png')
+    expect(screen.getByRole('link', { name: 'Abrir nota.pdf' }).getAttribute('href')).toBe('https://arquivos/nota.pdf')
+    expect(screen.queryByRole('link', { name: 'Abrir antigo.pdf' })).toBeNull()
     expect(screen.getByText('Arquivo indisponível')).toBeTruthy()
   })
 
-  it('imagem que não carrega vira item com link', () => {
-    render(<FileGallery files={[{ id: '1', name: 'foto.jpg', href: 'https://arquivos/expirado' }]} />)
+  it('os links abrem em outra aba sem repassar a página de origem', () => {
+    render(
+      <FileGallery
+        files={[
+          { id: '1', name: 'comprovante.png', href: 'https://arquivos/comprovante.png' },
+          { id: '2', name: 'nota.pdf', href: 'https://arquivos/nota.pdf' },
+        ]}
+      />,
+    )
 
-    fireEvent.error(screen.getByRole('img', { name: 'foto.jpg' }))
+    for (const link of screen.getAllByRole('link')) {
+      expect(link.getAttribute('target')).toBe('_blank')
+      expect(link.getAttribute('rel')).toBe('noreferrer')
+    }
+  })
 
-    expect(screen.queryByRole('img')).toBeNull()
-    expect(screen.getByRole('link', { name: 'Baixar foto.jpg' })).toBeTruthy()
+  it('imagem que não carrega vira item com link, e volta a tentar quando o link muda', () => {
+    const { rerender } = render(<FileGallery files={[{ id: '1', name: 'foto.jpg', href: 'https://arquivos/expirado' }]} />)
+
+    fireEvent.error(miniatura('foto.jpg')!)
+
+    expect(screen.queryByRole('link', { name: 'foto.jpg' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Abrir foto.jpg' })).toBeTruthy()
+
+    rerender(<FileGallery files={[{ id: '1', name: 'foto.jpg', href: 'https://arquivos/renovado' }]} />)
+
+    expect(miniatura('foto.jpg')?.getAttribute('src')).toBe('https://arquivos/renovado')
   })
 
   it('sem arquivos, mostra a mensagem de vazio', () => {

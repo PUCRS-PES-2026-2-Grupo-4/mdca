@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { mensagemDeErro } from '../../../api/client/index.ts'
 import { lancamentoQueryOptions } from '../../../api/services/financeiro/lancamentos/obter-lancamento.ts'
-import type { Lancamento, LancamentoResumido } from '../../../api/services/financeiro/lancamentos/types.ts'
+import type { Lancamento } from '../../../api/services/financeiro/lancamentos/types.ts'
 import StatusBadge from '../../../components/badges/status-badge/index.tsx'
 import FileGallery from '../../../components/data-display/file-gallery/index.tsx'
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
@@ -18,13 +18,15 @@ import {
 
 type Props = {
   /** O lançamento clicado na lista; `null` fecha o detalhe. */
-  lancamento: LancamentoResumido | null
+  lancamento: Lancamento | null
+  /** `dataUpdatedAt` da busca da lista: diz se o lançamento dela ainda vale. */
+  atualizadoEm: number
   onClose: () => void
 }
 
-function Item({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+function Item({ rotulo, className = '', children }: { rotulo: string; className?: string; children: ReactNode }) {
   return (
-    <div>
+    <div className={className}>
       <dt className="text-xs uppercase tracking-wide text-base-content/60">{rotulo}</dt>
       <dd className="mt-0.5">{children}</dd>
     </div>
@@ -36,7 +38,7 @@ function recorrencia(lancamento: Lancamento): string {
   const fim = lancamento.fimRecorrencia
   const ate =
     fim?.modo === 'ocorrencias' && fim.valor
-      ? `${fim.valor} ocorrências`
+      ? `${fim.valor} ${fim.valor === '1' ? 'ocorrência' : 'ocorrências'}`
       : fim?.modo === 'data' && fim.valor
         ? `até ${isoParaBR(fim.valor)}`
         : 'sem data de fim'
@@ -44,8 +46,13 @@ function recorrencia(lancamento: Lancamento): string {
   return `${ROTULOS_POR_FREQUENCIA[lancamento.frequencia]}, ${ate}`
 }
 
-function Conteudo({ id }: { id: number }) {
-  const { data: lancamento, isPending, isError, error, isFetching, refetch } = useQuery(lancamentoQueryOptions(id))
+function Conteudo({ inicial, atualizadoEm }: { inicial: Lancamento; atualizadoEm: number }) {
+  // A lista já traz o lançamento completo: o detalhe abre com ele e só busca de novo se estiver velho.
+  const { data: lancamento, isError, error, isFetching, refetch } = useQuery({
+    ...lancamentoQueryOptions(inicial.id),
+    initialData: inicial,
+    initialDataUpdatedAt: atualizadoEm,
+  })
 
   if (isError) {
     return (
@@ -55,16 +62,6 @@ function Conteudo({ id }: { id: number }) {
         retrying={isFetching}
         onRetry={() => void refetch()}
       />
-    )
-  }
-
-  if (isPending) {
-    return (
-      <div className="flex flex-col gap-3" aria-busy="true" aria-label="Carregando o lançamento">
-        <div className="skeleton h-6 w-2/3" />
-        <div className="skeleton h-24 w-full" />
-        <div className="skeleton h-20 w-full" />
-      </div>
     )
   }
 
@@ -100,16 +97,14 @@ function Conteudo({ id }: { id: number }) {
         {lancamento.parceiro && <Item rotulo="Parceiro">{lancamento.parceiro}</Item>}
         {lancamento.recorrente && <Item rotulo="Recorrência">{recorrencia(lancamento)}</Item>}
         {lancamento.motivo && (
-          <div className="sm:col-span-2">
-            <Item rotulo="Motivo do cancelamento">{lancamento.motivo}</Item>
-          </div>
+          <Item rotulo="Motivo do cancelamento" className="sm:col-span-2">
+            {lancamento.motivo}
+          </Item>
         )}
         {lancamento.observacoes && (
-          <div className="sm:col-span-2">
-            <Item rotulo="Observações">
-              <span className="whitespace-pre-line">{lancamento.observacoes}</span>
-            </Item>
-          </div>
+          <Item rotulo="Observações" className="sm:col-span-2">
+            <span className="whitespace-pre-line">{lancamento.observacoes}</span>
+          </Item>
         )}
       </dl>
 
@@ -132,13 +127,13 @@ function Conteudo({ id }: { id: number }) {
 }
 
 /**
- * Tudo o que a API guarda do lançamento e a galeria dos anexos. Busca o detalhe ao abrir,
- * para os links dos anexos estarem válidos (veja `lancamentoQueryOptions`).
+ * Tudo o que a API guarda do lançamento e a galeria dos anexos. Abre com os dados da lista
+ * e busca o detalhe de novo só quando eles passam da validade (veja `lancamentoQueryOptions`).
  */
-function DetalheDoLancamento({ lancamento, onClose }: Props) {
+function DetalheDoLancamento({ lancamento, atualizadoEm, onClose }: Props) {
   return (
     <Modal isOpen={lancamento !== null} onClose={onClose} title="Detalhes do lançamento">
-      {lancamento && <Conteudo id={lancamento.id} />}
+      {lancamento && <Conteudo inicial={lancamento} atualizadoEm={atualizadoEm} />}
     </Modal>
   )
 }

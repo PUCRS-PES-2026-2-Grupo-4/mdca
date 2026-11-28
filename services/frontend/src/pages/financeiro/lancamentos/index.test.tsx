@@ -17,13 +17,16 @@ async function abrirTela() {
 }
 
 describe('Lançamentos: detalhe ao clicar na linha', () => {
-  it('o clique na linha abre o detalhe com os anexos, e o ✕ fecha', async () => {
+  it('o clique na linha abre o detalhe já com os anexos da lista, e o ✕ fecha', async () => {
     const usuario = userEvent.setup()
-    await usuario.click(await abrirTela())
+    const linha = await abrirTela()
+    expect(linha.getAttribute('aria-haspopup')).toBe('dialog')
+    await usuario.click(linha)
 
     const detalhe = modal('Detalhes do lançamento')
     expect(detalhe.open).toBe(true)
-    expect(await within(detalhe).findByRole('link', { name: 'Baixar NF-2891.pdf' })).toBeTruthy()
+    // Os dados da lista bastam para abrir: nada de esperar a busca do detalhe.
+    expect(within(detalhe).getByRole('link', { name: 'Abrir NF-2891.pdf' })).toBeTruthy()
 
     await usuario.click(within(detalhe).getAllByRole('button', { name: '✕' })[0])
     expect(detalhe.open).toBe(false)

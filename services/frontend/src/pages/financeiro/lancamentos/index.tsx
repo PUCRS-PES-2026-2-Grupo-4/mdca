@@ -109,6 +109,7 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
     error: erroDaBusca,
     isFetching,
     refetch,
+    dataUpdatedAt,
   } = useQuery(lancamentosQueryOptions(filtros))
   const lancamentos = resultado?.lancamentos ?? []
   // As métricas vêm do backend, calculadas sobre os mesmos lançamentos da lista.
@@ -435,6 +436,7 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
                 value={`${sinal}${formatarMoeda(lancamento.valor)}`}
                 valueTone={lancamento.tipo === 'entrada' ? 'success' : 'error'}
                 onClick={() => setDetalhe(lancamento)}
+                opensDialog
                 actions={
                   <>
                     {cancelado ? (
@@ -494,7 +496,7 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
         )}
       </Modal>
 
-      <DetalheDoLancamento lancamento={detalhe} onClose={() => setDetalhe(null)} />
+      <DetalheDoLancamento lancamento={detalhe} atualizadoEm={dataUpdatedAt} onClose={() => setDetalhe(null)} />
 
       <ConfirmDialog
         isOpen={acao !== null}

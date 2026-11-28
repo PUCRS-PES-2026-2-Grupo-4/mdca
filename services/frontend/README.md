@@ -413,7 +413,7 @@ itens por prop.
 | `cards/stat-card` | Indicador numérico (`label`, `value`, `sub`, `tone`) |
 | `charts/bar-list` | Ranking em barras horizontais (`items`, `color`, `onItemClick`, `footer`) |
 | `data-display/legend` | Item de legenda (bolinha + rótulo) |
-| `data-display/file-gallery` | Galeria de arquivos: imagens com miniatura, os demais com link de download (`files`, `emptyMessage`) |
+| `data-display/file-gallery` | Galeria de arquivos: imagens com miniatura, os demais com link para abrir (`files`, `emptyMessage`) |
 | `data-display/progress-bar` | Barra de progresso com rótulo e valor (`value`, `max`, `color`, `size`) |
 | `feedback/toast` | `ToastProvider` + `useToast()`: fila de mensagens curtas |
 | `feedback/error-state` | Bloco de erro no lugar de um conteúdo que não carregou (`message`, `onRetry`) |
@@ -436,7 +436,7 @@ itens por prop.
 | `layout/sidebar` | Navegação lateral do módulo |
 | `layout/page-header` | Título e subtítulo da tela |
 | `layout/action-bar` | Linha de ação abaixo do cabeçalho |
-| `lists/list` · `lists/list-row` | Lista com ícone, título, metadados, valor e ações; `onClick` torna a linha clicável sem afetar as ações |
+| `lists/list` · `lists/list-row` | Lista com ícone, título, metadados, valor e ações; `onClick` torna a linha clicável sem afetar as ações; `opensDialog` anuncia que ela abre um diálogo |
 | `modals/modal` | Modal sobre o `<dialog>` nativo |
 | `modals/confirm-dialog` | Confirmação, com motivo opcional (`requireReason`) |
 | `tables/data-table` | Tabela com colunas configuráveis, ordenação, carregando e vazio |

@@ -27,6 +27,7 @@ function FileGallery({
   unavailableLabel = 'Arquivo indisponível',
   className = '',
 }: FileGalleryProps) {
+  // Guarda o endereço que falhou, não o arquivo: um link renovado ganha nova tentativa.
   const [semMiniatura, setSemMiniatura] = useState<string[]>([])
 
   if (files.length === 0) {
@@ -36,7 +37,7 @@ function FileGallery({
   return (
     <ul className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${className}`}>
       {files.map((file) =>
-        file.href && IMAGEM.test(file.name) && !semMiniatura.includes(file.id) ? (
+        file.href && IMAGEM.test(file.name) && !semMiniatura.includes(file.href) ? (
           <li key={file.id}>
             <a
               href={file.href}
@@ -46,10 +47,11 @@ function FileGallery({
             >
               <img
                 src={file.href}
-                alt={file.name}
+                // O nome já está no texto do link, logo abaixo.
+                alt=""
                 loading="lazy"
                 className="aspect-square w-full rounded-field bg-base-300 object-cover"
-                onError={() => setSemMiniatura((atuais) => [...atuais, file.id])}
+                onError={() => setSemMiniatura((atuais) => [...atuais, file.href!])}
               />
               <span className="truncate">{file.name}</span>
             </a>
@@ -66,10 +68,10 @@ function FileGallery({
                 target="_blank"
                 rel="noreferrer"
                 className="link link-hover inline-flex items-center gap-1"
-                aria-label={`Baixar ${file.name}`}
+                aria-label={`Abrir ${file.name}`}
               >
                 <Download className="size-4" />
-                Baixar
+                Abrir
               </a>
             ) : (
               <span className="text-xs text-base-content/60">{unavailableLabel}</span>
