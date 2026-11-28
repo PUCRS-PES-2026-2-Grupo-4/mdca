@@ -136,7 +136,7 @@ async def require_delete_reason(
 
 
 async def audit_actor(request: Request, user: Annotated[User, Depends(verificar_usuario)]) -> AsyncGenerator[None, None]:
-    """Global dependency: authorizes writes and scopes their actor to the request.
+    """Router dependency (see main.py): authorizes writes and scopes their actor to the request.
 
     Async on purpose: it runs in the request's task, so the context variable it sets
     is copied into the worker thread of the (sync) endpoint and its services.
