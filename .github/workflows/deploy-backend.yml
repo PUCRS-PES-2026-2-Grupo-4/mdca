@@ -1,12 +1,14 @@
 name: Deploy Backend
 
-# Implanta no Cloud Run a versão do .release-please-manifest.json de cada serviço,
-# depois que o CI/CD passa na main. A imagem é construída aqui e vai para o Artifact Registry.
+# Implanta no Cloud Run a versão do .release-please-manifest.json de cada serviço.
+# Chamado pelo ci-cd.yml quando o PR de release cria release de algum serviço do back,
+# ou manualmente (primeiro deploy). A imagem é construída aqui e vai para o Artifact Registry.
 on:
-  workflow_run:
-    workflows: ["CI/CD"]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      force:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       force:
@@ -23,9 +25,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     env:
       GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
@@ -34,8 +33,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2

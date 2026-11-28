@@ -107,9 +107,9 @@ Fluxo automático depois da configuração:
 
 ```mermaid
 flowchart LR
-  MAIN[push na main] --> CI[CI/CD: testes e build]
-  CI -->|merge do PR de release| PAGES[deploy-frontend → Cloudflare Pages]
-  CI -->|workflow_run| DEP[Deploy Backend]
+  REL[merge do PR de release] --> RP[CI/CD: release-please]
+  RP -->|release do front| PAGES[deploy-frontend → Cloudflare Pages]
+  RP -->|release de algum serviço do back| DEP[Deploy Backend]
   DEP -->|docker build + push| AR[(Artifact Registry)]
   DEP -->|docker run ... migrate up| NEON[(Neon)]
   DEP -->|gcloud run deploy| RUN[Cloud Run]
@@ -118,10 +118,10 @@ flowchart LR
 
 | Workflow | Arquivo | Dispara quando | Faz |
 |---|---|---|---|
-| CI/CD | `.github/workflows/ci-cd.yml` | PR e push na `main` | build de teste; release-please; deploy do front no Pages quando há release do front |
-| Deploy Backend | `.github/workflows/deploy-backend.yml` | fim do CI/CD na `main`, ou manual | para cada serviço: build, push no Artifact Registry, migração no Neon e deploy no Cloud Run (auth → management → financial) |
+| CI/CD | `.github/workflows/ci-cd.yml` | PR e push na `main` | build de teste; release-please; deploy do front quando há release do front; chama o Deploy Backend quando há release de algum serviço do back |
+| Deploy Backend | `.github/workflows/deploy-backend.yml` | chamado pelo CI/CD, ou manual | para cada serviço: build, push no Artifact Registry, migração no Neon e deploy no Cloud Run (auth → management → financial) |
 
-O Deploy Backend lê as versões em `.release-please-manifest.json` e pula o serviço que já roda aquela versão. Uma versão nova só aparece quando o PR de release é mergeado. No disparo manual, `force: true` refaz tudo.
+Um push comum na `main` não faz deploy: só o merge do PR de release faz. O Deploy Backend lê as versões em `.release-please-manifest.json` e pula o serviço que já roda aquela versão, então só os serviços com release nova são implantados. No disparo manual, `force: true` refaz tudo.
 
 Faça as etapas na ordem. Guarde cada valor marcado com 🔑: ele vira um secret ou uma variable do GitHub na [etapa 3.6](#36-secrets-e-variables-do-github).
 

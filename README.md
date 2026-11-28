@@ -86,7 +86,7 @@ O pipeline é definido em `.github/workflows/ci-cd.yml` e opera em 4 etapas:
 3. **Release Please** — Cria/atualiza automaticamente um PR de release com changelog e bump de versão para cada serviço alterado
 4. **Deploy do frontend** — Ao mergear o PR de release, publica o frontend no Cloudflare Pages
 
-O backend é implantado por `.github/workflows/deploy-backend.yml`, ao fim do CI/CD na `main`: build da imagem, push no Artifact Registry, migrações e deploy no Cloud Run. Configuração completa em [INSTALL.md](INSTALL.md).
+O backend é implantado por `.github/workflows/deploy-backend.yml`, chamado pelo CI/CD quando o PR de release cria release de algum serviço do back: build da imagem, push no Artifact Registry, migrações e deploy no Cloud Run. Configuração completa em [INSTALL.md](INSTALL.md).
 
 ### Versionamento
 

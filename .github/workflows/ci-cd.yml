@@ -135,7 +135,10 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
-      # Frontend release outputs (the backend deploys via deploy-backend.yml)
+      # Per-service release outputs
+      financial-service--release_created: ${{ steps.release.outputs['services/financial-service--release_created'] }}
+      management-service--release_created: ${{ steps.release.outputs['services/management-service--release_created'] }}
+      auth-service--release_created: ${{ steps.release.outputs['services/auth-service--release_created'] }}
       frontend--release_created: ${{ steps.release.outputs['services/frontend--release_created'] }}
       frontend--tag_name: ${{ steps.release.outputs['services/frontend--tag_name'] }}
       frontend--version: ${{ steps.release.outputs['services/frontend--version'] }}
@@ -150,7 +153,20 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
 
   # ─────────────────────────────────────────────
-  # 4. Deploy frontend to Cloudflare Pages
+  # 4. Deploy backend to Cloud Run (migrations included)
+  # ─────────────────────────────────────────────
+  # Serviços sem release nova são pulados pelo script (mesma versão já implantada).
+  deploy-backend:
+    needs: release-please
+    if: >-
+      needs.release-please.outputs.financial-service--release_created == 'true' ||
+      needs.release-please.outputs.management-service--release_created == 'true' ||
+      needs.release-please.outputs.auth-service--release_created == 'true'
+    uses: ./.github/workflows/deploy-backend.yml
+    secrets: inherit
+
+  # ─────────────────────────────────────────────
+  # 5. Deploy frontend to Cloudflare Pages
   # ─────────────────────────────────────────────
   deploy-frontend:
     needs: release-please
