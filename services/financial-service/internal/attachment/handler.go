@@ -12,6 +12,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,16 +32,19 @@ const (
 
 const (
 	msgInvalidFile     = `Envie o arquivo no campo "file".`
-	msgUnsupportedType = "Tipo de arquivo não aceito. Envie PDF, PNG ou JPG."
+	msgUnsupportedType = "O conteúdo do arquivo não é um PDF, PNG ou JPG válido."
+	msgWrongExtension  = "A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG."
 	msgTooLarge        = "Arquivo maior que 5 MB."
 	msgNoTransaction   = "Lançamento não encontrado."
 	msgInvalidID       = "id inválido"
 )
 
-var acceptedContentTypes = map[string]struct{}{
-	"application/pdf": {},
-	"image/png":       {},
-	"image/jpeg":      {},
+// acceptedContentTypes maps each accepted (sniffed) type to the file name
+// extensions that may carry it, lower case.
+var acceptedContentTypes = map[string][]string{
+	"application/pdf": {".pdf"},
+	"image/png":       {".png"},
+	"image/jpeg":      {".jpg", ".jpeg"},
 }
 
 type Handler struct {
@@ -170,7 +174,7 @@ func objectKey(txID int64, fileName string) string {
 }
 
 // readUpload walks the multipart body sequentially, validates the `file` part
-// (field → type → size, in the mock's order) and returns its contents.
+// (field → type → extension → size, in the mock's order) and returns its contents.
 func (h *Handler) readUpload(c *gin.Context) (upload, bool) {
 	mr, err := c.Request.MultipartReader()
 	if err != nil {
@@ -198,10 +202,11 @@ func (h *Handler) readUpload(c *gin.Context) (upload, bool) {
 	return upload{}, false
 }
 
-// validateFile sniffs the first bytes, then enforces the 5 MB cap. The type
-// check runs before the size check, like the mock. The type comes only from
-// the content: the part's declared Content-Type is ignored, so unrecognized
-// binaries (application/octet-stream) are rejected.
+// validateFile sniffs the first bytes, checks the file name's extension against
+// the sniffed type, then enforces the 5 MB cap, in the mock's order. The type
+// comes only from the content: the part's declared Content-Type is ignored, so
+// unrecognized binaries (application/octet-stream) are rejected. A name with a
+// different extension (or none) is rejected too, since it is what users see.
 func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 	buf := make([]byte, sniffSize)
 	n, err := io.ReadFull(part, buf)
@@ -210,8 +215,14 @@ func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 		return upload{}, false
 	}
 	contentType := http.DetectContentType(buf[:n])
-	if _, ok := acceptedContentTypes[contentType]; !ok {
+	extensions, ok := acceptedContentTypes[contentType]
+	if !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msgUnsupportedType})
+		return upload{}, false
+	}
+	name := sanitizeName(part.FileName())
+	if !slices.Contains(extensions, strings.ToLower(filepath.Ext(name))) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgWrongExtension})
 		return upload{}, false
 	}
 
@@ -224,7 +235,7 @@ func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msgTooLarge})
 		return upload{}, false
 	}
-	return upload{name: sanitizeName(part.FileName()), contentType: contentType, data: data.Bytes()}, true
+	return upload{name: name, contentType: contentType, data: data.Bytes()}, true
 }
 
 // sanitizeName keeps only the base name; an unusable name falls back to

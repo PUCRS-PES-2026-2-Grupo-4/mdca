@@ -303,16 +303,47 @@ func TestCreateAttachmentRejectsUnrecognizedBinary(t *testing.T) {
 	}
 }
 
-func TestCreateAttachmentStoresDetectedType(t *testing.T) {
-	// The stored type comes from the content, not from the part header.
-	png := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D}
+func TestCreateAttachmentMatchesExtensionCaseInsensitively(t *testing.T) {
+	jpg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01}
 	cases := []struct {
-		name, contentType, want string
-		data                    []byte
+		filename, contentType, wantExt string
+		data                           []byte
 	}{
-		{"pdf without header", "", "application/pdf", pdfPart("").data},
-		{"pdf as octet-stream", "application/octet-stream", "application/pdf", pdfPart("").data},
-		{"png as jpeg", "image/jpeg", "image/png", png},
+		{"doc.PDF", "application/pdf", ".pdf", pdfPart("").data},
+		{"foto.jpeg", "image/jpeg", ".jpeg", jpg},
+	}
+	for _, tc := range cases {
+		t.Run(tc.filename, func(t *testing.T) {
+			store := newFakeStore()
+			r := newTestRouter(store)
+
+			rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{
+				{field: "file", filename: tc.filename, contentType: tc.contentType, data: tc.data},
+			})
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("got %d, want 201 (body %s)", rec.Code, rec.Body)
+			}
+			got := store.forTransaction(87)
+			if len(got) != 1 || got[0].Name != tc.filename || !strings.HasSuffix(*got[0].ObjectKey, tc.wantExt) {
+				t.Fatalf("persisted %+v (key %s)", got, *got[0].ObjectKey)
+			}
+		})
+	}
+}
+
+func TestCreateAttachmentRejectsWrongExtension(t *testing.T) {
+	// The name's extension must match the sniffed type, whatever the part declares.
+	pdfZip := append([]byte("%PDF-1.4\n"), []byte("PK\x03\x04\x14\x00\x00\x00")...)
+	jpg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01}
+	cases := []struct {
+		name, filename, contentType string
+		data                        []byte
+	}{
+		{"pdf+zip named zip", "nota.zip", "application/zip", pdfZip},
+		{"jpeg named png", "foto.png", "image/png", jpg},
+		{"pdf named jpg", "nota.jpg", "image/jpeg", pdfPart("").data},
+		{"no extension", "nota", "application/pdf", pdfPart("").data},
+		{"no name", "", "application/pdf", pdfPart("").data},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -321,7 +352,40 @@ func TestCreateAttachmentStoresDetectedType(t *testing.T) {
 			r := newTestRouterWith(store, objects)
 
 			rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{
-				{field: "file", filename: "arquivo", contentType: tc.contentType, data: tc.data},
+				{field: "file", filename: tc.filename, contentType: tc.contentType, data: tc.data},
+			})
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("got %d, want 400 (body %s)", rec.Code, rec.Body)
+			}
+			if got := errorBody(t, rec); got != msgWrongExtension {
+				t.Fatalf("error %q, want %q", got, msgWrongExtension)
+			}
+			if len(store.forTransaction(87)) != 0 || len(objects.objects) != 0 {
+				t.Fatal("nothing must be persisted or stored")
+			}
+		})
+	}
+}
+
+func TestCreateAttachmentStoresDetectedType(t *testing.T) {
+	// The stored type comes from the content, not from the part header.
+	png := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D}
+	cases := []struct {
+		name, filename, contentType, want string
+		data                              []byte
+	}{
+		{"pdf without header", "nota.pdf", "", "application/pdf", pdfPart("").data},
+		{"pdf as octet-stream", "nota.pdf", "application/octet-stream", "application/pdf", pdfPart("").data},
+		{"png as jpeg", "foto.png", "image/jpeg", "image/png", png},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			objects := newFakeObjects()
+			r := newTestRouterWith(store, objects)
+
+			rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{
+				{field: "file", filename: tc.filename, contentType: tc.contentType, data: tc.data},
 			})
 			if rec.Code != http.StatusCreated {
 				t.Fatalf("got %d, want 201 (body %s)", rec.Code, rec.Body)
@@ -446,7 +510,7 @@ func TestCreateAttachmentSanitizesName(t *testing.T) {
 	}{
 		{"nota.pdf", "nota.pdf"},
 		{"/pasta/tmp/nota.pdf", "nota.pdf"},
-		{"", "arquivo"},
+		{" nota.pdf ", "nota.pdf"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.filename, func(t *testing.T) {
