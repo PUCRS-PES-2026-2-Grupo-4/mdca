@@ -79,16 +79,14 @@ git commit -m "adicionei coisas"                    # sem tipo nem escopo
 
 ## CI/CD
 
-O pipeline é definido em `.github/workflows/docker-image.yml` e opera em 4 etapas:
+O pipeline é definido em `.github/workflows/ci-cd.yml` e opera em 4 etapas:
 
 1. **Detecção de mudanças** — Identifica quais serviços foram alterados via análise de paths
 2. **Build de teste** — Compila a imagem Docker dos serviços alterados **sem fazer push** (valida que o Dockerfile funciona)
 3. **Release Please** — Cria/atualiza automaticamente um PR de release com changelog e bump de versão para cada serviço alterado
-4. **Publicação** — Ao aprovar/mergear o PR de release, faz build e push da imagem para o Docker Hub com tags semver:
-   - `1.2.3` (versão completa)
-   - `1.2` (major.minor)
-   - `1` (major)
-   - `latest`
+4. **Deploy do frontend** — Ao mergear o PR de release, publica o frontend no Cloudflare Pages
+
+O backend é implantado por `.github/workflows/deploy-backend.yml`, ao fim do CI/CD na `main`: build da imagem, push no Artifact Registry, migrações e deploy no Cloud Run. Configuração completa em [INSTALL.md](INSTALL.md).
 
 ### Versionamento
 
