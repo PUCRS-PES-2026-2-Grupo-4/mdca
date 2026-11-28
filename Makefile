@@ -29,7 +29,7 @@
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up up\:prod down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management db-shell dbconsole reset-database swagger-auth clean
+        up up\:prod down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management db-shell reset-database swagger-auth clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -54,8 +54,14 @@ install-python:
 
 # ──── Docker Compose ───────────────────────
 
+# prod/.env só existe no servidor de produção (make up:prod exige). Os alvos de dev usam o
+# mesmo projeto Compose da prod: recusa antes de chamar o Compose. O `docker compose run`
+# recria as dependências com a config de dev (ex.: db com a porta 5432 exposta).
+GUARDA_DEV = @test ! -f prod/.env || { echo "prod/.env existe (servidor de produção): $@ recusado; em dev, remova ou renomeie prod/.env"; exit 1; }
+
 ## Build and start all containers in detached mode
 up:
+	$(GUARDA_DEV)
 	docker compose up --build -d
 
 ## Build and start the single-server production stack (see INSTALL.md)
@@ -70,6 +76,7 @@ up\:prod:
 
 ## Stop and remove containers, networks
 down:
+	$(GUARDA_DEV)
 	docker compose down
 
 ## Build (or rebuild) images without starting containers
@@ -89,36 +96,42 @@ ps:
 
 ## Apply pending financial-service migrations
 migrate:
+	$(GUARDA_DEV)
 	docker compose run --rm financial-migrate up
 
 ## Roll back the last financial-service migration group
 migrate-down:
+	$(GUARDA_DEV)
 	docker compose run --rm financial-migrate down
 
 ## Apply pending auth-service migrations
 migrate-auth:
+	$(GUARDA_DEV)
 	docker compose run --rm auth-migrate up
 
 ## Roll back the last auth-service migration group
 migrate-auth-down:
+	$(GUARDA_DEV)
 	docker compose run --rm auth-migrate down
 
 ## Apply pending management-service migrations
 migrate-management:
+	$(GUARDA_DEV)
 	docker compose run --rm management-migrate up
 
 ## Roll back the last management-service migration
 migrate-management-down:
+	$(GUARDA_DEV)
 	docker compose run --rm management-migrate down
 
 ## Show management-service migration status
 migrate-management-status:
+	$(GUARDA_DEV)
 	docker compose run --rm management-migrate status
 
 ## Populate management-service with example data (development only)
-# prod/.env só existe no servidor de produção (make up:prod exige): recusa antes de subir o Compose.
 seed-management:
-	@test ! -f prod/.env || { echo "prod/.env existe (servidor de produção): seed-management recusado; em dev, remova ou renomeie prod/.env"; exit 1; }
+	$(GUARDA_DEV)
 	docker compose --profile seed run --rm management-seed
 
 ## Open a PostgreSQL shell using the configured Compose credentials
@@ -127,6 +140,7 @@ db-shell:
 
 ## Drop every table (all services share the public schema) and re-run all migrations
 reset-database:
+	$(GUARDA_DEV)
 	@echo "──▶ Resetting database…"
 	docker compose up -d --wait db
 	docker compose exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"'

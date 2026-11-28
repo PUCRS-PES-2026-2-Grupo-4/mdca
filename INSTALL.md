@@ -161,8 +161,10 @@ PROD="docker compose --env-file prod/.env -f docker-compose.yml -f prod/docker-c
 | Logs | `$PROD logs -f` |
 | Parar | `$PROD down` |
 | Backup do banco | `$PROD exec db pg_dump -U <POSTGRES_USER> <POSTGRES_DB> > backup.sql` |
+| Reverter a última migração | `$PROD run --rm <financial-migrate\|auth-migrate\|management-migrate> down` |
 
 - Faça backup também do volume `storage_data` (anexos).
+- Com `prod/.env` presente, o `make` recusa os alvos de dev, que usam o mesmo projeto Compose da produção: `up`, `down`, `restart`, `reset-database`, `seed-management`, `migrate`, `migrate-auth`, `migrate-management` (e os `-down`), `migrate-management-status`. Use o `$PROD` da tabela. `logs`, `ps`, `db-shell` e `build` continuam liberados.
 - Não rode o seed em produção. `make seed-management` recusa rodar quando `prod/.env` existe, e o `management-seed` do `$PROD` usa `APP_ENV=production`, que bloqueia o seed antes de conectar no banco, e não depende de nenhum serviço, então não roda migrações.
 - `prod/.env` define `APP_ENV=production`, que também bloqueia o seed sem o override de prod. Num servidor já configurado, acrescente essa linha ao `prod/.env`.
 
