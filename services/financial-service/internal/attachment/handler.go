@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"mime"
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
@@ -200,7 +199,9 @@ func (h *Handler) readUpload(c *gin.Context) (upload, bool) {
 }
 
 // validateFile sniffs the first bytes, then enforces the 5 MB cap. The type
-// check runs before the size check, like the mock.
+// check runs before the size check, like the mock. The type comes only from
+// the content: the part's declared Content-Type is ignored, so unrecognized
+// binaries (application/octet-stream) are rejected.
 func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 	buf := make([]byte, sniffSize)
 	n, err := io.ReadFull(part, buf)
@@ -209,12 +210,6 @@ func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 		return upload{}, false
 	}
 	contentType := http.DetectContentType(buf[:n])
-	if contentType == "application/octet-stream" {
-		contentType = part.Header.Get("Content-Type")
-	}
-	if mediaType, _, mErr := mime.ParseMediaType(contentType); mErr == nil {
-		contentType = mediaType
-	}
 	if _, ok := acceptedContentTypes[contentType]; !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msgUnsupportedType})
 		return upload{}, false

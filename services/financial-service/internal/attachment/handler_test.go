@@ -269,18 +269,71 @@ func TestCreateAttachmentPNGAndJPG(t *testing.T) {
 	}
 }
 
-func TestCreateAttachmentFallsBackToHeaderType(t *testing.T) {
-	store := newFakeStore()
-	r := newTestRouter(store)
+func TestCreateAttachmentRejectsUnrecognizedBinary(t *testing.T) {
+	// Content that sniffs as application/octet-stream is rejected whatever
+	// the part declares.
+	cases := []struct {
+		name, filename, contentType string
+		data                        []byte
+	}{
+		{"PE as pdf", "nota.pdf", "application/pdf", []byte("MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00\xff\xff")},
+		{"ELF as png", "foto.png", "image/png", []byte("\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00")},
+		{"raw bytes as jpeg", "foto.jpg", "image/jpeg", []byte{0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07}},
+		{"PDF header not at offset 0", "nota.pdf", "application/pdf", []byte("\x00\x01%PDF-1.4 conteúdo")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			objects := newFakeObjects()
+			r := newTestRouterWith(store, objects)
 
-	// Unsniffable binary content → application/octet-stream → the part's
-	// declared Content-Type decides.
-	data := []byte{0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07}
-	rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{
-		{field: "file", filename: "binario.pdf", contentType: "application/pdf", data: data},
-	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("got %d, body %s", rec.Code, rec.Body)
+			rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{
+				{field: "file", filename: tc.filename, contentType: tc.contentType, data: tc.data},
+			})
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("got %d, want 400 (body %s)", rec.Code, rec.Body)
+			}
+			if got := errorBody(t, rec); got != msgUnsupportedType {
+				t.Fatalf("error %q, want %q", got, msgUnsupportedType)
+			}
+			if len(store.forTransaction(87)) != 0 || len(objects.objects) != 0 {
+				t.Fatal("nothing must be persisted or stored")
+			}
+		})
+	}
+}
+
+func TestCreateAttachmentStoresDetectedType(t *testing.T) {
+	// The stored type comes from the content, not from the part header.
+	png := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D}
+	cases := []struct {
+		name, contentType, want string
+		data                    []byte
+	}{
+		{"pdf without header", "", "application/pdf", pdfPart("").data},
+		{"pdf as octet-stream", "application/octet-stream", "application/pdf", pdfPart("").data},
+		{"png as jpeg", "image/jpeg", "image/png", png},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			objects := newFakeObjects()
+			r := newTestRouterWith(store, objects)
+
+			rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{
+				{field: "file", filename: "arquivo", contentType: tc.contentType, data: tc.data},
+			})
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("got %d, want 201 (body %s)", rec.Code, rec.Body)
+			}
+			got := store.forTransaction(87)
+			if len(got) != 1 || got[0].ObjectKey == nil {
+				t.Fatalf("persisted %+v", got)
+			}
+			if *got[0].ContentType != tc.want || objects.types[*got[0].ObjectKey] != tc.want {
+				t.Fatalf("type %s / %s, want %s", *got[0].ContentType, objects.types[*got[0].ObjectKey], tc.want)
+			}
+		})
 	}
 }
 
