@@ -21,6 +21,14 @@ HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
 // Sem `globals` no Vitest, o Testing Library não desmonta sozinho entre os testes.
 afterEach(cleanup)
 
+/**
+ * Espera da 1ª carga de uma tela (`findBy*(…, {}, CARREGAMENTO)`). No 1º teste de cada arquivo
+ * o worker está frio e, com a suíte em paralelo, render + fetch passam de 1 s, o padrão.
+ * Espere por texto ou rótulo e só depois consulte o papel: cada `*ByRole` na tela inteira
+ * custa centenas de ms no jsdom, e o `findByRole` o repete a cada mudança do DOM.
+ */
+export const CARREGAMENTO = { timeout: 5000 }
+
 /** Renderiza com o TanStack Query (sem novas tentativas) e os toasts, como no `main.tsx`. */
 export function renderizar(elemento: ReactElement) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })

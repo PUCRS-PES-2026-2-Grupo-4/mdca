@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { renderizar } from '../../../test/dom.tsx'
+import { CARREGAMENTO, renderizar } from '../../../test/dom.tsx'
 import { VisaoGeral } from './index.tsx'
 
 // A tela só usa o roteador para os links "Ver todos" e o clique nos gráficos: aqui basta um <a>.
@@ -24,7 +24,7 @@ describe('Visão geral: detalhe ao clicar num lançamento', () => {
   it('o clique em "Últimos lançamentos" abre o detalhe, que busca os anexos', async () => {
     const usuario = userEvent.setup()
     renderizar(<VisaoGeral hoje="2026-08-25" />)
-    const ultimos = within(await screen.findByRole('list', { name: 'Últimos lançamentos' }))
+    const ultimos = within(await screen.findByLabelText('Últimos lançamentos', {}, CARREGAMENTO))
     const linha = ultimos.getByRole('button', { name: 'Contrato Dev — Sprint 14' })
     expect(linha.getAttribute('aria-haspopup')).toBe('dialog')
 
@@ -39,7 +39,7 @@ describe('Visão geral: detalhe ao clicar num lançamento', () => {
   it('Enter num item de "Próximos vencimentos" abre o detalhe', async () => {
     const usuario = userEvent.setup()
     renderizar(<VisaoGeral hoje="2026-08-25" />)
-    const vencimentos = within(await screen.findByRole('list', { name: 'Próximos vencimentos' }))
+    const vencimentos = within(await screen.findByLabelText('Próximos vencimentos', {}, CARREGAMENTO))
     vencimentos.getByRole('button', { name: 'Folha de pagamento — Agosto' }).focus()
 
     await usuario.keyboard('{Enter}')

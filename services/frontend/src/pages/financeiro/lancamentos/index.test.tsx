@@ -2,7 +2,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { renderizar } from '../../../test/dom.tsx'
+import { CARREGAMENTO, renderizar } from '../../../test/dom.tsx'
 import { FinanceiroLancamentos } from './index.tsx'
 
 /** O `<dialog>` de um modal da tela, aberto ou não, pelo título. */
@@ -12,8 +12,9 @@ function modal(titulo: string): HTMLDialogElement {
 
 async function abrirTela() {
   renderizar(<FinanceiroLancamentos inicial={{}} hoje="2026-08-25" />)
+  await screen.findByText('Contrato Dev — Sprint 14', {}, CARREGAMENTO)
 
-  return screen.findByRole('button', { name: 'Contrato Dev — Sprint 14' })
+  return screen.getByRole('button', { name: 'Contrato Dev — Sprint 14' })
 }
 
 describe('Lançamentos: detalhe ao clicar na linha', () => {

@@ -2,7 +2,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { renderizar } from '../../../test/dom.tsx'
+import { CARREGAMENTO, renderizar } from '../../../test/dom.tsx'
 import PendenciasPage from './index.tsx'
 
 function detalhe(): HTMLDialogElement {
@@ -11,8 +11,9 @@ function detalhe(): HTMLDialogElement {
 
 async function abrirTela() {
   renderizar(<PendenciasPage />)
+  await screen.findByText('Folha de pagamento — Agosto', {}, CARREGAMENTO)
 
-  return screen.findByRole('button', { name: 'Folha de pagamento — Agosto' })
+  return screen.getByRole('button', { name: 'Folha de pagamento — Agosto' })
 }
 
 describe('Pendências: detalhe ao clicar na linha', () => {
