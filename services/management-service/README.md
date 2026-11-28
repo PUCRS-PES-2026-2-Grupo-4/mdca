@@ -32,7 +32,7 @@ Camadas (orientadas a domínio):
 - **Transações**: `get_cursor()` gerencia commit/rollback automaticamente.
 - **Autenticação**: o Bearer token é validado no auth-service (`GET /api/v1/me`), seguindo o
   financeiro. Toda rota, exceto `/health` (sem Bearer após #271), exige usuário `active` com perfil `management`
-  ou `admin`; `GET /projetos/` aceita também `finance` (usada pelo financeiro após #264). Token inválido retorna 401, usuário inativo ou
+  ou `admin`; `GET /projetos/` aceita também `finance` (usada pelo financeiro após #264). Token ausente, malformado (esquema diferente de `Bearer`, vazio ou com espaços) ou recusado pelo auth retorna 401 com `WWW-Authenticate: Bearer`, usuário inativo ou
   sem perfil retorna 403 e falha do auth retorna 503. O usuário validado é registrado como autor na
   auditoria, na mesma transação da alteração.
 - **Exceções**: `ManagementServiceError` (400/404/409/422/500) mapeadas no `main.py` para `{ "error": "mensagem" }`, o formato do contrato; erros internos nunca expõem detalhes do banco.

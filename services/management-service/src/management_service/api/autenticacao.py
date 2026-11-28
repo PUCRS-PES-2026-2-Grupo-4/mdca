@@ -9,7 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from management_service.core.config import settings
 from pydantic import BaseModel, ConfigDict, Field
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
 class User(BaseModel):
     """User returned by auth-service; malformed responses must not authorize access."""
@@ -51,6 +51,7 @@ class AuthService:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Token recusado pelo serviço de autenticação.",
+                headers={"WWW-Authenticate": "Bearer"},
             )
         
         if response.status_code != status.HTTP_200_OK:
@@ -69,9 +70,19 @@ auth_service = AuthService(base_url=settings.auth_serv_url)
 #     yield
 #     await auth_service.stop()
 
-async def verificar_usuario(credentials: HTTPAuthorizationCredentials = Depends(security)) -> User:
+async def verificar_usuario(
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+) -> User:
     """Validates the token in auth-service; like the financial-service, only `active` users pass."""
-    token = credentials.credentials
+    # Like the financial-service: no header, non-Bearer scheme or blank token is 401 before auth-service.
+    # HTTPBearer keeps the whitespace after "Bearer ", so a token with spaces ("abc def") is refused too.
+    token = credentials.credentials if credentials else ""
+    if token.split() != [token]:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token de acesso ausente ou inválido.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     user_payload = await auth_service.validate_token(token)
     user = User.model_validate(user_payload)
     if user.status != "active":

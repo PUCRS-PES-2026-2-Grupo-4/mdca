@@ -92,7 +92,6 @@ def test_auditoria_sem_token_valido_nao_chega_ao_servico(
     cursor.assert_not_called()
 
 
-@pytest.mark.xfail(reason="#290", strict=True, raises=AssertionError)
 @pytest.mark.parametrize("authorization", NO_TOKEN)
 @pytest.mark.parametrize("query", ["", "?domain=financeiro"])
 def test_auditoria_sem_token_valido_responde_401(
@@ -101,7 +100,7 @@ def test_auditoria_sem_token_valido_responde_401(
     headers = {"Authorization": authorization} if authorization is not None else {}
     with patch(SEARCH), patch(CURSOR):
         result = unauthenticated_client.get(f"{PATH}{query}", headers=headers)
-    assert result.status_code == 401
+    assert (result.status_code, result.json()) == (401, {"error": "Token de acesso ausente ou inválido."})
 
 
 @pytest.mark.parametrize(

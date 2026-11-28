@@ -23,8 +23,8 @@ DELETE_PATH = "/financiadores/12345678000190?reason=teste"
 DELETE_SERVICE = "management_service.api.projetos.FinanciadorService.deletar_financiador"
 USER = {"id": 7, "username": "gestao", "email": "gestao@mdca.org", "roles": ["management"], "status": "active"}
 AuthBackend = Callable[[Callable[[httpx.Request], httpx.Response]], None]
-XFAIL_290 = pytest.mark.xfail(reason="#290", strict=True, raises=AssertionError)
 NO_TOKEN = [None, "", "Basic abc", "Bearer", "Bearer "]
+SEM_TOKEN = {"error": "Token de acesso ausente ou inválido."}
 INATIVO = {"error": "Usuário inativo ou bloqueado."}
 SEM_PERFIL = {"error": "Usuário sem permissão para esta operação."}
 # /health fica fora: o PR de #265 o libera do Bearer.
@@ -34,7 +34,7 @@ ROTAS = sorted(
     if isinstance(route, APIRoute) and route.path != "/health"
     for method in route.methods
 )
-# Pass HTTPBearer today: the credentials reach auth-service (#290).
+# HTTPBearer accepts these; verificar_usuario refuses them before auth-service.
 SPACED_TOKEN = ["Bearer    ", "Bearer abc def"]
 
 
@@ -62,9 +62,7 @@ def _delete_with(client: TestClient, authorization: str | None) -> tuple[httpx.R
         return client.delete(DELETE_PATH, headers=headers), validate, delete
 
 
-@pytest.mark.parametrize(
-    "authorization", [*NO_TOKEN, *(pytest.param(value, marks=XFAIL_290) for value in SPACED_TOKEN)],
-)
+@pytest.mark.parametrize("authorization", [*NO_TOKEN, *SPACED_TOKEN])
 def test_token_ausente_ou_malformado_nao_executa_escrita(
     unauthenticated_client: TestClient, authorization: str | None,
 ) -> None:
@@ -74,13 +72,13 @@ def test_token_ausente_ou_malformado_nao_executa_escrita(
     assert isinstance(result.json()["error"], str)
 
 
-@XFAIL_290
 @pytest.mark.parametrize("authorization", [*NO_TOKEN, *SPACED_TOKEN])
 def test_token_ausente_ou_malformado_responde_401(
     unauthenticated_client: TestClient, authorization: str | None,
 ) -> None:
     result, _, _ = _delete_with(unauthenticated_client, authorization)
-    assert result.status_code == 401
+    assert (result.status_code, result.json()) == (401, SEM_TOKEN)
+    assert result.headers["WWW-Authenticate"] == "Bearer"
 
 
 @pytest.mark.parametrize("roles", [["management"], ["admin"], ["finance", "management"]])
@@ -244,6 +242,7 @@ def test_rejeicao_do_auth_nao_executa_escrita(
     with patch(DELETE_SERVICE) as delete:
         result = client.delete(DELETE_PATH, headers={"Authorization": "Bearer token"})
     assert result.status_code == (401 if status == 401 else 503)
+    assert result.headers.get("WWW-Authenticate") == ("Bearer" if status == 401 else None)
     assert "segredo" not in result.text
     delete.assert_not_called()
 
@@ -316,14 +315,14 @@ def test_todos_os_metodos_de_escrita_exigem_autenticacao(
     write.assert_not_called()
 
 
-@XFAIL_290
 @pytest.mark.parametrize(
     ("method", "path", "payload"), [("GET", "/projetos/", None), *(write[:3] for write in WRITES)],
 )
 def test_rota_sem_token_responde_401(
     unauthenticated_client: TestClient, method: str, path: str, payload: Any,
 ) -> None:
-    assert unauthenticated_client.request(method, path, json=payload).status_code == 401
+    result = unauthenticated_client.request(method, path, json=payload)
+    assert (result.status_code, result.json()) == (401, SEM_TOKEN)
 
 
 def test_leitura_exige_token_e_preflight_nao(unauthenticated_client: TestClient) -> None:

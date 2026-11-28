@@ -73,8 +73,8 @@ STATUS_POR_CODIGO = {
 MENSAGEM_ERRO_INTERNO = "Erro interno do servidor."
 
 
-def _erro(status_code: int, mensagem: str) -> JSONResponse:
-    return JSONResponse(status_code=status_code, content={"error": mensagem})
+def _erro(status_code: int, mensagem: str, headers: dict[str, str] | None = None) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content={"error": mensagem}, headers=headers)
 
 
 def _mensagem_de_validacao(exc: RequestValidationError) -> str:
@@ -102,7 +102,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-    return _erro(exc.status_code, str(exc.detail))
+    return _erro(exc.status_code, str(exc.detail), exc.headers)
 
 
 @app.exception_handler(Exception)
