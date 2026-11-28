@@ -16,16 +16,15 @@ import {
   VARIANTES_POR_STATUS,
 } from './apresentacao.ts'
 
-/** O lançamento clicado na lista; `null` fecha o detalhe. */
 type Props = { onClose: () => void } & (
   | {
-      /** A lista de Lançamentos traz o lançamento completo: o detalhe abre com ele. */
+      /** O lançamento clicado; `null` fecha o detalhe. A lista de Lançamentos traz o completo: abre com ele. */
       lancamento: Lancamento | null
       /** `dataUpdatedAt` da busca da lista: diz se o lançamento dela ainda vale. */
       atualizadoEm: number
     }
   | {
-      /** Visão geral e Pendências só têm o resumo: o detalhe busca o resto. */
+      /** O lançamento clicado; `null` fecha o detalhe. Visão geral e Pendências só têm o resumo: busca o resto. */
       lancamento: LancamentoResumido | null
       atualizadoEm?: undefined
     }
@@ -77,7 +76,7 @@ function Conteudo({ id, inicial }: { id: number; inicial?: Inicial }) {
 
   if (isPending) {
     return (
-      <div className="flex flex-col gap-3" aria-busy="true" aria-label="Carregando o lançamento">
+      <div className="flex flex-col gap-3" role="status" aria-busy="true" aria-label="Carregando o lançamento">
         <div className="skeleton h-6 w-2/3" />
         <div className="skeleton h-24 w-full" />
         <div className="skeleton h-20 w-full" />

@@ -72,6 +72,26 @@ describe('DetalheDoLancamento', () => {
     expect(await dialogo.findByText('Contrato Dev — Sprint 14')).toBeTruthy()
   })
 
+  it('só com o resumo, busca o detalhe e mostra o erro se ele não existe mais', async () => {
+    const { lancamentos } = await listarLancamentos({ mes: '2026-08' })
+    armarFalha({
+      metodo: 'GET',
+      caminho: '/transactions/:id',
+      status: 404,
+      mensagem: 'Lançamento não encontrado.',
+      vezes: 1,
+    })
+    // Sem `atualizadoEm`: é o caminho da Visão geral e das Pendências, sem initialData.
+    renderizar(<DetalheDoLancamento lancamento={lancamentos.find((item) => item.id === 91)!} onClose={vi.fn()} />)
+    const dialogo = within(screen.getByRole('dialog'))
+
+    expect(dialogo.getByRole('status', { name: 'Carregando o lançamento' })).toBeTruthy()
+    const alerta = await dialogo.findByRole('alert')
+    expect(within(alerta).getByText('Não foi possível carregar o lançamento')).toBeTruthy()
+    expect(within(alerta).getByText('Lançamento não encontrado.')).toBeTruthy()
+    expect(dialogo.queryByText('Contrato Dev — Sprint 14')).toBeNull()
+  })
+
   it('fecha pelo botão ✕ e pelo evento close do dialog (o do Esc; o jsdom não implementa a tecla)', async () => {
     const { onClose, dialogo } = await abrir(91)
 
