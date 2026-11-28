@@ -59,9 +59,14 @@ up:
 	docker compose up --build -d
 
 ## Build and start the single-server production stack (see INSTALL.md)
+# CADDY_TLS=cloudflare (prod/.env) precisa do Caddy com o módulo DNS: inclui o override.
+PROD_CADDY_TLS = $(shell sed -n 's/^CADDY_TLS=//p' prod/.env 2>/dev/null | tr -d '"'"'"' ')
+
 up\:prod:
 	@test -f prod/.env || { echo "prod/.env não existe: cp prod/.env.example prod/.env e preencha"; exit 1; }
-	docker compose --env-file prod/.env -f docker-compose.yml -f prod/docker-compose.prod.yml up --build -d
+	@case "$(or $(PROD_CADDY_TLS),acme)" in acme|internal|cloudflare) ;; *) echo "CADDY_TLS inválido em prod/.env: use acme, internal ou cloudflare"; exit 1;; esac
+	docker compose --env-file prod/.env -f docker-compose.yml -f prod/docker-compose.prod.yml \
+		$(if $(filter cloudflare,$(PROD_CADDY_TLS)),-f prod/docker-compose.caddy-cloudflare.yml) up --build -d
 
 ## Stop and remove containers, networks
 down:

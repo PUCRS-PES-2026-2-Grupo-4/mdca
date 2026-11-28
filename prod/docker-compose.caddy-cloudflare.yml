@@ -1,0 +1,7 @@
+# Incluído pelo `make up:prod` quando CADDY_TLS=cloudflare em prod/.env.
+services:
+  caddy:
+    image: mdca-caddy-cloudflare
+    build: ./prod/caddy-cloudflare
+    environment:
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?defina CLOUDFLARE_API_TOKEN em prod/.env}

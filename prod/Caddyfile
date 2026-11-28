@@ -1,5 +1,24 @@
-# HTTPS automático (Let's Encrypt) para os dois domínios de prod/.env.
+# HTTPS para os dois domínios de prod/.env. CADDY_TLS escolhe como o certificado é emitido
+# (INSTALL.md, seção 2.3): acme (padrão), internal ou cloudflare.
+(acme) {
+	# Let's Encrypt via HTTP-01/TLS-ALPN-01: exige IP público com 80/443 abertas.
+}
+
+(internal) {
+	tls internal
+}
+
+(cloudflare) {
+	# DNS-01: exige a imagem de prod/caddy-cloudflare (o Makefile inclui o override).
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+		# O resolver local (ex.: MagicDNS do Tailscale) pode não enxergar o TXT do desafio.
+		resolvers 1.1.1.1
+	}
+}
+
 {$APP_DOMAIN} {
+	import {$CADDY_TLS:acme}
 	reverse_proxy frontend:3000 {
 		# O `vite preview` recusa Host desconhecido ("Blocked request. This host is not allowed").
 		header_up Host localhost
@@ -7,5 +26,6 @@
 }
 
 {$FILES_DOMAIN} {
+	import {$CADDY_TLS:acme}
 	reverse_proxy storage:9000
 }

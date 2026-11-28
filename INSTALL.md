@@ -55,12 +55,13 @@ O ambiente local não precisa de arquivo de variáveis: os padrões ficam em `do
 
 - As portas internas (banco, storage, APIs, front) ficam fechadas.
 - Os segredos vêm de `prod/.env`. Sem um segredo obrigatório, a subida falha.
-- O Caddy (`prod/Caddyfile`) atende as portas 80 e 443, com HTTPS automático (Let's Encrypt).
+- O Caddy (`prod/Caddyfile`) atende as portas 80 e 443, com HTTPS automático (modo de certificado na [seção 2.3](#23-certificado-https)).
 
 | Arquivo | Versionado | Conteúdo |
 |---|---|---|
 | `prod/docker-compose.prod.yml` | Sim | Override do Compose |
-| `prod/Caddyfile` | Sim | Proxy reverso: `APP_DOMAIN` → front, `FILES_DOMAIN` → storage |
+| `prod/Caddyfile` | Sim | Proxy reverso: `APP_DOMAIN` → front, `FILES_DOMAIN` → storage; TLS conforme `CADDY_TLS` |
+| `prod/docker-compose.caddy-cloudflare.yml`, `prod/caddy-cloudflare/` | Sim | Caddy com o módulo DNS da Cloudflare; o `make up:prod` inclui só com `CADDY_TLS=cloudflare` |
 | `prod/.env.example` | Sim | Modelo de variáveis, sem segredos |
 | `prod/.env` | **Não** (`.gitignore`) | Seus valores reais |
 
@@ -68,7 +69,7 @@ O ambiente local não precisa de arquivo de variáveis: os padrões ficam em `do
 
 - Linux com Docker Engine e Compose **≥ 2.24.4** (necessário para `!reset`), `make` e Git. Mínimo sugerido: 2 vCPU, 4 GB RAM.
 - Dois domínios apontando (registro A/AAAA) para o servidor: um para a aplicação (`app.exemplo.org`) e um para os anexos (`arquivos.exemplo.org`).
-- Portas 80 e 443 abertas no firewall. Nenhuma outra porta precisa ficar aberta.
+- Caminho padrão (`CADDY_TLS=acme`): **IP público**, com as portas 80 e 443 abertas para a internet. Nenhuma outra porta precisa ficar aberta. Com IP de tailnet, LAN ou VPN, veja a [seção 2.3](#23-certificado-https).
 
 ### 2.2 Instalar
 
@@ -79,9 +80,76 @@ nano prod/.env               # preencha domínios, senhas e segredos (openssl ra
 make up:prod
 ```
 
-Na primeira subida, o Caddy emite os certificados. Para isso, o DNS já precisa apontar para o servidor. Depois, abra `https://<APP_DOMAIN>` e entre com `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+Na primeira subida, o Caddy emite os certificados. Para isso, o DNS já precisa apontar para o servidor e o modo de `CADDY_TLS` precisa servir para o IP dele ([seção 2.3](#23-certificado-https)). Depois, abra `https://<APP_DOMAIN>` e entre com `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 
-### 2.3 Operar
+### 2.3 Certificado HTTPS
+
+`CADDY_TLS` em `prod/.env` escolhe como o Caddy obtém o certificado. Os **dois** domínios precisam de certificado, porque o link de anexo redireciona para `https://<FILES_DOMAIN>`. Sem certificado, a porta 443 falha no handshake e a 80 só redireciona para HTTPS: a aplicação fica inacessível.
+
+| `CADDY_TLS` | IP do servidor | Certificado |
+|---|---|---|
+| `acme` (padrão) | Público, 80/443 abertas | Let's Encrypt via HTTP-01/TLS-ALPN-01 |
+| `cloudflare` | Não público (tailnet, LAN, VPN), DNS na Cloudflare | Let's Encrypt via DNS-01, válido sem expor portas |
+| `internal` | Não público, sem API de DNS, ou só teste | CA própria do Caddy; o navegador avisa até confiar no root |
+
+Com IP privado (RFC 1918) ou de CGNAT (`100.64.0.0/10`, faixa do Tailscale), a Let's Encrypt recusa o modo `acme` antes de tentar conectar: `no valid A records found for <domínio>`.
+
+<details>
+<summary><b>A — IP público (<code>CADDY_TLS=acme</code>)</b></summary>
+
+1. Aponte os dois domínios para o IP público do servidor.
+2. Deixe `CADDY_TLS=acme` em `prod/.env` (ou omita a variável).
+3. `make up:prod`.
+
+</details>
+
+<details>
+<summary><b>B — IP não público com DNS na Cloudflare (<code>CADDY_TLS=cloudflare</code>)</b></summary>
+
+1. **Cloudflare → My Profile → API Tokens → Create Token → Custom token**: permissão *Zone → DNS → Edit*, com *Zone Resources* restrito à zona do domínio.
+2. Deixe os registros dos dois domínios como **DNS only** (nuvem cinza). O proxy da Cloudflare não alcança IP de tailnet ou LAN.
+3. Em `prod/.env`: `CADDY_TLS=cloudflare` e `CLOUDFLARE_API_TOKEN=<token>`.
+4. `make up:prod`. O comando inclui `prod/docker-compose.caddy-cloudflare.yml` e faz o build do Caddy 2.11.9 com `caddy-dns/cloudflare` v0.2.4. O primeiro build leva alguns minutos e precisa de internet.
+
+- O Caddy confere o registro TXT do desafio em `1.1.1.1`, porque o resolver local (ex.: MagicDNS do Tailscale, `100.100.100.100`) pode não enxergar o registro.
+- Não validado com certificado real: a validação deste guia não teve um token da Cloudflare. O build da imagem e a configuração gerada (desafio DNS nos dois domínios) foram conferidos.
+- Servidor numa VM atrás de outro host: veja a nota de rede abaixo.
+
+</details>
+
+<details>
+<summary><b>C — IP não público, CA própria (<code>CADDY_TLS=internal</code>)</b></summary>
+
+1. Em `prod/.env`: `CADDY_TLS=internal`.
+2. `make up:prod`.
+3. Para os clientes confiarem, instale o root da CA no sistema ou no navegador:
+   ```bash
+   docker compose --env-file prod/.env -f docker-compose.yml -f prod/docker-compose.prod.yml \
+     exec caddy cat /data/caddy/pki/authorities/local/root.crt > mdca-root.crt
+   ```
+4. Sem instalar o root, aceite o aviso nos **dois** domínios: abra `https://<FILES_DOMAIN>/` uma vez. Sem isso, o download de anexo falha.
+
+- Servidor numa VM atrás de outro host: veja a nota de rede abaixo.
+
+</details>
+
+<details>
+<summary><b>Nota de rede (B e C) — servidor numa VM atrás de um host na tailnet</b></summary>
+
+Topologia: o DNS aponta para o IP de tailnet do host. O host repassa 80/443 para a VM, que fica na rede NAT do libvirt e não roda Tailscale. No host, com `socat` instalado:
+
+```bash
+sudo systemd-run --unit=mdca-socat-80  socat TCP-LISTEN:80,bind=<IP_TAILNET_HOST>,fork,reuseaddr  TCP:<IP_VM>:80
+sudo systemd-run --unit=mdca-socat-443 socat TCP-LISTEN:443,bind=<IP_TAILNET_HOST>,fork,reuseaddr TCP:<IP_VM>:443
+```
+
+- As unidades são transitórias: somem no reboot do host. Para persistir, use unit files ou DNAT com nftables. O DNAT conflita com as regras do libvirt para a rede NAT.
+- O Caddy vê o IP do host, não o do cliente. HTTP/3 (UDP 443) não é repassado.
+- Fixe o IP da VM com uma reserva DHCP: `virsh net-update default add ip-dhcp-host "<host mac='…' ip='…'/>" --live --config`.
+
+</details>
+
+### 2.4 Operar
 
 ```bash
 PROD="docker compose --env-file prod/.env -f docker-compose.yml -f prod/docker-compose.prod.yml"
@@ -337,5 +405,9 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 | `wrangler pages deploy`: projeto não encontrado | Projeto do Pages não criado | Etapa 3.5, passo 1 |
 | PR de release sem checks | Secret `RELEASE_PLEASE_TOKEN` ausente | Etapa 3.6 |
 | `make up:prod`: `required variable ... is missing a value` | Campo vazio em `prod/.env` | Preencha o campo indicado |
+| Log do Caddy: `no valid A records found for <domínio>` | `CADDY_TLS=acme` com IP de tailnet, LAN ou privado | `CADDY_TLS=cloudflare` ou `internal` (seção 2.3) |
+| Servidor único: 443 com `tlsv1 alert internal error`, 80 só responde `308` | O Caddy não obteve certificado | `docker compose ... logs caddy`; seção 2.3 |
+| Log do Caddy: `module not registered: dns.providers.cloudflare` | Compose rodado sem `prod/docker-compose.caddy-cloudflare.yml` | Suba com `make up:prod` |
+| `CADDY_TLS=internal`: download de anexo falha | Aviso do certificado não aceito em `FILES_DOMAIN` | Instale o root da CA ou abra `https://<FILES_DOMAIN>/` uma vez |
 | Servidor único: `Blocked request. This host is not allowed` | `prod/Caddyfile` sem `header_up Host localhost` | Restaure o arquivo do repo |
 | Login com o admin falha após trocar `ADMIN_PASSWORD` | O admin só é criado com a tabela de usuários vazia | Troque a senha pela aplicação |

@@ -40,6 +40,7 @@ services:
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?defina APP_DOMAIN em prod/.env}
       FILES_DOMAIN: ${FILES_DOMAIN:?defina FILES_DOMAIN em prod/.env}
+      CADDY_TLS: ${CADDY_TLS:-acme}
     volumes:
       - ./prod/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
