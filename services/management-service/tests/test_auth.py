@@ -1,6 +1,6 @@
 import asyncio
 import re
-from collections.abc import Callable, Generator
+from collections.abc import Awaitable, Callable, Generator
 from contextlib import asynccontextmanager
 from threading import Barrier
 from typing import Any
@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 from fastapi import Request
+from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
@@ -35,6 +36,11 @@ ROTAS = sorted(
 )
 # Pass HTTPBearer today: the credentials reach auth-service (#290).
 SPACED_TOKEN = ["Bearer    ", "Bearer abc def"]
+
+
+def _sem_banco() -> Any:
+    """A route that skips the role check fails here at once instead of waiting for the database."""
+    return patch("management_service.db.connection.get_pool", side_effect=AssertionError("rota chegou ao banco"))
 
 
 @pytest.fixture
@@ -183,7 +189,7 @@ def test_usuario_inativo_recebe_403_em_toda_rota(
     unauthenticated_client: TestClient, method: str, path: str,
 ) -> None:
     inativo = {**USER, "roles": ["admin", "management", "finance"], "status": "inactive"}
-    with patch.object(auth_service, "validate_token", return_value=inativo):
+    with patch.object(auth_service, "validate_token", return_value=inativo), _sem_banco():
         result = unauthenticated_client.request(method, path, headers={"Authorization": "Bearer token"})
     assert (result.status_code, result.json()) == (403, INATIVO)
 
@@ -196,9 +202,34 @@ def test_finance_recebe_403_fora_da_listagem_de_projetos(
 ) -> None:
     # Também cobre rotas novas: cada uma precisa declarar o perfil exigido.
     finance = {**USER, "roles": ["finance"]}
-    with patch.object(auth_service, "validate_token", return_value=finance):
+    with patch.object(auth_service, "validate_token", return_value=finance), _sem_banco():
         result = unauthenticated_client.request(method, path, headers={"Authorization": "Bearer token"})
     assert (result.status_code, result.json()) == (403, SEM_PERFIL)
+
+
+def _checagens_de_perfil(dependant: Dependant) -> list[Callable[[User], Awaitable[User]]]:
+    return [
+        check
+        for dependency in dependant.dependencies
+        for check in ([dependency.call] if getattr(dependency.call, "__name__", "") == "verificar_perfil" else [])
+        + _checagens_de_perfil(dependency)
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "route",
+    [route for route in app.routes if isinstance(route, APIRoute) and route.path != "/health"],
+    ids=lambda route: f"{sorted(route.methods)}{route.path}",
+)
+async def test_gestao_ativa_passa_na_checagem_de_perfil_de_toda_rota(route: APIRoute) -> None:
+    # Static: covers every route without auth-service, database or a mocked service.
+    checks = _checagens_de_perfil(route.dependant)
+    assert checks
+    for roles in (["management"], ["admin"]):
+        user = User.model_validate({**USER, "roles": roles})
+        for check in checks:
+            assert await check(user) is user
 
 
 @pytest.mark.parametrize(

@@ -35,10 +35,13 @@
   | Status | When |
   | ------ | ---- |
   | 400 | invalid body or query (missing field, wrong type, `dataFim` before `dataInicio`, CPF with the wrong length…) |
+  | 401 | the auth-service rejects the bearer token |
+  | 403 | user not `active`, or without the role the route requires (see §9.1); today also no or malformed bearer token (401 after #290) |
   | 404 | item or route not found |
   | 409 | duplicate (CPF already in that role, CNPJ already registered) or conflict (funder with projects) |
   | 422 | the body points to something that does not exist (funder, project), or a rule does not allow it (only educandos of the activity's project take part in it) |
   | 500 | unexpected error; the message is generic and never carries database details |
+  | 503 | the auth-service answers `/me` with a status other than 200 or 401 (auth-service down or an invalid `/me` body is still 500 until #285) |
 
 - **Enum values:**
   project `situacao`: `nao_iniciado | em_andamento | encerrado` (computed, see 1.1);
@@ -389,7 +392,7 @@ with `presenca = false` (absent).
 
 ## 7. Integration with the financial-service
 
-The `financial-service` shows project names by calling **`GET /projetos/`** with the user's bearer token
+The `financial-service` shows project names by calling **`GET /projetos/`** with the user's bearer token (after #264)
 (an active `management`, `admin` or `finance` user; every other route rejects `finance` with `403`) and
 reading `id` and `nome` from each item. That route must keep returning a plain array
 with those two fields; adding fields is safe. The financial side is owned by another team: changes there are
@@ -413,7 +416,7 @@ updating this contract first.
 
 ## 9. Open decisions
 
-1. **Authentication.** Every route except `/health` validates the bearer token with the auth-service (as the
+1. **Authentication.** Every route except `/health` (no bearer after #271) validates the bearer token with the auth-service (as the
    financial-service does) and requires an active `management` or `admin` user; `GET /projetos/` also
    accepts `finance`. Open: CORS is still `*`.
 2. **Sensitive data (LGPD).** Educandos are usually minors with health and income data; no field-level
