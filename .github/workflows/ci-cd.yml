@@ -112,7 +112,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           # The frontend is an npm workspace: the lockfile lives at the repo root.
           cache-dependency-path: package-lock.json
@@ -135,16 +135,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
-      # Per-service release outputs
-      financial-service--release_created: ${{ steps.release.outputs['services/financial-service--release_created'] }}
-      financial-service--tag_name: ${{ steps.release.outputs['services/financial-service--tag_name'] }}
-      financial-service--version: ${{ steps.release.outputs['services/financial-service--version'] }}
-      management-service--release_created: ${{ steps.release.outputs['services/management-service--release_created'] }}
-      management-service--tag_name: ${{ steps.release.outputs['services/management-service--tag_name'] }}
-      management-service--version: ${{ steps.release.outputs['services/management-service--version'] }}
-      auth-service--release_created: ${{ steps.release.outputs['services/auth-service--release_created'] }}
-      auth-service--tag_name: ${{ steps.release.outputs['services/auth-service--tag_name'] }}
-      auth-service--version: ${{ steps.release.outputs['services/auth-service--version'] }}
+      # Frontend release outputs (the backend deploys via deploy-backend.yml)
       frontend--release_created: ${{ steps.release.outputs['services/frontend--release_created'] }}
       frontend--tag_name: ${{ steps.release.outputs['services/frontend--tag_name'] }}
       frontend--version: ${{ steps.release.outputs['services/frontend--version'] }}
@@ -155,91 +146,11 @@ jobs:
         with:
           manifest-file: .release-please-manifest.json
           config-file: release-please-config.json
+          # PRs opened with GITHUB_TOKEN do not trigger workflows: with a PAT the release PR gets CI checks.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
 
   # ─────────────────────────────────────────────
-  # 4. Build & push Docker images for backend services
-  # ─────────────────────────────────────────────
-  publish-images:
-    needs: release-please
-    if: >-
-      needs.release-please.outputs.financial-service--release_created == 'true' ||
-      needs.release-please.outputs.management-service--release_created == 'true' ||
-      needs.release-please.outputs.auth-service--release_created == 'true'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - service: financial-service
-            released: ${{ needs.release-please.outputs.financial-service--release_created }}
-            version: ${{ needs.release-please.outputs.financial-service--version }}
-            tag_name: ${{ needs.release-please.outputs.financial-service--tag_name }}
-          - service: management-service
-            released: ${{ needs.release-please.outputs.management-service--release_created }}
-            version: ${{ needs.release-please.outputs.management-service--version }}
-            tag_name: ${{ needs.release-please.outputs.management-service--tag_name }}
-          - service: auth-service
-            released: ${{ needs.release-please.outputs.auth-service--release_created }}
-            version: ${{ needs.release-please.outputs.auth-service--version }}
-            tag_name: ${{ needs.release-please.outputs.auth-service--tag_name }}
-    steps:
-      - name: Checkout
-        if: ${{ matrix.released == 'true' }}
-        uses: actions/checkout@v4
-
-      - name: Check for Dockerfile
-        if: ${{ matrix.released == 'true' }}
-        id: check-dockerfile
-        run: |
-          if [ -f "services/${{ matrix.service }}/Dockerfile" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "⚠️ No Dockerfile found for ${{ matrix.service }}, skipping publish."
-          fi
-
-      - name: Log in to Docker Hub
-        if: ${{ matrix.released == 'true' && steps.check-dockerfile.outputs.exists == 'true' }}
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Set up Docker Buildx
-        if: ${{ matrix.released == 'true' && steps.check-dockerfile.outputs.exists == 'true' }}
-        uses: docker/setup-buildx-action@v3
-
-      - name: Extract Docker metadata
-        if: ${{ matrix.released == 'true' && steps.check-dockerfile.outputs.exists == 'true' }}
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ secrets.DOCKER_USERNAME }}/${{ matrix.service }}
-          tags: |
-            # Full semver: 1.2.3
-            type=semver,pattern={{version}},value=${{ matrix.tag_name }}
-            # Major.Minor: 1.2
-            type=semver,pattern={{major}}.{{minor}},value=${{ matrix.tag_name }}
-            # Major only: 1
-            type=semver,pattern={{major}},value=${{ matrix.tag_name }}
-            # Latest
-            type=raw,value=latest
-
-      - name: Build and push ${{ matrix.service }}
-        if: ${{ matrix.released == 'true' && steps.check-dockerfile.outputs.exists == 'true' }}
-        uses: docker/build-push-action@v6
-        with:
-          context: services/${{ matrix.service }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          provenance: true
-          sbom: true
-          cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
-
-  # ─────────────────────────────────────────────
-  # 5. Deploy frontend to Cloudflare Pages
+  # 4. Deploy frontend to Cloudflare Pages
   # ─────────────────────────────────────────────
   deploy-frontend:
     needs: release-please
@@ -252,7 +163,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           # The frontend is an npm workspace: the lockfile lives at the repo root.
           cache-dependency-path: package-lock.json

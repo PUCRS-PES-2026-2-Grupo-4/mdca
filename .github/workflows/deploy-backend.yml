@@ -1,0 +1,81 @@
+name: Deploy Backend
+
+# Implanta no Cloud Run a versão do .release-please-manifest.json de cada serviço,
+# depois que o CI/CD passa na main. A imagem é construída aqui e vai para o Artifact Registry.
+on:
+  workflow_run:
+    workflows: ["CI/CD"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Reimplantar e reexecutar as migrações mesmo se o Cloud Run já roda a imagem
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+      FORCE: ${{ inputs.force || false }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_CREDENTIALS }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "$GCP_REGION-docker.pkg.dev" --quiet
+
+      # Ordem fixa: management precisa da URL do auth; financial, das duas.
+      - name: Deploy auth-service
+        id: auth
+        run: bash .github/scripts/deploy-cloud-run.sh auth-service
+        env:
+          DATABASE_URL: ${{ secrets.AUTH_DATABASE_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+
+      - name: Deploy management-service
+        id: management
+        run: bash .github/scripts/deploy-cloud-run.sh management-service
+        env:
+          DATABASE_URL: ${{ secrets.MANAGEMENT_DATABASE_URL }}
+          AUTH_URL: ${{ steps.auth.outputs.url }}
+
+      - name: Deploy financial-service
+        run: bash .github/scripts/deploy-cloud-run.sh financial-service
+        env:
+          DATABASE_URL: ${{ secrets.FINANCIAL_DATABASE_URL }}
+          AUTH_URL: ${{ steps.auth.outputs.url }}
+          MANAGEMENT_URL: ${{ steps.management.outputs.url }}
+          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+          S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
+          S3_SECRET_KEY: ${{ secrets.S3_SECRET_KEY }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          S3_REGION: ${{ secrets.S3_REGION }}
