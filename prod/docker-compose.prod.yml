@@ -25,6 +25,9 @@ services:
     ports: !reset []
     environment:
       APP_ENV: production
+  management-seed:
+    environment:
+      APP_ENV: production
   financial-service:
     ports: !reset []
     environment:

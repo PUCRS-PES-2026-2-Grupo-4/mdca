@@ -163,7 +163,7 @@ PROD="docker compose --env-file prod/.env -f docker-compose.yml -f prod/docker-c
 | Backup do banco | `$PROD exec db pg_dump -U <POSTGRES_USER> <POSTGRES_DB> > backup.sql` |
 
 - Faça backup também do volume `storage_data` (anexos).
-- Não rode `make seed-management` em produção: `APP_ENV=production` bloqueia o seed.
+- Não rode o seed em produção. `make seed-management` recusa rodar quando `prod/.env` existe, e o `management-seed` do `$PROD` usa `APP_ENV=production`, que bloqueia o seed antes de conectar no banco.
 
 Os links de anexo saem como `http://<FILES_DOMAIN>/...`, porque o storage interno não usa TLS. O Caddy redireciona para HTTPS, e a assinatura continua válida, porque ela cobre o host, não o esquema. Teste um upload e um download depois da primeira subida.
 
