@@ -75,8 +75,7 @@ def test_escrita_registra_o_ator_do_token(unauthenticated_client: TestClient) ->
 
         vistos.clear()
         validate.reset_mock()
-        resposta = unauthenticated_client.delete("/financiadores/12345678000190")
-        assert resposta.status_code == 403
+        unauthenticated_client.delete("/financiadores/12345678000190")
         validate.assert_not_called()
         assert vistos == []
 

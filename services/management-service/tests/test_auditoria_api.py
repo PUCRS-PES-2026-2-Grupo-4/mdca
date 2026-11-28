@@ -13,6 +13,7 @@ SEARCH = "management_service.api.auditoria.AuditoriaService.buscar"
 CURSOR = "management_service.services.auditoria.get_cursor"
 ACTIONS = ("criado", "editado", "cancelado", "reativado", "excluido", "restaurado", "pago")
 EMPTY = {"entries": [], "count": 0, "totals": dict.fromkeys(ACTIONS, 0)}
+NO_TOKEN = [None, "", "Basic abc", "Bearer "]
 
 
 def user(*, roles: list[str] | None = None, status: str = "active") -> dict:
@@ -74,21 +75,36 @@ def test_get_da_auditoria_exige_usuario_verificado(
     search.assert_called_once()
 
 
-@pytest.mark.parametrize("authorization", [None, "", "Basic abc", "Bearer "])
+@pytest.mark.parametrize("authorization", NO_TOKEN)
 def test_auditoria_sem_token_valido_nao_chega_ao_servico(
     unauthenticated_client: TestClient, authorization: str | None,
 ) -> None:
     headers = {"Authorization": authorization} if authorization is not None else {}
-    with patch.object(auth_service, "validate_token") as validate, patch(SEARCH) as search, patch(CURSOR) as cursor:
+    with (
+        patch.object(auth_service, "validate_token", return_value=user()) as validate,
+        patch(SEARCH) as search,
+        patch(CURSOR) as cursor,
+    ):
         result = unauthenticated_client.get(PATH, headers=headers)
-    assert result.status_code == 403
     assert isinstance(result.json()["error"], str)
     validate.assert_not_called()
     search.assert_not_called()
     cursor.assert_not_called()
 
 
-@pytest.mark.xfail(reason="#272", strict=True)
+@pytest.mark.xfail(reason="#290", strict=True, raises=AssertionError)
+@pytest.mark.parametrize("authorization", NO_TOKEN)
+@pytest.mark.parametrize("query", ["", "?domain=financeiro"])
+def test_auditoria_sem_token_valido_responde_401(
+    unauthenticated_client: TestClient, authorization: str | None, query: str,
+) -> None:
+    headers = {"Authorization": authorization} if authorization is not None else {}
+    with patch(SEARCH), patch(CURSOR):
+        result = unauthenticated_client.get(f"{PATH}{query}", headers=headers)
+    assert result.status_code == 401
+
+
+@pytest.mark.xfail(reason="#272", strict=True, raises=AssertionError)
 @pytest.mark.parametrize(
     ("roles", "status"),
     [(["finance"], "active"), ([], "active"), (["management"], "inactive"), (["admin"], "banned")],
@@ -142,7 +158,7 @@ def test_dominio_diferente_de_gestao_e_recusado_antes_da_leitura(client: TestCli
 def test_parametro_invalido_nao_contorna_autenticacao(unauthenticated_client: TestClient) -> None:
     with patch(SEARCH) as search:
         result = unauthenticated_client.get(f"{PATH}?domain=financeiro")
-    assert result.status_code == 403
+    assert "domain" not in result.json()["error"]  # Auth answers before the domain check.
     search.assert_not_called()
 
 

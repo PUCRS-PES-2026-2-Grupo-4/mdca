@@ -13,12 +13,18 @@ from httpx import ASGITransport, AsyncClient
 
 from management_service.api.autenticacao import AuthService, User, auth_service
 from management_service.core import audit
+from management_service.core.config import settings
 from management_service.main import app
 
 DELETE_PATH = "/financiadores/12345678000190?reason=teste"
 DELETE_SERVICE = "management_service.api.projetos.FinanciadorService.deletar_financiador"
 USER = {"id": 7, "username": "gestao", "email": "gestao@mdca.org", "roles": ["management"], "status": "active"}
 AuthBackend = Callable[[Callable[[httpx.Request], httpx.Response]], None]
+XFAIL_290 = pytest.mark.xfail(reason="#290", strict=True, raises=AssertionError)
+XFAIL_272 = pytest.mark.xfail(reason="#272", strict=True, raises=AssertionError)
+NO_TOKEN = [None, "", "Basic abc", "Bearer", "Bearer "]
+# Pass HTTPBearer today: the credentials reach auth-service (#290).
+SPACED_TOKEN = ["Bearer    ", "Bearer abc def"]
 
 
 @pytest.fixture
@@ -33,17 +39,32 @@ def auth_backend(monkeypatch: pytest.MonkeyPatch) -> Generator[tuple[TestClient,
         monkeypatch.undo()  # The lifespan closes the real client, not the fake one.
 
 
-@pytest.mark.parametrize("authorization", [None, "", "Basic abc", "Bearer", "Bearer "])
+def _delete_with(client: TestClient, authorization: str | None) -> tuple[httpx.Response, Any, Any]:
+    """DELETE with an auth-service that accepts any token."""
+    headers = {"Authorization": authorization} if authorization is not None else {}
+    with patch.object(auth_service, "validate_token", return_value=USER) as validate, patch(DELETE_SERVICE) as delete:
+        return client.delete(DELETE_PATH, headers=headers), validate, delete
+
+
+@pytest.mark.parametrize(
+    "authorization", [*NO_TOKEN, *(pytest.param(value, marks=XFAIL_290) for value in SPACED_TOKEN)],
+)
 def test_token_ausente_ou_malformado_nao_executa_escrita(
     unauthenticated_client: TestClient, authorization: str | None,
 ) -> None:
-    headers = {"Authorization": authorization} if authorization is not None else {}
-    with patch.object(auth_service, "validate_token") as validate, patch(DELETE_SERVICE) as delete:
-        result = unauthenticated_client.delete(DELETE_PATH, headers=headers)
-    assert result.status_code == 403
-    assert isinstance(result.json()["error"], str)
+    result, validate, delete = _delete_with(unauthenticated_client, authorization)
     validate.assert_not_called()
     delete.assert_not_called()
+    assert isinstance(result.json()["error"], str)
+
+
+@XFAIL_290
+@pytest.mark.parametrize("authorization", [*NO_TOKEN, *SPACED_TOKEN])
+def test_token_ausente_ou_malformado_responde_401(
+    unauthenticated_client: TestClient, authorization: str | None,
+) -> None:
+    result, _, _ = _delete_with(unauthenticated_client, authorization)
+    assert result.status_code == 401
 
 
 @pytest.mark.parametrize("roles", [["management"], ["admin"], ["finance", "management"]])
@@ -76,13 +97,16 @@ async def test_validacao_consulta_me_do_auth_service_com_o_token() -> None:
         return httpx.Response(200, json=USER)
 
     service = AuthService(base_url="http://auth/api/v1")
-    service.client = httpx.AsyncClient(base_url=service.base_url, transport=httpx.MockTransport(handler))
-    assert await service.validate_token("token") == USER
+    async with httpx.AsyncClient(base_url=service.base_url, transport=httpx.MockTransport(handler)) as client:
+        service.client = client
+        assert await service.validate_token("token") == USER
     assert [(request.method, str(request.url)) for request in requests] == [("GET", "http://auth/api/v1/me")]
     assert requests[0].headers["Authorization"] == "Bearer token"
+    # #291: the code reads AUTH_SERV_URL while compose/README use AUTH_API_URL.
+    assert auth_service.base_url == settings.auth_serv_url
 
 
-@pytest.mark.xfail(reason="#272", strict=True)
+@XFAIL_272
 @pytest.mark.parametrize(
     "user",
     [
@@ -101,10 +125,39 @@ def test_usuario_sem_permissao_nao_executa_escrita(
     delete.assert_not_called()
 
 
-@pytest.mark.parametrize("status", [401, 403, 404, 429, 500, 503])
-def test_rejeicao_do_auth_nao_executa_escrita(auth_backend: tuple[TestClient, AuthBackend], status: int) -> None:
+def test_finance_ativo_lista_projetos(unauthenticated_client: TestClient) -> None:
+    # The financial-service forwards the user's Bearer to GET /projetos/ (#264); #272 keeps finance here.
+    finance = {**USER, "roles": ["finance"]}
+    with (
+        patch.object(auth_service, "validate_token", return_value=finance),
+        patch("management_service.api.projetos.ProjetoService.listar_projetos", return_value=[]) as listar,
+    ):
+        result = unauthenticated_client.get("/projetos/", headers={"Authorization": "Bearer token"})
+    assert result.status_code == 200
+    listar.assert_called_once()
+
+
+@XFAIL_272
+def test_finance_ativo_nao_lista_educandos(unauthenticated_client: TestClient) -> None:
+    finance = {**USER, "roles": ["finance"]}
+    with (
+        patch.object(auth_service, "validate_token", return_value=finance),
+        patch("management_service.api.educandos.EducandoService.listar_educandos", return_value=[]) as listar,
+    ):
+        result = unauthenticated_client.get("/educandos/", headers={"Authorization": "Bearer token"})
+    assert result.status_code == 403
+    listar.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("status", "content"),
+    [*((status, b"segredo") for status in (401, 403, 404, 429, 500, 503)), (201, b"{}"), (204, b"")],
+)
+def test_rejeicao_do_auth_nao_executa_escrita(
+    auth_backend: tuple[TestClient, AuthBackend], status: int, content: bytes,
+) -> None:
     client, respond_with = auth_backend
-    respond_with(lambda _: httpx.Response(status, text="segredo"))
+    respond_with(lambda _: httpx.Response(status, content=content))
     with patch(DELETE_SERVICE) as delete:
         result = client.delete(DELETE_PATH, headers={"Authorization": "Bearer token"})
     assert result.status_code == (401 if status == 401 else 503)
@@ -151,7 +204,7 @@ def test_auth_indisponivel_ou_resposta_invalida_nao_executa_escrita(
     delete.assert_not_called()
 
 
-@pytest.mark.xfail(reason="#285", strict=True)
+@pytest.mark.xfail(reason="#285", strict=True, raises=AssertionError)
 @pytest.mark.parametrize("handler", INVALID_AUTH_RESPONSES)
 def test_auth_indisponivel_ou_resposta_invalida_responde_503(
     auth_backend: tuple[TestClient, AuthBackend], handler: Callable[[httpx.Request], httpx.Response],
@@ -163,22 +216,31 @@ def test_auth_indisponivel_ou_resposta_invalida_responde_503(
     assert result.status_code == 503
 
 
-@pytest.mark.parametrize(
-    ("method", "path", "payload", "service"),
-    [
-        ("POST", "/financiadores/", {"cnpj": "12345678000190", "nome": "Teste"}, "projetos.FinanciadorService.criar_financiador"),
-        ("PUT", DELETE_PATH, {"nome": "Teste"}, "projetos.FinanciadorService.atualizar_financiador"),
-        ("DELETE", DELETE_PATH, None, "projetos.FinanciadorService.deletar_financiador"),
-        ("PATCH", "/participacoes-atividade/11122233344/3?presenca=true", None, "atividades.ParticipacaoPessoaAtividadeService.marcar_presenca_atividade"),
-    ],
-)
+WRITES = [
+    ("POST", "/financiadores/", {"cnpj": "12345678000190", "nome": "Teste"}, "projetos.FinanciadorService.criar_financiador"),
+    ("PUT", DELETE_PATH, {"nome": "Teste"}, "projetos.FinanciadorService.atualizar_financiador"),
+    ("DELETE", DELETE_PATH, None, "projetos.FinanciadorService.deletar_financiador"),
+    ("PATCH", "/participacoes-atividade/11122233344/3?presenca=true", None, "atividades.ParticipacaoPessoaAtividadeService.marcar_presenca_atividade"),
+]
+
+
+@pytest.mark.parametrize(("method", "path", "payload", "service"), WRITES)
 def test_todos_os_metodos_de_escrita_exigem_autenticacao(
     unauthenticated_client: TestClient, method: str, path: str, payload: Any, service: str,
 ) -> None:
     with patch(f"management_service.api.{service}") as write:
-        result = unauthenticated_client.request(method, path, json=payload)
-    assert result.status_code == 403
+        unauthenticated_client.request(method, path, json=payload)
     write.assert_not_called()
+
+
+@XFAIL_290
+@pytest.mark.parametrize(
+    ("method", "path", "payload"), [("GET", "/projetos/", None), *(write[:3] for write in WRITES)],
+)
+def test_rota_sem_token_responde_401(
+    unauthenticated_client: TestClient, method: str, path: str, payload: Any,
+) -> None:
+    assert unauthenticated_client.request(method, path, json=payload).status_code == 401
 
 
 def test_leitura_exige_token_e_preflight_nao(unauthenticated_client: TestClient) -> None:
@@ -187,7 +249,7 @@ def test_leitura_exige_token_e_preflight_nao(unauthenticated_client: TestClient)
         patch.object(auth_service, "validate_token") as validate,
         patch("management_service.api.projetos.ProjetoService.listar_projetos", return_value=[]) as listar,
     ):
-        assert unauthenticated_client.get("/projetos/").status_code == 403
+        unauthenticated_client.get("/projetos/")
         result = unauthenticated_client.options(
             DELETE_PATH,
             headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "DELETE"},
