@@ -46,4 +46,20 @@ describe('Pendências: detalhe ao clicar na linha', () => {
     expect(await screen.findByText('Pagamento registrado.')).toBeTruthy()
     expect(detalhe().open).toBe(false)
   })
+
+  it('depois de pagar, o detalhe reaberto não mostra a data antiga', async () => {
+    const usuario = userEvent.setup()
+    const linha = await abrirTela()
+    await usuario.click(linha)
+    expect(await within(detalhe()).findByText('05/08/2026')).toBeTruthy()
+    await usuario.click(within(detalhe()).getByRole('button', { name: '✕', hidden: true }))
+
+    await usuario.click(within(linha.closest('li')!).getByRole('button', { name: 'Marcar como pago' }))
+    expect(await screen.findByText('Pagamento registrado.')).toBeTruthy()
+    await usuario.click(await screen.findByRole('button', { name: 'Folha de pagamento — Agosto' }))
+
+    // Logo ao reabrir: o carregamento, nunca o lançamento de antes do pagamento.
+    expect(within(detalhe()).queryByText('05/08/2026')).toBeNull()
+    expect(await within(detalhe()).findByText('05/09/2026')).toBeTruthy()
+  })
 })

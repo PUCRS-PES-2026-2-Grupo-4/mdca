@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { invalidarFinanceiro, invalidarLancamentos, invalidarOrcamentos } from './invalidar.ts'
 
@@ -47,4 +47,25 @@ describe('invalidarFinanceiro', () => {
     const invalidadas = chaves.filter((chave) => queryClient.getQueryState(chave)?.isInvalidated)
     expect(invalidadas).toEqual(chaves.slice(0, 3))
   })
+})
+
+describe('detalhe do lançamento', () => {
+  it.each([invalidarFinanceiro, invalidarLancamentos])(
+    '%o tira do cache o detalhe fechado e só invalida o aberto',
+    async (invalidar) => {
+      const queryClient = new QueryClient()
+      const fechado = ['financeiro', 'lancamentos', 'detalhe', 1]
+      const aberto = ['financeiro', 'lancamentos', 'detalhe', 2]
+      queryClient.setQueryData(fechado, 'dado')
+      queryClient.setQueryData(aberto, 'dado')
+      const observador = new QueryObserver(queryClient, { queryKey: aberto, queryFn: () => 'novo', staleTime: Infinity })
+      const parar = observador.subscribe(() => {})
+
+      await invalidar(queryClient)
+
+      expect(queryClient.getQueryState(fechado)).toBeUndefined()
+      expect(queryClient.getQueryState(aberto)?.data).toBe('novo')
+      parar()
+    },
+  )
 })
