@@ -29,6 +29,7 @@ import { ArrowUp, ArrowDown } from '../../../components/icons/arrow-icons/index.
 import { Download } from '../../../components/icons/download-icon/index.tsx'
 import { baixarArquivo } from '../../../lib/baixar-arquivo.ts'
 import { formatarMoeda, isoParaBR, mesPorExtenso } from '../../../lib/format.ts'
+import DetalheDoLancamento from '../lancamentos/detalhe.tsx'
 
 const PERIODOS: { label: string; value: PeriodoDePendencias }[] = [
   { label: 'Atrasadas', value: 'atrasadas' },
@@ -73,6 +74,7 @@ function tomDoSaldo(valor: number): StatCardTone {
 export default function PendenciasPage() {
   const [periodo, setPeriodo] = useState<PeriodoDePendencias>('30d')
   const [projeto, setProjeto] = useState(TODOS_OS_PROJETOS)
+  const [detalhe, setDetalhe] = useState<LancamentoResumido | null>(null)
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
@@ -257,18 +259,8 @@ export default function PendenciasPage() {
                               )}
                             </div>
                           }
-                          title={
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium text-base-content">
-                                {item.descricao}
-                              </span>
-
-                              <StatusBadge
-                                label="Pendente"
-                                color="warning"
-                              />
-                            </div>
-                          }
+                          title={item.descricao}
+                          badge={<StatusBadge label="Pendente" color="warning" />}
                           meta={`${item.projeto} · ${item.categoria} · ${
                             item.data < data.hoje ? 'venceu em' : 'vence em'
                           } ${isoParaBR(item.data)}`}
@@ -283,6 +275,8 @@ export default function PendenciasPage() {
                               {valorDoLancamento(item)}
                             </span>
                           }
+                          onClick={() => setDetalhe(item)}
+                          opensDialog
                           actions={
                             <Button
                               variant="outline"
@@ -306,6 +300,8 @@ export default function PendenciasPage() {
           </Card>
         </>
       )}
+
+      <DetalheDoLancamento lancamento={detalhe} onClose={() => setDetalhe(null)} />
     </div>
   )
 }

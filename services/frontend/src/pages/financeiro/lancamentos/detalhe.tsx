@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { mensagemDeErro } from '../../../api/client/index.ts'
 import { lancamentoQueryOptions } from '../../../api/services/financeiro/lancamentos/obter-lancamento.ts'
-import type { Lancamento } from '../../../api/services/financeiro/lancamentos/types.ts'
+import type { Lancamento, LancamentoResumido } from '../../../api/services/financeiro/lancamentos/types.ts'
 import StatusBadge from '../../../components/badges/status-badge/index.tsx'
 import FileGallery from '../../../components/data-display/file-gallery/index.tsx'
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
@@ -16,13 +16,22 @@ import {
   VARIANTES_POR_STATUS,
 } from './apresentacao.ts'
 
-type Props = {
-  /** O lançamento clicado na lista; `null` fecha o detalhe. */
-  lancamento: Lancamento | null
-  /** `dataUpdatedAt` da busca da lista: diz se o lançamento dela ainda vale. */
-  atualizadoEm: number
-  onClose: () => void
-}
+/** O lançamento clicado na lista; `null` fecha o detalhe. */
+type Props = { onClose: () => void } & (
+  | {
+      /** A lista de Lançamentos traz o lançamento completo: o detalhe abre com ele. */
+      lancamento: Lancamento | null
+      /** `dataUpdatedAt` da busca da lista: diz se o lançamento dela ainda vale. */
+      atualizadoEm: number
+    }
+  | {
+      /** Visão geral e Pendências só têm o resumo: o detalhe busca o resto. */
+      lancamento: LancamentoResumido | null
+      atualizadoEm?: undefined
+    }
+)
+
+type Inicial = { lancamento: Lancamento; atualizadoEm: number }
 
 function Item({ rotulo, className = '', children }: { rotulo: string; className?: string; children: ReactNode }) {
   return (
@@ -46,12 +55,13 @@ function recorrencia(lancamento: Lancamento): string {
   return `${ROTULOS_POR_FREQUENCIA[lancamento.frequencia]}, ${ate}`
 }
 
-function Conteudo({ inicial, atualizadoEm }: { inicial: Lancamento; atualizadoEm: number }) {
-  // A lista já traz o lançamento completo: o detalhe abre com ele e só busca de novo se estiver velho.
-  const { data: lancamento, isError, error, isFetching, refetch } = useQuery({
-    ...lancamentoQueryOptions(inicial.id),
-    initialData: inicial,
-    initialDataUpdatedAt: atualizadoEm,
+function Conteudo({ id, inicial }: { id: number; inicial?: Inicial }) {
+  // Com o lançamento completo da lista, o detalhe abre com ele e só busca de novo se estiver velho.
+  // O resumo não serve de initialData: faltam anexos, parceiro e observações.
+  const { data: lancamento, isPending, isError, error, isFetching, refetch } = useQuery({
+    ...lancamentoQueryOptions(id),
+    initialData: inicial?.lancamento,
+    initialDataUpdatedAt: inicial?.atualizadoEm,
   })
 
   if (isError) {
@@ -62,6 +72,16 @@ function Conteudo({ inicial, atualizadoEm }: { inicial: Lancamento; atualizadoEm
         retrying={isFetching}
         onRetry={() => void refetch()}
       />
+    )
+  }
+
+  if (isPending) {
+    return (
+      <div className="flex flex-col gap-3" aria-busy="true" aria-label="Carregando o lançamento">
+        <div className="skeleton h-6 w-2/3" />
+        <div className="skeleton h-24 w-full" />
+        <div className="skeleton h-20 w-full" />
+      </div>
     )
   }
 
@@ -127,13 +147,19 @@ function Conteudo({ inicial, atualizadoEm }: { inicial: Lancamento; atualizadoEm
 }
 
 /**
- * Tudo o que a API guarda do lançamento e a galeria dos anexos. Abre com os dados da lista
- * e busca o detalhe de novo só quando eles passam da validade (veja `lancamentoQueryOptions`).
+ * Tudo o que a API guarda do lançamento e a galeria dos anexos. Com o lançamento completo,
+ * abre com ele e busca de novo só quando passa da validade (veja `lancamentoQueryOptions`);
+ * com o resumo, busca `GET /transactions/{id}`.
  */
-function DetalheDoLancamento({ lancamento, atualizadoEm, onClose }: Props) {
+function DetalheDoLancamento(props: Props) {
+  const inicial =
+    props.lancamento && props.atualizadoEm !== undefined
+      ? { lancamento: props.lancamento, atualizadoEm: props.atualizadoEm }
+      : undefined
+
   return (
-    <Modal isOpen={lancamento !== null} onClose={onClose} title="Detalhes do lançamento">
-      {lancamento && <Conteudo inicial={lancamento} atualizadoEm={atualizadoEm} />}
+    <Modal isOpen={props.lancamento !== null} onClose={props.onClose} title="Detalhes do lançamento">
+      {props.lancamento && <Conteudo id={props.lancamento.id} inicial={inicial} />}
     </Modal>
   )
 }
