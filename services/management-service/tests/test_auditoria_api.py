@@ -101,6 +101,7 @@ def test_auditoria_sem_token_valido_responde_401(
     with patch(SEARCH), patch(CURSOR):
         result = unauthenticated_client.get(f"{PATH}{query}", headers=headers)
     assert (result.status_code, result.json()) == (401, {"error": "Token de acesso ausente ou inválido."})
+    assert result.headers["WWW-Authenticate"] == "Bearer"
 
 
 @pytest.mark.parametrize(

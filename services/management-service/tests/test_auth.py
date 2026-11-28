@@ -36,6 +36,8 @@ ROTAS = sorted(
 )
 # HTTPBearer accepts these; verificar_usuario refuses them before auth-service.
 SPACED_TOKEN = ["Bearer    ", "Bearer abc def"]
+# Like auth-service's TrimSpace: spaces at the ends are dropped before forwarding (#290).
+PADDED_TOKEN = ["Bearer  abc", "Bearer abc ", "Bearer abc\t", "bearer abc"]
 
 
 def _sem_banco() -> Any:
@@ -79,6 +81,16 @@ def test_token_ausente_ou_malformado_responde_401(
     result, _, _ = _delete_with(unauthenticated_client, authorization)
     assert (result.status_code, result.json()) == (401, SEM_TOKEN)
     assert result.headers["WWW-Authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize("authorization", PADDED_TOKEN)
+def test_token_com_espaco_nas_pontas_e_repassado_sem_espaco(
+    unauthenticated_client: TestClient, authorization: str,
+) -> None:
+    result, validate, delete = _delete_with(unauthenticated_client, authorization)
+    assert result.status_code == 204
+    validate.assert_awaited_once_with("abc")
+    delete.assert_called_once()
 
 
 @pytest.mark.parametrize("roles", [["management"], ["admin"], ["finance", "management"]])
@@ -323,6 +335,7 @@ def test_rota_sem_token_responde_401(
 ) -> None:
     result = unauthenticated_client.request(method, path, json=payload)
     assert (result.status_code, result.json()) == (401, SEM_TOKEN)
+    assert result.headers["WWW-Authenticate"] == "Bearer"
 
 
 def test_leitura_exige_token_e_preflight_nao(unauthenticated_client: TestClient) -> None:

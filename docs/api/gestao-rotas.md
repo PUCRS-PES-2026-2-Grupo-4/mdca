@@ -35,7 +35,7 @@
   | Status | When |
   | ------ | ---- |
   | 400 | invalid body or query (missing field, wrong type, `dataFim` before `dataInicio`, CPF with the wrong length…) |
-  | 401 | no `Authorization` header, a scheme other than `Bearer`, or an empty token or one with spaces (refused before the auth-service); or the auth-service rejects the bearer token. Carries `WWW-Authenticate: Bearer` |
+  | 401 | no `Authorization` header, a scheme other than `Bearer`, or an empty token or one with an inner space (refused before the auth-service); or the auth-service rejects the bearer token. Carries `WWW-Authenticate: Bearer`. Spaces at the ends of the token are dropped; the scheme is case-insensitive (`bearer` passes), unlike the financial-service and auth-service, which require `Bearer ` exactly |
   | 403 | user not `active`, or without the role the route requires (see §9.1) |
   | 404 | item or route not found |
   | 409 | duplicate (CPF already in that role, CNPJ already registered) or conflict (funder with projects) |

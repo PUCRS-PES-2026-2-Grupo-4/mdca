@@ -75,9 +75,9 @@ async def verificar_usuario(
 ) -> User:
     """Validates the token in auth-service; like the financial-service, only `active` users pass."""
     # Like the financial-service: no header, non-Bearer scheme or blank token is 401 before auth-service.
-    # HTTPBearer keeps the whitespace after "Bearer ", so a token with spaces ("abc def") is refused too.
-    token = credentials.credentials if credentials else ""
-    if token.split() != [token]:
+    # HTTPBearer keeps the whitespace after "Bearer ": strip the ends like auth-service, refuse "abc def".
+    token = (credentials.credentials if credentials else "").strip()
+    if len(token.split()) != 1:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token de acesso ausente ou inválido.",
