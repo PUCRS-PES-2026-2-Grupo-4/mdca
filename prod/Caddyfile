@@ -1,0 +1,11 @@
+# HTTPS automático (Let's Encrypt) para os dois domínios de prod/.env.
+{$APP_DOMAIN} {
+	reverse_proxy frontend:3000 {
+		# O `vite preview` recusa Host desconhecido ("Blocked request. This host is not allowed").
+		header_up Host localhost
+	}
+}
+
+{$FILES_DOMAIN} {
+	reverse_proxy storage:9000
+}

@@ -8,6 +8,7 @@
 #   make install-python   Install Python/uv workspace deps only
 #
 #   make up               docker compose up (build + detach)
+#   make up:prod          Single-server production (prod/, reads prod/.env)
 #   make down             docker compose down
 #   make build            docker compose build
 #   make logs             docker compose logs -f
@@ -28,7 +29,7 @@
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management db-shell dbconsole reset-database swagger-auth clean
+        up up\:prod down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management db-shell dbconsole reset-database swagger-auth clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -56,6 +57,11 @@ install-python:
 ## Build and start all containers in detached mode
 up:
 	docker compose up --build -d
+
+## Build and start the single-server production stack (see INSTALL.md)
+up\:prod:
+	@test -f prod/.env || { echo "prod/.env não existe: cp prod/.env.example prod/.env e preencha"; exit 1; }
+	docker compose --env-file prod/.env -f docker-compose.yml -f prod/docker-compose.prod.yml up --build -d
 
 ## Stop and remove containers, networks
 down:
