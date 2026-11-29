@@ -10,12 +10,24 @@ export type Sessao = {
   refreshToken: string
 }
 
+/**
+ * Por que a sessão caiu: `expirada` quando o servidor não aceita mais os tokens; `saiu` quando o
+ * usuário saiu em outra aba.
+ */
+export type MotivoDoEncerramento = 'expirada' | 'saiu'
+
 const CHAVE = 'mdca:sessao'
+
+/**
+ * O que `encerrarSessao` deixa na chave no lugar dos tokens. Assim as outras abas distinguem a
+ * sessão que expirou (a chave vira esta marca) de quem saiu (a chave é apagada).
+ */
+const MARCA_DE_EXPIRADA = JSON.stringify({ expirada: true })
 
 /** Usada quando não há `localStorage` (testes em Node, navegação privada bloqueada). */
 let emMemoria: Sessao | null = null
 
-const ouvintes = new Set<() => void>()
+const ouvintes = new Set<(motivo: MotivoDoEncerramento) => void>()
 
 function armazenamento(): Storage | null {
   try {
@@ -36,14 +48,23 @@ function ehSessao(valor: unknown): valor is Sessao {
   )
 }
 
+/** A sessão guardada no texto da chave, ou `null` se não houver uma (vazio, marca ou lixo). */
+function paraSessao(texto: string | null): Sessao | null {
+  try {
+    const valor: unknown = JSON.parse(texto ?? 'null')
+
+    return ehSessao(valor) ? valor : null
+  } catch {
+    return null
+  }
+}
+
 export function lerSessao(): Sessao | null {
   const local = armazenamento()
   if (!local) return emMemoria
 
   try {
-    const valor: unknown = JSON.parse(local.getItem(CHAVE) ?? 'null')
-
-    return ehSessao(valor) ? valor : null
+    return paraSessao(local.getItem(CHAVE))
   } catch {
     return null
   }
@@ -72,20 +93,46 @@ export function limparSessao(): void {
 }
 
 /**
- * Avisa quando a sessão cai sozinha (o refresh token não vale mais, ou nem o access token
- * recém-renovado é aceito), para o app levar o usuário ao login. Devolve a função que cancela
- * o aviso.
+ * A chave da sessão mudou em outra aba (o navegador só manda o evento `storage` para as outras
+ * abas, nunca para a que mudou). Sessão trocada (login de novo, renovação) não avisa: as próximas
+ * requisições já usam a nova.
  */
-export function aoEncerrarSessao(ouvinte: () => void): () => void {
+function aoMudarEmOutraAba(evento: StorageEvent): void {
+  if (evento.key !== CHAVE || evento.storageArea !== armazenamento()) return
+  if (!paraSessao(evento.oldValue) || paraSessao(evento.newValue)) return
+
+  avisar(evento.newValue === MARCA_DE_EXPIRADA ? 'expirada' : 'saiu')
+}
+
+/**
+ * Avisa quando a sessão cai sem o usuário sair nesta aba: o refresh token não vale mais, nem o
+ * access token recém-renovado é aceito, ou a sessão acabou em outra aba (expirou ou o usuário
+ * saiu). O app leva o usuário ao login. Devolve a função que cancela o aviso.
+ */
+export function aoEncerrarSessao(ouvinte: (motivo: MotivoDoEncerramento) => void): () => void {
+  if (ouvintes.size === 0) globalThis.addEventListener?.('storage', aoMudarEmOutraAba)
   ouvintes.add(ouvinte)
 
   return () => {
     ouvintes.delete(ouvinte)
+    if (ouvintes.size === 0) globalThis.removeEventListener?.('storage', aoMudarEmOutraAba)
   }
 }
 
-/** Apaga a sessão e avisa quem estiver ouvindo. Sair pelo botão usa `sair()`, de `api/services/auth`. */
+function avisar(motivo: MotivoDoEncerramento): void {
+  for (const ouvinte of ouvintes) ouvinte(motivo)
+}
+
+/**
+ * Apaga a sessão (deixando a marca de expirada) e avisa quem estiver ouvindo. Sair pelo botão usa
+ * `sair()`, de `api/services/auth`.
+ */
 export function encerrarSessao(): void {
-  limparSessao()
-  for (const ouvinte of ouvintes) ouvinte()
+  emMemoria = null
+  try {
+    armazenamento()?.setItem(CHAVE, MARCA_DE_EXPIRADA)
+  } catch {
+    limparSessao()
+  }
+  avisar('expirada')
 }
