@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -14,6 +15,24 @@ type Repository interface {
 	GetByUsernameOrEmail(ctx context.Context, username, email string) (*User, error)
 	Create(ctx context.Context, u *User) error
 	Update(ctx context.Context, u *User) error
+	// StoreRefreshToken sets the refresh token only while the user is still
+	// active and the password hash is still passwordHash (the one the caller
+	// checked the password against). It reports false when no row matched:
+	// the user was deactivated or banned meanwhile, the password changed, or
+	// the user is gone. Only refresh_token and updated_at are written.
+	StoreRefreshToken(ctx context.Context, id int64, passwordHash, token string) (bool, error)
+	// ClearRefreshToken ends the user's session.
+	ClearRefreshToken(ctx context.Context, id int64) error
+	// RevokeRefreshToken clears the refresh token only while it is still
+	// token, so a newer session (a later login) is left untouched. Only
+	// refresh_token and updated_at are written.
+	RevokeRefreshToken(ctx context.Context, id int64, token string) error
+	// AddRole appends role unless the user already has it and returns the
+	// resulting row, or nil when the user does not exist.
+	AddRole(ctx context.Context, id int64, role string) (*User, error)
+	// SetStatus changes only the status and returns the resulting row, or nil
+	// when the user does not exist.
+	SetStatus(ctx context.Context, id int64, status string) (*User, error)
 	ListAll(ctx context.Context, limit, offset int) ([]User, error)
 	CountAll(ctx context.Context) (int, error)
 }
@@ -77,6 +96,84 @@ func (r *repository) Update(ctx context.Context, u *User) error {
 		WherePK().
 		Exec(ctx)
 	return err
+}
+
+func (r *repository) StoreRefreshToken(ctx context.Context, id int64, passwordHash, token string) (bool, error) {
+	res, err := r.db.NewUpdate().
+		Model((*User)(nil)).
+		Set("refresh_token = ?", token).
+		Set("updated_at = ?", time.Now()).
+		Where("id = ?", id).
+		Where("password_hash = ?", passwordHash).
+		Where("status = ?", StatusActive).
+		Exec(ctx)
+	return affected(res, err)
+}
+
+func (r *repository) ClearRefreshToken(ctx context.Context, id int64) error {
+	_, err := r.db.NewUpdate().
+		Model((*User)(nil)).
+		Set("refresh_token = NULL").
+		Set("updated_at = ?", time.Now()).
+		Where("id = ?", id).
+		Exec(ctx)
+	return err
+}
+
+func (r *repository) RevokeRefreshToken(ctx context.Context, id int64, token string) error {
+	_, err := r.db.NewUpdate().
+		Model((*User)(nil)).
+		Set("refresh_token = NULL").
+		Set("updated_at = ?", time.Now()).
+		Where("id = ?", id).
+		Where("refresh_token = ?", token).
+		Exec(ctx)
+	return err
+}
+
+func (r *repository) AddRole(ctx context.Context, id int64, role string) (*User, error) {
+	u := new(User)
+	err := r.db.NewUpdate().
+		Model(u).
+		Set("roles = CASE WHEN ? = ANY(roles) THEN roles ELSE array_append(roles, ?) END", role, role).
+		Set("updated_at = ?", time.Now()).
+		Where("id = ?", id).
+		Returning("*").
+		Scan(ctx)
+	return scannedUser(u, err)
+}
+
+func (r *repository) SetStatus(ctx context.Context, id int64, status string) (*User, error) {
+	u := new(User)
+	err := r.db.NewUpdate().
+		Model(u).
+		Set("status = ?", status).
+		Set("updated_at = ?", time.Now()).
+		Where("id = ?", id).
+		Returning("*").
+		Scan(ctx)
+	return scannedUser(u, err)
+}
+
+func affected(res sql.Result, err error) (bool, error) {
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+func scannedUser(u *User, err error) (*User, error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
 }
 
 func (r *repository) ListAll(ctx context.Context, limit, offset int) ([]User, error) {

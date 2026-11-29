@@ -30,8 +30,28 @@ type mockRepo struct {
 	update               func(ctx context.Context, u *user.User) error
 	listAll              func(ctx context.Context, limit, offset int) ([]user.User, error)
 	countAll             func(ctx context.Context) (int, error)
+	storeRefreshToken    func(ctx context.Context, id int64, passwordHash, token string) (bool, error)
+	clearRefreshToken    func(ctx context.Context, id int64) error
+	revokeRefreshToken   func(ctx context.Context, id int64, token string) error
+	addRole              func(ctx context.Context, id int64, role string) (*user.User, error)
+	setStatus            func(ctx context.Context, id int64, status string) (*user.User, error)
 
-	updatedUsers []*user.User
+	updatedUsers  []*user.User
+	storedTokens  []storedToken
+	clearedTokens []int64
+	revokedTokens []revokedToken
+	targeted      []string // targeted writes, e.g. "status:1=banned"
+}
+
+type storedToken struct {
+	id           int64
+	passwordHash string
+	token        string
+}
+
+type revokedToken struct {
+	id    int64
+	token string
 }
 
 var _ user.Repository = (*mockRepo)(nil)
@@ -56,6 +76,26 @@ func (m *mockRepo) Update(ctx context.Context, u *user.User) error {
 	return m.update(ctx, u)
 }
 
+func (m *mockRepo) StoreRefreshToken(ctx context.Context, id int64, passwordHash, token string) (bool, error) {
+	return m.storeRefreshToken(ctx, id, passwordHash, token)
+}
+
+func (m *mockRepo) ClearRefreshToken(ctx context.Context, id int64) error {
+	return m.clearRefreshToken(ctx, id)
+}
+
+func (m *mockRepo) RevokeRefreshToken(ctx context.Context, id int64, token string) error {
+	return m.revokeRefreshToken(ctx, id, token)
+}
+
+func (m *mockRepo) AddRole(ctx context.Context, id int64, role string) (*user.User, error) {
+	return m.addRole(ctx, id, role)
+}
+
+func (m *mockRepo) SetStatus(ctx context.Context, id int64, status string) (*user.User, error) {
+	return m.setStatus(ctx, id, status)
+}
+
 func (m *mockRepo) ListAll(ctx context.Context, limit, offset int) ([]user.User, error) {
 	return m.listAll(ctx, limit, offset)
 }
@@ -76,6 +116,42 @@ func newMockRepo() *mockRepo {
 	}
 	m.listAll = func(context.Context, int, int) ([]user.User, error) { return nil, nil }
 	m.countAll = func(context.Context) (int, error) { return 0, nil }
+	m.storeRefreshToken = func(_ context.Context, id int64, passwordHash, token string) (bool, error) {
+		m.storedTokens = append(m.storedTokens, storedToken{id: id, passwordHash: passwordHash, token: token})
+		return true, nil
+	}
+	m.clearRefreshToken = func(_ context.Context, id int64) error {
+		m.clearedTokens = append(m.clearedTokens, id)
+		return nil
+	}
+	m.revokeRefreshToken = func(_ context.Context, id int64, token string) error {
+		m.revokedTokens = append(m.revokedTokens, revokedToken{id: id, token: token})
+		return nil
+	}
+	// AddRole and SetStatus apply the change to a copy of what getByID
+	// returns, like the single-column UPDATE ... RETURNING does.
+	m.addRole = func(ctx context.Context, id int64, role string) (*user.User, error) {
+		m.targeted = append(m.targeted, "role:"+strconv.FormatInt(id, 10)+"="+role)
+		u, err := m.getByID(ctx, id)
+		if u == nil || err != nil {
+			return nil, err
+		}
+		cp := *u
+		if !user.HasRole(cp.Roles, role) {
+			cp.Roles = append(append([]string(nil), cp.Roles...), role)
+		}
+		return &cp, nil
+	}
+	m.setStatus = func(ctx context.Context, id int64, status string) (*user.User, error) {
+		m.targeted = append(m.targeted, "status:"+strconv.FormatInt(id, 10)+"="+status)
+		u, err := m.getByID(ctx, id)
+		if u == nil || err != nil {
+			return nil, err
+		}
+		cp := *u
+		cp.Status = status
+		return &cp, nil
+	}
 	return m
 }
 
@@ -138,11 +214,13 @@ func TestLoginSuccess(t *testing.T) {
 	if pair.AccessToken == "" || pair.RefreshToken == "" {
 		t.Fatal("expected access and refresh tokens")
 	}
-	if u.RefreshToken == nil || *u.RefreshToken != pair.RefreshToken {
-		t.Error("refresh token was not stored on the user")
+	// Only the refresh token is written, conditioned on the hash the password
+	// was checked against; the whole row (password_hash, status) is not.
+	if len(m.storedTokens) != 1 || m.storedTokens[0] != (storedToken{id: 1, passwordHash: u.PasswordHash, token: pair.RefreshToken}) {
+		t.Errorf("unexpected refresh token writes: %+v", m.storedTokens)
 	}
-	if len(m.updatedUsers) == 0 {
-		t.Error("expected user update to persist refresh token")
+	if len(m.updatedUsers) != 0 {
+		t.Error("login must not rewrite the whole user row")
 	}
 
 	access, err := svc.decodeToken(pair.AccessToken)
@@ -159,6 +237,78 @@ func TestLoginSuccess(t *testing.T) {
 	if refresh.Sub != "1" || refresh.Type != tokenTypeRefresh {
 		t.Errorf("unexpected refresh token payload: %+v", refresh)
 	}
+}
+
+// A ban issued while the password was being checked wins: the targeted write
+// (WHERE status = 'active') matches no row, the login is refused as inactive
+// and the ban is not overwritten by the stale copy read before bcrypt.
+func TestLoginBannedDuringPasswordCheck(t *testing.T) {
+	m := newMockRepo()
+	password := "password123"
+	u := userWithPassword(t, 1, "johndoe", "john@example.com", password, []string{"finance"}, "active")
+	m.getByEmail = func(context.Context, string) (*user.User, error) { cp := *u; return &cp, nil }
+	m.storeRefreshToken = func(context.Context, int64, string, string) (bool, error) {
+		u.Status = "banned" // the admin's ban, committed during bcrypt
+		return false, nil
+	}
+	m.getByID = func(context.Context, int64) (*user.User, error) { cp := *u; return &cp, nil }
+
+	pair, err := newTestService(m).Login(context.Background(), u.Email, password)
+	assertKind(t, err, KindAuthentication)
+	if err.Error() != "Usuário inativo ou bloqueado." {
+		t.Errorf("unexpected message: %q", err.Error())
+	}
+	if pair != (TokenPair{}) {
+		t.Errorf("expected no tokens, got %+v", pair)
+	}
+	if len(m.updatedUsers) != 0 || u.Status != "banned" {
+		t.Errorf("the ban must survive the login (status %q, %d whole-row updates)", u.Status, len(m.updatedUsers))
+	}
+}
+
+// When the targeted write matches no row but the user is still active (the
+// password changed or the user is gone), the generic message is kept.
+func TestLoginNotStoredForActiveUserIsInvalidCredentials(t *testing.T) {
+	for name, current := range map[string]*user.User{
+		"user gone":        nil,
+		"password changed": {ID: 1, Status: "active"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMockRepo()
+			u := userWithPassword(t, 1, "johndoe", "john@example.com", "password123", []string{"finance"}, "active")
+			m.getByEmail = func(context.Context, string) (*user.User, error) { return u, nil }
+			m.storeRefreshToken = func(context.Context, int64, string, string) (bool, error) { return false, nil }
+			m.getByID = func(context.Context, int64) (*user.User, error) { return current, nil }
+
+			_, err := newTestService(m).Login(context.Background(), u.Email, "password123")
+			assertKind(t, err, KindAuthentication)
+			if err.Error() != "Credenciais inválidas." {
+				t.Errorf("unexpected message: %q", err.Error())
+			}
+		})
+	}
+}
+
+func TestLoginStoreError(t *testing.T) {
+	m := newMockRepo()
+	u := userWithPassword(t, 1, "johndoe", "john@example.com", "password123", []string{"finance"}, "active")
+	m.getByEmail = func(context.Context, string) (*user.User, error) { return u, nil }
+	m.storeRefreshToken = func(context.Context, int64, string, string) (bool, error) {
+		return false, errors.New("DB Error")
+	}
+	_, err := newTestService(m).Login(context.Background(), u.Email, "password123")
+	assertKind(t, err, KindInternal)
+}
+
+func TestLoginNotStoredReadError(t *testing.T) {
+	m := newMockRepo()
+	u := userWithPassword(t, 1, "johndoe", "john@example.com", "password123", []string{"finance"}, "active")
+	m.getByEmail = func(context.Context, string) (*user.User, error) { return u, nil }
+	m.storeRefreshToken = func(context.Context, int64, string, string) (bool, error) { return false, nil }
+	m.getByID = func(context.Context, int64) (*user.User, error) { return nil, errors.New("DB Error") }
+
+	_, err := newTestService(m).Login(context.Background(), u.Email, "password123")
+	assertKind(t, err, KindInternal)
 }
 
 func TestLoginInvalidCredentials(t *testing.T) {
@@ -285,7 +435,7 @@ func TestLoginRefusesInactiveOrBannedUser(t *testing.T) {
 			if pair.AccessToken != "" || pair.RefreshToken != "" {
 				t.Errorf("expected no tokens, got %+v", pair)
 			}
-			if u.RefreshToken != nil || len(m.updatedUsers) != 0 {
+			if len(m.storedTokens) != 0 || len(m.updatedUsers) != 0 {
 				t.Error("expected no refresh token stored for an inactive user")
 			}
 		})
@@ -322,13 +472,32 @@ func TestRefreshRefusesInactiveOrBannedUserAndRevokesToken(t *testing.T) {
 			if access != "" {
 				t.Error("expected no access token")
 			}
-			if u.RefreshToken != nil {
-				t.Error("expected refresh token to be revoked")
+			// Only this refresh token is revoked (a newer login keeps its
+			// own) and no other column is written: the revoke carries no
+			// status or roles that could undo a reactivation made meanwhile.
+			if len(m.revokedTokens) != 1 || m.revokedTokens[0] != (revokedToken{id: 1, token: refresh}) {
+				t.Errorf("unexpected revokes: %+v", m.revokedTokens)
 			}
-			if len(m.updatedUsers) != 1 {
-				t.Errorf("expected one user update to revoke the token, got %d", len(m.updatedUsers))
+			if len(m.updatedUsers) != 0 || len(m.clearedTokens) != 0 || len(m.targeted) != 0 {
+				t.Errorf("expected only the conditional revoke, got %d whole-row updates, clears %v, writes %v",
+					len(m.updatedUsers), m.clearedTokens, m.targeted)
 			}
 		})
+	}
+}
+
+func TestRefreshActiveUserWritesNothing(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	refresh := svc.token(t, 1, tokenTypeRefresh, svc.refreshExpires)
+	u := &user.User{ID: 1, Roles: []string{"finance"}, Status: "active", RefreshToken: &refresh}
+	m.getByID = func(context.Context, int64) (*user.User, error) { return u, nil }
+
+	if _, err := svc.Refresh(context.Background(), refresh); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(m.updatedUsers) != 0 || len(m.revokedTokens) != 0 || len(m.storedTokens) != 0 {
+		t.Error("a successful refresh must not write the user")
 	}
 }
 
@@ -339,7 +508,7 @@ func TestRefreshInactiveUserRevokeFailure(t *testing.T) {
 	u := &user.User{ID: 1, Roles: []string{"finance"}, Status: "inactive"}
 	u.RefreshToken = &refresh
 	m.getByID = func(context.Context, int64) (*user.User, error) { return u, nil }
-	m.update = func(context.Context, *user.User) error { return errors.New("DB Error") }
+	m.revokeRefreshToken = func(context.Context, int64, string) error { return errors.New("DB Error") }
 
 	access, err := svc.Refresh(context.Background(), refresh)
 	assertKind(t, err, KindInternal)
@@ -379,12 +548,21 @@ func TestLogoutSuccess(t *testing.T) {
 	if err := svc.Logout(context.Background(), refresh); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if u.RefreshToken != nil {
-		t.Error("expected refresh token to be cleared")
+	if len(m.clearedTokens) != 1 || m.clearedTokens[0] != 1 {
+		t.Errorf("expected the refresh token of user 1 to be cleared, got %v", m.clearedTokens)
 	}
-	if len(m.updatedUsers) == 0 {
-		t.Error("expected user update during logout")
+	if len(m.updatedUsers) != 0 {
+		t.Error("logout must not rewrite the whole user row")
 	}
+}
+
+func TestLogoutClearError(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	refresh := svc.token(t, 1, tokenTypeRefresh, svc.refreshExpires)
+	m.clearRefreshToken = func(context.Context, int64) error { return errors.New("DB Error") }
+
+	assertKind(t, svc.Logout(context.Background(), refresh), KindInternal)
 }
 
 func TestLogoutMissingToken(t *testing.T) {
@@ -746,9 +924,84 @@ func TestUpdateUserRoleSuccess(t *testing.T) {
 	if !user.HasRole(result.User.Roles, "admin") {
 		t.Errorf("expected admin role appended, got %v", result.User.Roles)
 	}
-	if len(m.updatedUsers) == 0 {
-		t.Error("expected user update")
+	// Only roles is written: a whole-row write would put back the refresh
+	// token and status read before the update.
+	if len(m.targeted) != 1 || m.targeted[0] != "role:1=admin" || len(m.updatedUsers) != 0 {
+		t.Errorf("expected only a targeted role write, got %v / %d whole-row updates", m.targeted, len(m.updatedUsers))
 	}
+}
+
+// A login that lands between the admin's read and the role write keeps its
+// refresh token, and a ban made meanwhile stays: the result is the row after
+// the targeted write, not the stale copy.
+func TestUpdateUserRoleKeepsConcurrentChanges(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	admin := &user.User{ID: 2, Roles: []string{"admin"}}
+	target := &user.User{ID: 1, Roles: []string{"finance"}, Status: "active"}
+	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+		switch id {
+		case admin.ID:
+			return admin, nil
+		case target.ID:
+			cp := *target
+			return &cp, nil
+		}
+		return nil, nil
+	}
+	addRole := m.addRole
+	m.addRole = func(ctx context.Context, id int64, role string) (*user.User, error) {
+		fresh := "fresh-login-token"
+		target.RefreshToken = &fresh // a login committed after the admin's read
+		target.Status = "banned"     // and a ban
+		return addRole(ctx, id, role)
+	}
+
+	result, err := svc.UpdateUserRole(context.Background(), 1, "management", svc.accessHeader(t, 2))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.User.Status != "banned" || !user.HasRole(result.User.Roles, "management") {
+		t.Errorf("unexpected result: %+v", result.User)
+	}
+	if len(m.updatedUsers) != 0 || target.RefreshToken == nil || *target.RefreshToken != "fresh-login-token" {
+		t.Error("the role change must not touch the refresh token")
+	}
+}
+
+func TestUpdateUserRoleWriteError(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	admin := &user.User{ID: 2, Roles: []string{"admin"}}
+	target := &user.User{ID: 1, Roles: []string{"finance"}}
+	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+		if id == admin.ID {
+			return admin, nil
+		}
+		return target, nil
+	}
+	m.addRole = func(context.Context, int64, string) (*user.User, error) { return nil, errors.New("DB Error") }
+
+	_, err := svc.UpdateUserRole(context.Background(), 1, "admin", svc.accessHeader(t, 2))
+	assertKind(t, err, KindInternal)
+}
+
+// The user deleted between the read and the targeted write.
+func TestUpdateUserRoleGoneBeforeWrite(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	admin := &user.User{ID: 2, Roles: []string{"admin"}}
+	target := &user.User{ID: 1, Roles: []string{"finance"}}
+	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+		if id == admin.ID {
+			return admin, nil
+		}
+		return target, nil
+	}
+	m.addRole = func(context.Context, int64, string) (*user.User, error) { return nil, nil }
+
+	_, err := svc.UpdateUserRole(context.Background(), 1, "admin", svc.accessHeader(t, 2))
+	assertKind(t, err, KindNotFound)
 }
 
 func TestUpdateUserRoleNoDuplicateAppend(t *testing.T) {
@@ -773,7 +1026,7 @@ func TestUpdateUserRoleNoDuplicateAppend(t *testing.T) {
 	if len(result.User.Roles) != 2 {
 		t.Errorf("expected no duplicate role, got %v", result.User.Roles)
 	}
-	if len(m.updatedUsers) != 0 {
+	if len(m.updatedUsers) != 0 || len(m.targeted) != 0 {
 		t.Error("expected no update when role already present")
 	}
 }
@@ -866,9 +1119,72 @@ func TestUpdateUserStatusSuccess(t *testing.T) {
 	if result.User.Status != "banned" {
 		t.Errorf("unexpected status: %q", result.User.Status)
 	}
-	if len(m.updatedUsers) == 0 {
-		t.Error("expected user update")
+	if len(m.targeted) != 1 || m.targeted[0] != "status:1=banned" || len(m.updatedUsers) != 0 {
+		t.Errorf("expected only a targeted status write, got %v / %d whole-row updates", m.targeted, len(m.updatedUsers))
 	}
+}
+
+// A login that lands while the admin changes the status keeps its refresh
+// token: only the status column is written (the session then ends on the
+// next refresh, as decided in #313).
+func TestUpdateUserStatusKeepsConcurrentLogin(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	admin := &user.User{ID: 2, Roles: []string{"admin"}}
+	target := &user.User{ID: 1, Roles: []string{"finance"}, Status: "inactive"}
+	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+		switch id {
+		case admin.ID:
+			return admin, nil
+		case target.ID:
+			cp := *target
+			return &cp, nil
+		}
+		return nil, nil
+	}
+	setStatus := m.setStatus
+	m.setStatus = func(ctx context.Context, id int64, status string) (*user.User, error) {
+		fresh := "fresh-login-token"
+		target.RefreshToken = &fresh // a login committed just before the write
+		return setStatus(ctx, id, status)
+	}
+
+	result, err := svc.UpdateUserStatus(context.Background(), 1, "active", svc.accessHeader(t, 2))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.User.Status != "active" {
+		t.Errorf("unexpected status: %q", result.User.Status)
+	}
+	if len(m.updatedUsers) != 0 || target.RefreshToken == nil || *target.RefreshToken != "fresh-login-token" {
+		t.Error("the status change must not touch the refresh token")
+	}
+}
+
+func TestUpdateUserStatusNotFound(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	admin := &user.User{ID: 2, Roles: []string{"admin"}}
+	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+		if id == admin.ID {
+			return admin, nil
+		}
+		return nil, nil
+	}
+
+	_, err := svc.UpdateUserStatus(context.Background(), 999, "banned", svc.accessHeader(t, 2))
+	assertKind(t, err, KindNotFound)
+}
+
+func TestUpdateUserStatusWriteError(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	admin := &user.User{ID: 2, Roles: []string{"admin"}}
+	m.getByID = func(context.Context, int64) (*user.User, error) { return admin, nil }
+	m.setStatus = func(context.Context, int64, string) (*user.User, error) { return nil, errors.New("DB Error") }
+
+	_, err := svc.UpdateUserStatus(context.Background(), 1, "banned", svc.accessHeader(t, 2))
+	assertKind(t, err, KindInternal)
 }
 
 func TestUpdateUserStatusInvalidStatus(t *testing.T) {

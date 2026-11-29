@@ -54,8 +54,16 @@ func TestRefreshHandlerBannedUserIs401(t *testing.T) {
 	m := newMockRepo()
 	svc := newTestService(m)
 	refresh := svc.token(t, 1, tokenTypeRefresh, svc.refreshExpires)
-	u := &user.User{ID: 1, Roles: []string{"finance"}, Status: "banned", RefreshToken: &refresh}
-	m.getByID = func(context.Context, int64) (*user.User, error) { return u, nil }
+	// The stored row. The fake hands out copies, like a real read, so only
+	// the repository's own writes (the conditional revoke) change it.
+	stored := user.User{ID: 1, Roles: []string{"finance"}, Status: "banned", RefreshToken: &refresh}
+	m.getByID = func(context.Context, int64) (*user.User, error) { cp := stored; return &cp, nil }
+	m.revokeRefreshToken = func(_ context.Context, id int64, token string) error {
+		if id == stored.ID && stored.RefreshToken != nil && *stored.RefreshToken == token {
+			stored.RefreshToken = nil
+		}
+		return nil
+	}
 	router := newTestRouter(svc)
 
 	code, resp := postJSON(t, router, "/api/v1/refresh", TokenRequest{RefreshToken: refresh})
@@ -66,8 +74,16 @@ func TestRefreshHandlerBannedUserIs401(t *testing.T) {
 		t.Errorf("unexpected error message: %q", resp.Error)
 	}
 
+	if stored.RefreshToken != nil {
+		t.Fatal("expected the stored refresh token to be revoked")
+	}
+	if stored.Status != "banned" || len(m.updatedUsers) != 0 {
+		t.Errorf("the revoke must write only the token (status %q, %d whole-row updates)",
+			stored.Status, len(m.updatedUsers))
+	}
+
 	// The token was revoked: even if the user is reactivated, it no longer works.
-	u.Status = "active"
+	stored.Status = "active"
 	code, resp = postJSON(t, router, "/api/v1/refresh", TokenRequest{RefreshToken: refresh})
 	if code != http.StatusUnauthorized || resp.Error != "Token de refresh inválido." {
 		t.Errorf("expected revoked refresh token to be refused, got %d %q", code, resp.Error)

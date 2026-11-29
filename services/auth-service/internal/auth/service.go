@@ -144,12 +144,32 @@ func (s *Service) Login(ctx context.Context, email, password string) (TokenPair,
 		return TokenPair{}, err
 	}
 
-	u.RefreshToken = &refreshToken
-	if err := s.users.Update(ctx, u); err != nil {
+	// Only the refresh token is written, and only while the user is still
+	// active with the password just checked: a ban issued during the bcrypt
+	// check must win instead of being overwritten by a stale copy of the row.
+	stored, err := s.users.StoreRefreshToken(ctx, u.ID, u.PasswordHash, refreshToken)
+	if err != nil {
 		return TokenPair{}, err
+	}
+	if !stored {
+		return TokenPair{}, s.loginNotStored(ctx, u.ID)
 	}
 
 	return TokenPair{AccessToken: accessToken, RefreshToken: refreshToken}, nil
+}
+
+// loginNotStored explains why the refresh token of a login matched no row:
+// the user stopped being active meanwhile, or (password changed, user gone)
+// the credentials no longer hold.
+func (s *Service) loginNotStored(ctx context.Context, id int64) error {
+	u, err := s.users.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if u != nil && !u.IsActive() {
+		return errAuthentication(msgInactiveUser)
+	}
+	return errAuthentication("Credenciais inválidas.")
 }
 
 func (s *Service) Logout(ctx context.Context, refreshToken string) error {
@@ -166,17 +186,7 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 		return errAuthentication("Token inválido")
 	}
 
-	u, err := s.users.GetByID(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if u != nil {
-		u.RefreshToken = nil
-		if err := s.users.Update(ctx, u); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.users.ClearRefreshToken(ctx, userID)
 }
 
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, error) {
@@ -204,10 +214,11 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, err
 		return "", errAuthentication("Token de refresh inválido.")
 	}
 	// A user deactivated or banned after login loses the session here: the
-	// refresh token is revoked and the client is sent back to the login.
+	// refresh token is revoked and the client is sent back to the login. Only
+	// this token is cleared (a newer login keeps its own), and no other column
+	// is written, so a reactivation made meanwhile is not undone.
 	if !u.IsActive() {
-		u.RefreshToken = nil
-		if err := s.users.Update(ctx, u); err != nil {
+		if err := s.users.RevokeRefreshToken(ctx, u.ID, refreshToken); err != nil {
 			return "", err
 		}
 		return "", errAuthentication(msgInactiveUser)
@@ -316,9 +327,14 @@ func (s *Service) UpdateUserRole(ctx context.Context, id int64, role string, aut
 	}
 
 	if !user.HasRole(u.Roles, role) {
-		u.Roles = append(u.Roles, role)
-		if err := s.users.Update(ctx, u); err != nil {
+		// Only roles is written: a whole-row write from this copy would undo a
+		// login (refresh token) or status change made meanwhile.
+		u, err = s.users.AddRole(ctx, id, role)
+		if err != nil {
 			return UpdateResult{}, err
+		}
+		if u == nil {
+			return UpdateResult{}, errNotFound("Usuário não encontrado.")
 		}
 	}
 
@@ -342,17 +358,14 @@ func (s *Service) UpdateUserStatus(ctx context.Context, id int64, status string,
 		return UpdateResult{}, errInvalidInput("Status inválido. Valores permitidos: %s", strings.Join(user.ValidStatuses, ", "))
 	}
 
-	u, err := s.users.GetByID(ctx, id)
+	// Only status is written, so a login landing meanwhile keeps its refresh
+	// token (it is refused on the next refresh if the user is no longer active).
+	u, err := s.users.SetStatus(ctx, id, status)
 	if err != nil {
 		return UpdateResult{}, err
 	}
 	if u == nil {
 		return UpdateResult{}, errNotFound("Usuário não encontrado.")
-	}
-
-	u.Status = status
-	if err := s.users.Update(ctx, u); err != nil {
-		return UpdateResult{}, err
 	}
 
 	return UpdateResult{Message: "Status do usuário atualizado com sucesso.", User: u.ToDTO()}, nil
