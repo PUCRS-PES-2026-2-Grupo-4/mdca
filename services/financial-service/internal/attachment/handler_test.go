@@ -139,6 +139,9 @@ type part struct {
 	filename    string
 	contentType string
 	data        []byte
+	// disposition, when set, replaces the generated Content-Disposition
+	// (e.g. to send an RFC 2231 filename* with percent-encoded bytes).
+	disposition string
 }
 
 func doMultipart(r http.Handler, method, path string, parts []part) *httptest.ResponseRecorder {
@@ -146,7 +149,11 @@ func doMultipart(r http.Handler, method, path string, parts []part) *httptest.Re
 	w := multipart.NewWriter(&buf)
 	for _, p := range parts {
 		h := make(textproto.MIMEHeader)
-		h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`, p.field, p.filename))
+		disposition := fmt.Sprintf(`form-data; name="%s"; filename="%s"`, p.field, p.filename)
+		if p.disposition != "" {
+			disposition = p.disposition
+		}
+		h.Set("Content-Disposition", disposition)
 		if p.contentType != "" {
 			h.Set("Content-Type", p.contentType)
 		}
@@ -589,6 +596,66 @@ func TestCreateAttachmentRejectsLongExtension(t *testing.T) {
 	}
 }
 
+func TestCreateAttachmentCleansControlAndInvalidBytes(t *testing.T) {
+	cases := []struct {
+		name, encoded, want string
+	}{
+		{"nul", "nota%00fiscal.pdf", "notafiscal.pdf"},
+		{"line feed", "nota%0Afiscal.pdf", "notafiscal.pdf"},
+		{"carriage return", "nota%0D%0Afiscal.pdf", "notafiscal.pdf"},
+		{"invalid utf-8", "nota%FF%FEfiscal.pdf", "nota\uFFFDfiscal.pdf"},
+		{"only control", "%00%0A", "arquivo"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			r := newTestRouter(store)
+
+			p := pdfPart("")
+			p.disposition = `form-data; name="file"; filename*=UTF-8''` + tc.encoded
+			rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{p})
+			if tc.want == "arquivo" {
+				// No extension left: rejected by the extension check.
+				if rec.Code != http.StatusBadRequest || errorBody(t, rec) != msgWrongExtension {
+					t.Fatalf("got %d (body %s), want 400 %q", rec.Code, rec.Body, msgWrongExtension)
+				}
+				return
+			}
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("got %d, want 201 (body %s)", rec.Code, rec.Body)
+			}
+			var dto struct {
+				Name string `json:"name"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &dto); err != nil {
+				t.Fatal(err)
+			}
+			got := store.forTransaction(87)
+			if dto.Name != tc.want || len(got) != 1 || got[0].Name != tc.want {
+				t.Fatalf("response %q, persisted %+v, want %q", dto.Name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSanitizeName(t *testing.T) {
+	cases := []struct {
+		in, want string
+	}{
+		{"nota\x00.pdf", "nota.pdf"},
+		{"nota\n.pdf", "nota.pdf"},
+		{"\r\nnota.pdf\t", "nota.pdf"},
+		{"nota\xff.pdf", "nota\uFFFD.pdf"},
+		{"\x00", "arquivo"},
+		{strings.Repeat("a", 250) + "\u00a0\u00a0\u00a0\u00a0\u00a0.pdf", strings.Repeat("a", 250) + ".pdf"},
+	}
+	for _, tc := range cases {
+		if got := sanitizeName(tc.in); got != tc.want {
+			t.Errorf("sanitizeName(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestTruncateName(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -600,6 +667,9 @@ func TestTruncateName(t *testing.T) {
 		{"ççççç.pdf", 6, "çç.pdf"},
 		{"semextensao", 4, "seme"},
 		{"a.pdfpdf", 4, "a.pd"},
+		{"nota\tfiscal.pdf", 9, "nota.pdf"},
+		{"nota\u00a0fiscal.pdf", 9, "nota.pdf"},
+		{"nota\u2003fiscal.pdf", 9, "nota.pdf"},
 	}
 	for _, tc := range cases {
 		if got := truncateName(tc.name, tc.limit); got != tc.want {

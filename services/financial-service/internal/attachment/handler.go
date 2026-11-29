@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -244,9 +245,18 @@ func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 // sanitizeName keeps only the base name; an unusable name falls back to
 // "arquivo" and a name longer than the column is shortened, keeping the
 // extension (the mock stores the browser-supplied name as-is, but here the
-// name comes straight from the request, so it is sanitized first).
+// name comes straight from the request, so it is sanitized first). Invalid
+// UTF-8 becomes U+FFFD and control characters are dropped first, so the
+// name returned (and used in Content-Disposition) is the one Postgres stores.
 func sanitizeName(filename string) string {
-	name := filepath.Base(strings.TrimSpace(filename))
+	name := strings.ToValidUTF8(filename, "\uFFFD")
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, name)
+	name = filepath.Base(strings.TrimSpace(name))
 	name = strings.TrimSpace(name)
 	if name == "" || name == "." || name == ".." {
 		return "arquivo"
@@ -268,7 +278,7 @@ func truncateName(name string, limit int) string {
 		return firstRunes(name, limit)
 	}
 	// name has no leading spaces, so base is never empty.
-	base := strings.TrimRight(firstRunes(strings.TrimSuffix(name, ext), limit-extLen), " ")
+	base := strings.TrimRightFunc(firstRunes(strings.TrimSuffix(name, ext), limit-extLen), unicode.IsSpace)
 	return base + ext
 }
 
