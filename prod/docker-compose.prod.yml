@@ -27,6 +27,11 @@ services:
     ports: !reset []
     environment:
       APP_ENV: production
+  management-seed:
+    environment:
+      APP_ENV: production
+    # Sem dependências: o seed é recusado sem subir o management-migrate.
+    depends_on: !reset {}
   financial-service:
     ports: !reset []
     environment:

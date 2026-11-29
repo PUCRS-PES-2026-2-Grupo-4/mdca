@@ -122,7 +122,9 @@ migrate-management-status:
 	docker compose run --rm management-migrate status
 
 ## Populate management-service with example data (development only)
+# prod/.env só existe no servidor de produção (make up:prod exige): recusa antes de subir o Compose.
 seed-management:
+	@test ! -f prod/.env || { echo "prod/.env existe (servidor de produção): seed-management recusado; em dev, remova ou renomeie prod/.env"; exit 1; }
 	docker compose --profile seed run --rm management-seed
 
 ## Open a PostgreSQL shell using the configured Compose credentials
