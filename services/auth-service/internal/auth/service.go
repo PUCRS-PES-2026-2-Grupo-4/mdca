@@ -41,6 +41,9 @@ type ListResult struct {
 	Offset int        `json:"offset" example:"0"`
 }
 
+// msgInactiveUser matches the message the other services use for the same rule.
+const msgInactiveUser = "Usuário inativo ou bloqueado."
+
 type Service struct {
 	users          user.Repository
 	secret         []byte
@@ -125,6 +128,11 @@ func (s *Service) Login(ctx context.Context, email, password string) (TokenPair,
 	if u == nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
 		return TokenPair{}, errAuthentication("Credenciais inválidas.")
 	}
+	// Checked only after the password, so the status is never revealed to
+	// someone who does not know it.
+	if !u.IsActive() {
+		return TokenPair{}, errAuthentication(msgInactiveUser)
+	}
 
 	sub := strconv.FormatInt(u.ID, 10)
 	refreshToken, err := s.createToken(sub, tokenTypeRefresh, s.refreshExpires)
@@ -194,6 +202,15 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, err
 	}
 	if u == nil || u.RefreshToken == nil || *u.RefreshToken != refreshToken {
 		return "", errAuthentication("Token de refresh inválido.")
+	}
+	// A user deactivated or banned after login loses the session here: the
+	// refresh token is revoked and the client is sent back to the login.
+	if !u.IsActive() {
+		u.RefreshToken = nil
+		if err := s.users.Update(ctx, u); err != nil {
+			return "", err
+		}
+		return "", errAuthentication(msgInactiveUser)
 	}
 
 	return s.createToken(strconv.FormatInt(u.ID, 10), tokenTypeAccess, s.accessExpires)

@@ -203,7 +203,7 @@ func TestRefreshSuccess(t *testing.T) {
 	m := newMockRepo()
 	svc := newTestService(m)
 	refresh := svc.token(t, 1, tokenTypeRefresh, svc.refreshExpires)
-	u := &user.User{ID: 1, Roles: []string{"finance"}}
+	u := &user.User{ID: 1, Roles: []string{"finance"}, Status: "active"}
 	u.RefreshToken = &refresh
 	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
 		if id != u.ID {
@@ -266,6 +266,100 @@ func TestRefreshMissingToken(t *testing.T) {
 	assertKind(t, err, KindInvalidInput)
 	if err.Error() != "Refresh token é obrigatório." {
 		t.Errorf("unexpected message: %q", err.Error())
+	}
+}
+
+func TestLoginRefusesInactiveOrBannedUser(t *testing.T) {
+	for _, status := range []string{"inactive", "banned"} {
+		t.Run(status, func(t *testing.T) {
+			m := newMockRepo()
+			password := "password123"
+			u := userWithPassword(t, 1, "johndoe", "john@example.com", password, []string{"finance"}, status)
+			m.getByEmail = func(context.Context, string) (*user.User, error) { return u, nil }
+
+			pair, err := newTestService(m).Login(context.Background(), u.Email, password)
+			assertKind(t, err, KindAuthentication)
+			if err.Error() != "Usuário inativo ou bloqueado." {
+				t.Errorf("unexpected message: %q", err.Error())
+			}
+			if pair.AccessToken != "" || pair.RefreshToken != "" {
+				t.Errorf("expected no tokens, got %+v", pair)
+			}
+			if u.RefreshToken != nil || len(m.updatedUsers) != 0 {
+				t.Error("expected no refresh token stored for an inactive user")
+			}
+		})
+	}
+}
+
+func TestLoginInactiveUserWrongPasswordKeepsGenericMessage(t *testing.T) {
+	m := newMockRepo()
+	u := userWithPassword(t, 1, "johndoe", "john@example.com", "password123", []string{"finance"}, "banned")
+	m.getByEmail = func(context.Context, string) (*user.User, error) { return u, nil }
+
+	_, err := newTestService(m).Login(context.Background(), u.Email, "wrongpassword")
+	assertKind(t, err, KindAuthentication)
+	if err.Error() != "Credenciais inválidas." {
+		t.Errorf("status must not leak without the right password, got %q", err.Error())
+	}
+}
+
+func TestRefreshRefusesInactiveOrBannedUserAndRevokesToken(t *testing.T) {
+	for _, status := range []string{"inactive", "banned"} {
+		t.Run(status, func(t *testing.T) {
+			m := newMockRepo()
+			svc := newTestService(m)
+			refresh := svc.token(t, 1, tokenTypeRefresh, svc.refreshExpires)
+			u := &user.User{ID: 1, Roles: []string{"finance"}, Status: status}
+			u.RefreshToken = &refresh
+			m.getByID = func(context.Context, int64) (*user.User, error) { return u, nil }
+
+			access, err := svc.Refresh(context.Background(), refresh)
+			assertKind(t, err, KindAuthentication)
+			if err.Error() != "Usuário inativo ou bloqueado." {
+				t.Errorf("unexpected message: %q", err.Error())
+			}
+			if access != "" {
+				t.Error("expected no access token")
+			}
+			if u.RefreshToken != nil {
+				t.Error("expected refresh token to be revoked")
+			}
+			if len(m.updatedUsers) != 1 {
+				t.Errorf("expected one user update to revoke the token, got %d", len(m.updatedUsers))
+			}
+		})
+	}
+}
+
+func TestRefreshInactiveUserRevokeFailure(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	refresh := svc.token(t, 1, tokenTypeRefresh, svc.refreshExpires)
+	u := &user.User{ID: 1, Roles: []string{"finance"}, Status: "inactive"}
+	u.RefreshToken = &refresh
+	m.getByID = func(context.Context, int64) (*user.User, error) { return u, nil }
+	m.update = func(context.Context, *user.User) error { return errors.New("DB Error") }
+
+	access, err := svc.Refresh(context.Background(), refresh)
+	assertKind(t, err, KindInternal)
+	if access != "" {
+		t.Error("expected no access token")
+	}
+}
+
+func TestCurrentUserStillReportsInactiveStatus(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	u := &user.User{ID: 1, Username: "johndoe", Roles: []string{"finance"}, Status: "banned"}
+	m.getByID = func(context.Context, int64) (*user.User, error) { return u, nil }
+
+	dto, err := svc.CurrentUser(context.Background(), svc.accessHeader(t, 1))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if dto.Status != "banned" {
+		t.Errorf("expected /me to report the status, got %q", dto.Status)
 	}
 }
 
