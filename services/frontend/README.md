@@ -219,26 +219,27 @@ de `services/auth-service/internal/platform/config/config.go`).
 
 ### `mocks/` — mock server
 
-Enquanto o backend não fica pronto, o frontend roda contra um **mock server** feito com
-[MSW](https://mswjs.io): um service worker intercepta as requisições para `/api/financeiro/*`
-e `/api/auth/*` e responde seguindo o contrato de `docs/api/financeiro-rotas.md` e o Swagger
-do auth-service. O resto do app (páginas,
+Para desenvolver e testar sem o backend, o frontend pode rodar contra um **mock server**
+feito com [MSW](https://mswjs.io): um service worker intercepta as requisições para
+`/api/financeiro/*` e `/api/auth/*` e responde seguindo o contrato de
+`docs/api/financeiro-rotas.md` e o Swagger do auth-service. O resto do app (páginas,
 TanStack Query, `api/client`, `api/services`) roda igual a produção: só muda quem responde.
 
 ```bash
 npm run dev:mock                # liga o mock no servidor de desenvolvimento
 npm run dev:auth                # mock só no financeiro: /api/auth/* vai ao auth-service
-npm run build                   # build de produção: hoje sai COM o mock (veja abaixo)
-VITE_API_MOCK=0 npm run build   # build de produção sem o mock, falando com o backend real
+npm run build                   # build de produção: sem o mock, falando com o backend real
+VITE_API_MOCK=1 npm run build   # build com o mock (ex.: demo do financeiro sem backend)
 ```
 
 O mock liga com `VITE_API_MOCK=1` (é o que o `dev:mock` faz). Sem a flag, nada de `msw`
 entra no bundle e as requisições vão para o backend real.
 
-**Enquanto não existe backend publicado, o deploy vai com o mock:** o arquivo
-`.env.production` define `VITE_API_MOCK=1`, e por isso qualquer build de produção (o do
-GitHub Actions e o do Cloudflare) já sai com ele. Quando o frontend for apontado para a API
-de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexer.
+**O deploy vai sem o mock:** o mock só liga com `VITE_API_MOCK=1`, e nenhum build de
+produção (GitHub Actions → Cloudflare, imagem Docker) passa essa variável; o
+`.env.production` deixa isso explícito com `VITE_API_MOCK=0`. Para um build com o mock,
+passe `VITE_API_MOCK=1` no ambiente, como acima: a variável do ambiente vence a do
+`.env.production`, então não é preciso mexer no arquivo.
 
 - **`handlers/`**: as rotas. Um arquivo por recurso do contrato, registrado em
   `handlers/index.ts`. Escreva o handler **a partir do contrato**, e não do que é conveniente
