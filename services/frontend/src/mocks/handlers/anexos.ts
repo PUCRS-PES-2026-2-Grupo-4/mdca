@@ -6,6 +6,9 @@ import { erro, rota } from './rota.ts'
 /** O contrato não fixa limites; o mock adota os de um comprovante comum. */
 const TAMANHO_MAXIMO = 5 * 1024 * 1024
 
+/** Como `attachments.name VARCHAR(255)` do financial-service: conta caracteres, não bytes. */
+const NOME_MAXIMO = 255
+
 /**
  * Como o financial-service: o tipo vem da assinatura no byte 0 (o `File.type` do cliente é
  * ignorado) e a extensão do nome tem de ser uma das do tipo detectado.
@@ -38,6 +41,8 @@ export const anexos = [
     if (!extensoes.includes(extensao)) {
       return erro(400, 'A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG.')
     }
+    // Pontos de código, como as runes do Go (`length` contaria unidades UTF-16).
+    if ([...arquivo.name].length > NOME_MAXIMO) return erro(400, 'Nome do arquivo muito longo (máx. 255 caracteres).')
     if (arquivo.size > TAMANHO_MAXIMO) return erro(400, 'Arquivo maior que 5 MB.')
 
     const anexo = db.anexos.inserir({

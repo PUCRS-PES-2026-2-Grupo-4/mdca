@@ -49,6 +49,16 @@ describe('mock server: anexos (contrato 2.1)', () => {
     expect((await anexar(87, formularioCom(pdf('doc.PDF')))).status).toBe(201)
   })
 
+  it('aceita nome de exatamente 255 caracteres, contando pontos de código', async () => {
+    // 251 emojis são 502 unidades UTF-16, mas 251 caracteres, como o financial-service conta.
+    for (const nome of [`${'a'.repeat(251)}.pdf`, `${'ç'.repeat(251)}.pdf`, `${'😀'.repeat(251)}.pdf`]) {
+      const { status, corpo } = await anexar(87, formularioCom(pdf(nome)))
+
+      expect(status).toBe(201)
+      expect(corpo.name).toBe(nome)
+    }
+  })
+
   it('o tipo vem do conteúdo, não do File.type', async () => {
     const pngComoJpeg = new File([PNG], 'foto.png', { type: 'image/jpeg' })
 
@@ -63,6 +73,8 @@ describe('mock server: anexos (contrato 2.1)', () => {
     ['JPEG com extensão .png', formularioCom(new File([JPEG], 'foto.png', { type: 'image/png' })), 'A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG.'],
     ['nome sem extensão', formularioCom(pdf('nota')), 'A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG.'],
     ['maior que 5 MB', formularioCom(new File([grande], 'grande.pdf', { type: 'application/pdf' })), 'Arquivo maior que 5 MB.'],
+    ['nome com 256 caracteres', formularioCom(pdf(`${'a'.repeat(252)}.pdf`)), 'Nome do arquivo muito longo (máx. 255 caracteres).'],
+    ['nome com 256 caracteres fora do BMP', formularioCom(pdf(`${'😀'.repeat(252)}.pdf`)), 'Nome do arquivo muito longo (máx. 255 caracteres).'],
   ])('POST responde 400: %s', async (_caso, formulario, mensagem) => {
     const { status, corpo } = await anexar(87, formulario)
 
