@@ -122,14 +122,31 @@ async def test_validacao_consulta_me_do_auth_service_com_o_token() -> None:
         requests.append(request)
         return httpx.Response(200, json=USER)
 
-    service = AuthService(base_url="http://auth/api/v1")
+    service = AuthService(base_url="http://auth")
     async with httpx.AsyncClient(base_url=service.base_url, transport=httpx.MockTransport(handler)) as client:
         service.client = client
         assert await service.validate_token("token") == USER
     assert [(request.method, str(request.url)) for request in requests] == [("GET", "http://auth/api/v1/me")]
     assert requests[0].headers["Authorization"] == "Bearer token"
-    # #291: the code reads AUTH_SERV_URL while compose/README use AUTH_API_URL.
-    assert auth_service.base_url == settings.auth_serv_url
+    assert auth_service.base_url == settings.auth_api_url
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [(5.0, httpx.Timeout(5.0, connect=1.0)), (0.5, httpx.Timeout(0.5))],
+)
+async def test_cliente_do_auth_service_usa_auth_timeout_seconds(
+    monkeypatch: pytest.MonkeyPatch, seconds: float, expected: httpx.Timeout,
+) -> None:
+    monkeypatch.setattr(settings, "auth_timeout_seconds", seconds)
+    service = AuthService(base_url="http://auth")
+    await service.start()
+    try:
+        assert service.client is not None
+        assert service.client.timeout == expected
+    finally:
+        await service.stop()
 
 
 @pytest.mark.parametrize(

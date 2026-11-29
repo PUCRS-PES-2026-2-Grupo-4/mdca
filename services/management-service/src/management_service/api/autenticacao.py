@@ -31,7 +31,10 @@ class AuthService:
         # Pool de conexões assíncronas reutilizáveis
         self.client = httpx.AsyncClient(
             base_url=self.base_url,
-            timeout=httpx.Timeout(2.0, connect=1.0),  # Limite rígido para evitar cascata de atrasos
+            # Limite rígido para evitar cascata de atrasos; a conexão nunca espera mais de 1 s.
+            timeout=httpx.Timeout(
+                settings.auth_timeout_seconds, connect=min(settings.auth_timeout_seconds, 1.0),
+            ),
             limits=httpx.Limits(max_keepalive_connections=20, max_connections=100)
         )
 
@@ -44,7 +47,7 @@ class AuthService:
             raise RuntimeError("AuthService não foi inicializado.")
 
         response = await self.client.get(
-            "/me",
+            "/api/v1/me",
             headers={"Authorization": f"Bearer {token}"}
         )
         if response.status_code == status.HTTP_401_UNAUTHORIZED:
@@ -62,7 +65,7 @@ class AuthService:
 
         return response.json()
 
-auth_service = AuthService(base_url=settings.auth_serv_url)
+auth_service = AuthService(base_url=settings.auth_api_url)
 
 # @asynccontextmanager
 # async def lifespan(app: FastAPI):

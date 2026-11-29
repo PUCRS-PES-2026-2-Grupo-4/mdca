@@ -76,8 +76,8 @@ cp .env.example .env
 | `APP_PORT` | 8081 | Porta da API |
 | `LOG_LEVEL` | INFO | Nível de log |
 | `APP_ENV` | development | Ambiente; o seed só roda em `development`/`test`/`local` sem `--force` |
-| `AUTH_API_URL` | http://localhost:8082 | auth-service que valida escritas e consulta de auditoria |
-| `AUTH_TIMEOUT_SECONDS` | 3.0 | Tempo limite, em segundos, para validar o token |
+| `AUTH_API_URL` | http://auth-service:8082 | auth-service que valida escritas e consulta de auditoria, sem `/api/v1` |
+| `AUTH_TIMEOUT_SECONDS` | 3.0 | Tempo limite, em segundos, de cada etapa da validação do token (conexão: no máximo 1 s) |
 
 ## Migrações
 
