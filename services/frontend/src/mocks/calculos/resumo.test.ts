@@ -55,6 +55,12 @@ describe('resumo da Visão geral', () => {
     expect(calcularResumo(dados, '2026-08', '2026-08-19').latest.map((linha) => linha.id)).toEqual([89, 88, 87])
   })
 
+  it('"últimos" fica vazio quando nada foi pago até hoje', () => {
+    const pendentes = db.transacoes.listar().filter((linha) => linha.status === 'pendente')
+
+    expect(calcularResumo({ transacoes: pendentes, orcamentos: [], projetos: [] }, '2026-08', HOJE).latest).toEqual([])
+  })
+
   it('categorias em ordem decrescente de valor', () => {
     const { expensesByCategory, incomeByCategory } = resumoDe('2026-08')
 

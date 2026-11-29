@@ -210,7 +210,10 @@ function VisaoGeral({ hoje }: VisaoGeralProps) {
                 </div>
               ) : (
                 <>
-                  <List ariaLabel="Últimos lançamentos">
+                  {resumo.ultimos.length === 0 && (
+                    <p className="text-sm text-base-content/60">Nenhum lançamento pago até hoje.</p>
+                  )}
+                  <List ariaLabel="Últimos lançamentos" className={resumo.ultimos.length === 0 ? 'hidden' : ''}>
                     {resumo.ultimos.map((lancamento) => (
                       <ListRow
                         key={lancamento.id}
