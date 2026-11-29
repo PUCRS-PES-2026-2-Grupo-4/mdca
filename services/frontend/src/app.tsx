@@ -7,7 +7,8 @@ import ToastProvider from './components/feedback/toast/index.tsx'
 import { router } from './router.tsx'
 
 function App() {
-  // A sessão caiu sozinha (refresh token recusado): volta ao login, guardando onde o usuário estava.
+  // A sessão caiu sozinha (refresh token recusado, ou 401 mesmo com o token renovado): volta ao
+  // login, guardando onde o usuário estava.
   useEffect(
     () =>
       aoEncerrarSessao(() => {

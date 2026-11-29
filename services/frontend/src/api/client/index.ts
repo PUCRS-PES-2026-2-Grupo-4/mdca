@@ -8,7 +8,8 @@
  *
  * Com sessão aberta (`sessao.ts`), toda requisição leva o access token. Se o servidor
  * responder 401, o cliente troca o refresh token por um access token novo e repete a
- * requisição uma vez; se a troca for recusada, a sessão é encerrada.
+ * requisição uma vez; se a troca for recusada, ou se o token novo também levar 401, a
+ * sessão é encerrada.
  */
 import { encerrarSessao, gravarSessao, lerSessao } from './sessao.ts'
 
@@ -170,11 +171,19 @@ async function enviar(caminho: string, { metodo, query, signal, corpo }: Requisi
 
 async function requisitar(caminho: string, requisicao: Requisicao): Promise<Response> {
   let resposta = await enviar(caminho, requisicao)
+  // Só a sessão que levou o 401 pode ser encerrada: se alguém saiu ou entrou de novo enquanto
+  // a renovação ou a repetição corria, a sessão atual é a que vale (como em `trocarRefreshToken`).
+  const refreshToken = lerSessao()?.refreshToken
 
   if (resposta.status === 401 && lerSessao() && !SEM_RENOVACAO.includes(caminho)) {
     if (await renovarSessao()) {
+      const tokenRenovado = lerSessao()?.accessToken
       resposta = await enviar(caminho, requisicao)
-    } else {
+      // Nem o token recém-renovado foi aceito: a sessão não vale mais.
+      if (resposta.status === 401 && tokenRenovado && lerSessao()?.accessToken === tokenRenovado) {
+        encerrarSessao()
+      }
+    } else if (lerSessao()?.refreshToken === refreshToken) {
       encerrarSessao()
     }
   }
