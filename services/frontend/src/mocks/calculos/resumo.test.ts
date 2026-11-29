@@ -34,17 +34,25 @@ describe('resumo da Visão geral', () => {
     const julho = resumoDe('2026-07')
 
     expect(julho.projectedBalance30dCents).toBe(agosto.projectedBalance30dCents)
-    expect(julho.latest.map((linha) => linha.id)).toEqual([77, 91, 90])
+    expect(julho.latest.map((linha) => linha.id)).toEqual([91, 90, 89])
     expect(julho.upcoming.map((linha) => linha.id)).toEqual([79, 77, 78])
   })
 
-  it('"últimos" não traz data futura nem cancelado; "próximos" só pendentes, do mais antigo', () => {
+  it('"últimos" só traz pagos até hoje; "próximos" só pendentes, do mais antigo', () => {
     const { latest, upcoming } = resumoDe('2026-08')
 
     expect(latest).toHaveLength(3)
-    expect(latest.every((linha) => linha.date <= HOJE && linha.status !== 'cancelado')).toBe(true)
+    expect(latest.every((linha) => linha.date <= HOJE && linha.status === 'pago')).toBe(true)
     expect(upcoming.every((linha) => linha.status === 'pendente')).toBe(true)
     expect(upcoming.map((linha) => linha.date)).toEqual(['2026-08-05', '2026-08-24', '2026-08-26'])
+  })
+
+  it('"últimos" deixa de fora pendentes (atrasados ou do dia) e pagos com data futura (#293)', () => {
+    const dados = { transacoes: db.transacoes.listar(), orcamentos: db.orcamentos.listar(), projetos: db.projetos.listar() }
+
+    // 77 (pendente, 24/08) e 79 (pendente, atrasado) não entram; 90 e 91 ainda não aconteceram em 19/08.
+    expect(calcularResumo(dados, '2026-08', '2026-08-24').latest.map((linha) => linha.id)).toEqual([91, 90, 89])
+    expect(calcularResumo(dados, '2026-08', '2026-08-19').latest.map((linha) => linha.id)).toEqual([89, 88, 87])
   })
 
   it('categorias em ordem decrescente de valor', () => {
