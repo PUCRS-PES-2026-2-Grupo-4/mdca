@@ -3,6 +3,7 @@ package page
 import (
 	"context"
 
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 	"github.com/uptrace/bun"
 )
 
@@ -30,9 +31,9 @@ type PartnerTxRow struct {
 type PartnersStore interface {
 	// ListPartners returns every partner, id ascending.
 	ListPartners(ctx context.Context) ([]PartnerRow, error)
-	// ListPartnerTransactions returns every transaction that has a partner,
-	// newest first (date desc, id desc). Which ones count as contributions
-	// is decided by the handler.
+	// ListPartnerTransactions returns the paid entradas that have a partner
+	// (the contributions), newest first (date desc, id desc). The handler
+	// applies the same rule again, so a store that returns more is safe.
 	ListPartnerTransactions(ctx context.Context) ([]PartnerTxRow, error)
 }
 
@@ -69,6 +70,8 @@ func (r *Repository) ListPartnerTransactions(ctx context.Context) ([]PartnerTxRo
 		Column("transactions.recurrence_frequency").
 		Join("LEFT JOIN accounts a ON a.id = transactions.account_id").
 		Where("transactions.partner_id IS NOT NULL").
+		Where("transactions.type = ?", finance.TypeEntrada).
+		Where("transactions.status = ?", finance.StatusPago).
 		OrderExpr("transactions.date DESC, transactions.id DESC").
 		Scan(ctx, &rows)
 	if err != nil {
