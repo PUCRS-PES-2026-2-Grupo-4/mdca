@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -28,6 +29,8 @@ import (
 const (
 	maxUploadSize = 5 * 1024 * 1024
 	sniffSize     = 512
+	// maxNameLength matches attachments.name VARCHAR(255) (characters, not bytes).
+	maxNameLength = 255
 )
 
 const (
@@ -239,7 +242,8 @@ func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 }
 
 // sanitizeName keeps only the base name; an unusable name falls back to
-// "arquivo" (the mock stores the browser-supplied name as-is, but here the
+// "arquivo" and a name longer than the column is shortened, keeping the
+// extension (the mock stores the browser-supplied name as-is, but here the
 // name comes straight from the request, so it is sanitized first).
 func sanitizeName(filename string) string {
 	name := filepath.Base(strings.TrimSpace(filename))
@@ -247,7 +251,36 @@ func sanitizeName(filename string) string {
 	if name == "" || name == "." || name == ".." {
 		return "arquivo"
 	}
-	return name
+	return truncateName(name, maxNameLength)
+}
+
+// truncateName cuts name to at most limit characters, cutting the part before
+// the extension so the extension check still sees it. An extension that does
+// not fit leaves no room for a base, so the name is cut as a whole and is then
+// rejected by the extension check.
+func truncateName(name string, limit int) string {
+	if utf8.RuneCountInString(name) <= limit {
+		return name
+	}
+	ext := filepath.Ext(name)
+	extLen := utf8.RuneCountInString(ext)
+	if extLen >= limit {
+		return firstRunes(name, limit)
+	}
+	// name has no leading spaces, so base is never empty.
+	base := strings.TrimRight(firstRunes(strings.TrimSuffix(name, ext), limit-extLen), " ")
+	return base + ext
+}
+
+func firstRunes(s string, n int) string {
+	i := 0
+	for pos := range s {
+		if i == n {
+			return s[:pos]
+		}
+		i++
+	}
+	return s
 }
 
 func parseID(c *gin.Context, param string) (int64, bool) {

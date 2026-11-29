@@ -13,6 +13,7 @@ import (
 	"net/textproto"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 )
@@ -534,6 +535,76 @@ func TestCreateAttachmentSanitizesName(t *testing.T) {
 				t.Fatalf("got %+v, want name %q and a signed url", dto, tc.want)
 			}
 		})
+	}
+}
+
+func TestCreateAttachmentTruncatesLongName(t *testing.T) {
+	cases := []struct {
+		name, filename, want string
+	}{
+		{"ascii", strings.Repeat("a", 300) + ".pdf", strings.Repeat("a", 251) + ".pdf"},
+		{"multibyte", strings.Repeat("ç", 300) + ".PDF", strings.Repeat("ç", 251) + ".PDF"},
+		{"space before extension", strings.Repeat("a", 250) + strings.Repeat(" ", 10) + ".pdf", strings.Repeat("a", 250) + ".pdf"},
+		{"exactly 255", strings.Repeat("a", 251) + ".pdf", strings.Repeat("a", 251) + ".pdf"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			r := newTestRouter(store)
+
+			rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{pdfPart(tc.filename)})
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("got %d, want 201 (body %s)", rec.Code, rec.Body)
+			}
+			got := store.forTransaction(87)
+			if len(got) != 1 || got[0].Name != tc.want {
+				t.Fatalf("persisted %+v, want name %q", got, tc.want)
+			}
+			if n := utf8.RuneCountInString(got[0].Name); n > maxNameLength {
+				t.Fatalf("name has %d characters, column holds %d", n, maxNameLength)
+			}
+			if !strings.HasSuffix(*got[0].ObjectKey, ".pdf") {
+				t.Fatalf("object key %q", *got[0].ObjectKey)
+			}
+		})
+	}
+}
+
+func TestCreateAttachmentRejectsLongExtension(t *testing.T) {
+	store := newFakeStore()
+	objects := newFakeObjects()
+	r := newTestRouterWith(store, objects)
+
+	rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{
+		pdfPart("nota." + strings.Repeat("p", 300)),
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("got %d, want 400 (body %s)", rec.Code, rec.Body)
+	}
+	if got := errorBody(t, rec); got != msgWrongExtension {
+		t.Fatalf("error %q", got)
+	}
+	if len(store.attachments) != 0 || len(objects.objects) != 0 {
+		t.Fatalf("nothing must be persisted")
+	}
+}
+
+func TestTruncateName(t *testing.T) {
+	cases := []struct {
+		name  string
+		limit int
+		want  string
+	}{
+		{"nota.pdf", 8, "nota.pdf"},
+		{"notafiscal.pdf", 8, "nota.pdf"},
+		{"ççççç.pdf", 6, "çç.pdf"},
+		{"semextensao", 4, "seme"},
+		{"a.pdfpdf", 4, "a.pd"},
+	}
+	for _, tc := range cases {
+		if got := truncateName(tc.name, tc.limit); got != tc.want {
+			t.Errorf("truncateName(%q, %d) = %q, want %q", tc.name, tc.limit, got, tc.want)
+		}
 	}
 }
 
