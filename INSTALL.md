@@ -68,6 +68,7 @@ O ambiente local não precisa de arquivo de variáveis: os padrões ficam em `do
 ### 2.1 Requisitos
 
 - Linux com Docker Engine e Compose **≥ 2.24.4** (necessário para `!reset`), `make` e Git. Mínimo sugerido: 2 vCPU, 4 GB RAM.
+- Docker habilitado no boot: `sudo systemctl enable --now docker`. Algumas distros não habilitam na instalação; sem isso, a stack não volta após reboot.
 - Dois domínios apontando (registro A/AAAA) para o servidor: um para a aplicação (`app.exemplo.org`) e um para os anexos (`arquivos.exemplo.org`).
 - Caminho padrão (`CADDY_TLS=acme`): **IP público**, com as portas 80 e 443 abertas para a internet. Nenhuma outra porta precisa ficar aberta. Com IP de tailnet, LAN ou VPN, veja a [seção 2.3](#23-certificado-https).
 
@@ -152,8 +153,10 @@ sudo systemd-run --unit=mdca-socat-443 socat TCP-LISTEN:443,bind=<IP_TAILNET_HOS
 ### 2.4 Operar
 
 ```bash
-PROD="docker compose --env-file prod/.env -f docker-compose.yml -f prod/docker-compose.prod.yml"
+PROD="docker compose $(make -s prod-compose-args)"
 ```
+
+`make prod-compose-args` imprime os mesmos `-f` do `make up:prod`, inclusive o override da Cloudflare com `CADDY_TLS=cloudflare`. Depois de mudar `CADDY_TLS`, defina `$PROD` de novo.
 
 | Tarefa | Comando |
 |---|---|
@@ -378,9 +381,12 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 | auth | `JWT_SECRET` | Sim | — |
 | auth | `HTTP_PORT` | Não | `8082` |
 | auth | `ACCESS_TOKEN_EXPIRES` / `REFRESH_TOKEN_EXPIRES` | Não | `900` / `86400` s |
+| auth | `GIN_MODE` | Não | `debug`; use `release` |
 | auth (migração) | `ADMIN_USERNAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Na prática | `admin` / `admin@example.com` / `change-me-admin` |
 | management | `DATABASE_URL` | Sim | ou `POSTGRES_HOST/PORT/USER/PASSWORD/DB` |
-| management | `AUTH_SERV_URL` | Sim fora do Compose | `http://auth-service:8082/api/v1` (com `/api/v1`) |
+| management | `AUTH_API_URL` | Sim fora do Compose | `http://auth-service:8082`; sem `/api/v1` |
+| management | `AUTH_SERV_URL` | Até o #302 | legado, com `/api/v1`; o #302 passa a ler `AUTH_API_URL` |
+| management | `AUTH_TIMEOUT_SECONDS` | Não | `3.0` |
 | management | `APP_ENV` | Não | `development`; use `production` |
 | management | `LOG_LEVEL` | Não | `INFO` |
 | financial | `DATABASE_URL` | Sim | — |
@@ -393,6 +399,7 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 | financial | `S3_BUCKET` / `S3_REGION` / `S3_USE_SSL` | Não | `attachments` / `us-east-1` / `false` |
 | financial | `S3_PUBLIC_ENDPOINT` | Não | host dos links de download, quando diferente de `S3_ENDPOINT` |
 | financial | `ATTACHMENT_CLEANUP_INTERVAL` | Não | `5m` |
+| financial | `GIN_MODE` | Não | `debug`; use `release` |
 | Pages Function | `AUTH_API_URL` / `GESTAO_API_URL` / `FINANCEIRO_API_URL` | Sim | URLs do Cloud Run, sem caminho |
 
 ---
@@ -411,7 +418,7 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 | `make up:prod`: `required variable ... is missing a value` | Campo vazio em `prod/.env` | Preencha o campo indicado |
 | Log do Caddy: `no valid A records found for <domínio>` | `CADDY_TLS=acme` com IP de tailnet, LAN ou privado | `CADDY_TLS=cloudflare` ou `internal` (seção 2.3) |
 | Servidor único: 443 com `tlsv1 alert internal error`, 80 só responde `308` | O Caddy não obteve certificado | `docker compose ... logs caddy`; seção 2.3 |
-| Log do Caddy: `module not registered: dns.providers.cloudflare` | Compose rodado sem `prod/docker-compose.caddy-cloudflare.yml` | Suba com `make up:prod` |
+| Log do Caddy: `module not registered: dns.providers.cloudflare` | Compose rodado sem `prod/docker-compose.caddy-cloudflare.yml` | Suba com `make up:prod`; defina `$PROD` de novo (seção 2.4) |
 | `CADDY_TLS=internal`: download de anexo falha | Aviso do certificado não aceito em `FILES_DOMAIN` | Instale o root da CA ou abra `https://<FILES_DOMAIN>/` uma vez |
 | Servidor único: `Blocked request. This host is not allowed` | `prod/Caddyfile` sem `header_up Host localhost` | Restaure o arquivo do repo |
 | Login com o admin falha após trocar `ADMIN_PASSWORD` | O admin só é criado com a tabela de usuários vazia | Troque a senha pela aplicação |
