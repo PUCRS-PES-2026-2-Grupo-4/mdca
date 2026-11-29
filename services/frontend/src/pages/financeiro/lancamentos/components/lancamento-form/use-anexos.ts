@@ -5,6 +5,7 @@ import { invalidarLancamentos } from '../../../../../api/services/financeiro/inv
 import { anexarArquivo } from '../../../../../api/services/financeiro/lancamentos/anexar-arquivo.ts'
 import { removerAnexo } from '../../../../../api/services/financeiro/lancamentos/remover-anexo.ts'
 import type { Lancamento } from '../../../../../api/services/financeiro/lancamentos/types.ts'
+import { motivoDaFalhaNoEnvio } from './enviar-anexos.ts'
 
 export type ItemDeAnexo = {
   chave: string
@@ -49,7 +50,7 @@ export function useAnexos(lancamento: Lancamento | undefined) {
 
       return true
     } catch (erro) {
-      alterar(chave, { estado: 'erro', mensagem: mensagemDeErro(erro, 'Não foi possível enviar o arquivo.') })
+      alterar(chave, { estado: 'erro', mensagem: motivoDaFalhaNoEnvio(erro) })
 
       return false
     }

@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
-import { anexarArquivo } from '../../../api/services/financeiro/lancamentos/anexar-arquivo.ts'
 import { atualizarLancamento } from '../../../api/services/financeiro/lancamentos/atualizar-lancamento.ts'
 import { cancelarLancamento } from '../../../api/services/financeiro/lancamentos/cancelar-lancamento.ts'
 import { criarLancamento } from '../../../api/services/financeiro/lancamentos/criar-lancamento.ts'
@@ -43,6 +42,7 @@ import { Modal } from '../../../components/modals/modal/index.tsx'
 import { formatarMoeda, isoParaBR, mesDaData, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
 import { ComHoje } from '../com-hoje.tsx'
 import { useDebouncedValue } from '../../../lib/use-debounced-value.ts'
+import { descreverAnexosComFalha, enviarAnexos } from './components/lancamento-form/enviar-anexos.ts'
 import LancamentoForm from './components/lancamento-form/index.tsx'
 import type { LancamentosSearch } from '../route.tsx'
 import { nomeDaReferencia, useReferencias } from '../use-referencias.ts'
@@ -146,16 +146,15 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
     // O anexo só pode subir depois que o lançamento existe: são duas etapas, e a segunda pode falhar sozinha.
     mutationFn: async ({ dados, arquivos }: { dados: NovoLancamento; arquivos: File[] }) => {
       const lancamento = await criarLancamento(dados)
-      const envios = await Promise.allSettled(arquivos.map((arquivo) => anexarArquivo(lancamento.id, arquivo)))
 
-      return { anexosComFalha: envios.filter((envio) => envio.status === 'rejected').length }
+      return { anexosComFalha: await enviarAnexos(lancamento.id, arquivos) }
     },
     onSuccess: async ({ anexosComFalha }) => {
       await invalidar()
       fecharForm()
-      if (anexosComFalha > 0) {
+      if (anexosComFalha.length > 0) {
         showToast(
-          `Lançamento criado, mas ${anexosComFalha} anexo${anexosComFalha === 1 ? ' não foi enviado' : 's não foram enviados'}. Edite o lançamento para anexar de novo.`,
+          `Lançamento criado, mas ${descreverAnexosComFalha(anexosComFalha)} Edite o lançamento para anexar de novo.`,
           'warning',
         )
         return

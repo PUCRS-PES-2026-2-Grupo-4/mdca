@@ -8,8 +8,16 @@ export type ToastItem = {
   tone: ToastTone
 }
 
+export type ToastOptions = {
+  /**
+   * Tempo até sumir, em milissegundos. Sem ele: 3 s para sucesso e informação; para aviso
+   * e erro, cresce com o tamanho do texto (de 6 a 15 s).
+   */
+  duration?: number
+}
+
 export type ToastContextValue = {
-  showToast: (message: string, tone?: ToastTone) => void
+  showToast: (message: string, tone?: ToastTone, options?: ToastOptions) => void
 }
 
 export const ToastContext = createContext<ToastContextValue | null>(null)

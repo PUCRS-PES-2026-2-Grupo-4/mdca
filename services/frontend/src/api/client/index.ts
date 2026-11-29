@@ -86,9 +86,10 @@ async function paraApiError(resposta: Response): Promise<ApiError> {
   }
 
   const mensagem =
-    typeof corpo === 'object' && corpo !== null && 'error' in corpo && typeof corpo.error === 'string'
-      ? corpo.error
-      : MENSAGEM_PADRAO
+    // `{ "error": "" }` não diz nada: vale a mensagem padrão.
+    (typeof corpo === 'object' && corpo !== null && 'error' in corpo && typeof corpo.error === 'string'
+      ? corpo.error.trim()
+      : '') || MENSAGEM_PADRAO
 
   return new ApiError(resposta.status, mensagem, corpo)
 }
