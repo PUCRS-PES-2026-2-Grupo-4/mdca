@@ -68,7 +68,7 @@ Page route, screen `visao-geral`. This stays a single page route. Replaces `obte
     "planned": "17800.00",          // sum of the month's pending items (any type)
     "projectedBalance30d": "22820.00"
   },
-  "latestTransactions": [ /* TransactionSummary, up to 3, date <= today, not cancelled */ ],
+  "latestTransactions": [ /* TransactionSummary, up to 3 paid items, date <= today */ ],
   "activeRecurringCount": 6,
   "upcomingDue": [ /* TransactionSummary, up to 3 nearest pending items */ ],
   "budgetUsage": [
