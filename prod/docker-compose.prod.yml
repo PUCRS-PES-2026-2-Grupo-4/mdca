@@ -3,6 +3,7 @@
 services:
   db:
     ports: !reset []
+    restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em prod/.env}
   storage:
