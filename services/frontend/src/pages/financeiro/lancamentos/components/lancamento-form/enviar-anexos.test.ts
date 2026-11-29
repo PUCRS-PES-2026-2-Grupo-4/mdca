@@ -48,8 +48,16 @@ describe('enviarAnexos (criar lançamento e nova contribuição)', () => {
 })
 
 describe('motivoDaFalhaNoEnvio (o mesmo da edição, em use-anexos)', () => {
-  it('cai no texto genérico quando o erro não veio do servidor', () => {
-    expect(motivoDaFalhaNoEnvio(new TypeError('Failed to fetch'))).toBe('Não foi possível enviar o arquivo.')
+  it('sem resposta do servidor, mostra o texto de falta de conexão do cliente', async () => {
+    armarFalha({ metodo: 'POST', caminho: '/transactions/:id/attachments', status: 0 })
+
+    await expect(enviarAnexos(87, [pdf])).resolves.toEqual([
+      { nome: 'nota.pdf', motivo: 'Não foi possível falar com o servidor.' },
+    ])
+  })
+
+  it('cai no texto genérico com um erro que não é da API', () => {
+    expect(motivoDaFalhaNoEnvio(new TypeError('x is undefined'))).toBe('Não foi possível enviar o arquivo.')
   })
 })
 
@@ -67,5 +75,31 @@ describe('descreverAnexosComFalha', () => {
         { nome: 'b.pdf', motivo: 'Arquivo maior que 5 MB.' },
       ]),
     ).toBe('2 anexos não foram enviados — a.txt: Tipo não aceito. b.pdf: Arquivo maior que 5 MB.')
+  })
+
+  it('junta os arquivos de mesmo motivo, na ordem em que apareceram', () => {
+    expect(
+      descreverAnexosComFalha([
+        { nome: 'a.heic', motivo: 'Tipo não aceito.' },
+        { nome: 'grande.pdf', motivo: 'Arquivo maior que 5 MB.' },
+        { nome: 'b.heic', motivo: 'Tipo não aceito.' },
+      ]),
+    ).toBe('3 anexos não foram enviados — a.heic e b.heic: Tipo não aceito. grande.pdf: Arquivo maior que 5 MB.')
+  })
+
+  it('lista até 3 nomes por motivo e resume o resto', () => {
+    const falhas = Array.from({ length: 8 }, (_, i) => ({ nome: `foto-${i + 1}.heic`, motivo: 'Tipo não aceito.' }))
+
+    expect(descreverAnexosComFalha(falhas)).toBe(
+      '8 anexos não foram enviados — foto-1.heic, foto-2.heic, foto-3.heic e mais 5: Tipo não aceito.',
+    )
+  })
+
+  it('encurta pelo meio nome com mais de 40 caracteres, mantendo a extensão', () => {
+    const nome = `${'a'.repeat(30)}${'b'.repeat(30)}.pdf`
+
+    expect(descreverAnexosComFalha([{ nome, motivo: 'Tipo não aceito.' }])).toBe(
+      `1 anexo não foi enviado — ${'a'.repeat(19)}…${'b'.repeat(15)}.pdf: Tipo não aceito.`,
+    )
   })
 })

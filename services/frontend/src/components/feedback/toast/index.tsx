@@ -45,7 +45,8 @@ function ToastProvider({ children, duration = 3000 }: ToastProviderProps) {
       <div className="toast toast-end z-50" role="status" aria-live="polite">
         {toasts.map((toast) => (
           <div key={toast.id} className={`alert ${toneClasses[toast.tone]}`}>
-            <span>{toast.message}</span>
+            {/* Nome de arquivo comprido, sem espaço, quebra em vez de vazar do toast. */}
+            <span className="wrap-anywhere">{toast.message}</span>
           </div>
         ))}
       </div>

@@ -20,11 +20,37 @@ export async function enviarAnexos(lancamentoId: number, arquivos: File[]): Prom
 
 const comPonto = (texto: string) => (/[.!?]$/.test(texto) ? texto : `${texto}.`)
 
-/** "2 anexos não foram enviados — a.txt: motivo. b.png: motivo." — nome e motivo de cada um. */
+/** Nomes por motivo que o aviso lista; os demais viram "e mais N". */
+const NOMES_POR_MOTIVO = 3
+const TAMANHO_MAXIMO_DO_NOME = 40
+
+/** Encurta pelo meio, para manter o começo do nome e a extensão. */
+function encurtarNome(nome: string): string {
+  if (nome.length <= TAMANHO_MAXIMO_DO_NOME) return nome
+  const metade = Math.floor((TAMANHO_MAXIMO_DO_NOME - 1) / 2)
+
+  return `${nome.slice(0, metade)}…${nome.slice(nome.length - metade)}`
+}
+
+function listarNomes(nomes: string[]): string {
+  const mostrados = nomes.slice(0, NOMES_POR_MOTIVO).map(encurtarNome)
+  const restantes = nomes.length - mostrados.length
+  if (restantes > 0) return `${mostrados.join(', ')} e mais ${restantes}`
+  if (mostrados.length === 1) return mostrados[0]
+
+  return `${mostrados.slice(0, -1).join(', ')} e ${mostrados[mostrados.length - 1]}`
+}
+
+/**
+ * "3 anexos não foram enviados — a.txt e b.txt: motivo. c.png: outro motivo."
+ * Arquivos com o mesmo motivo aparecem juntos, para o aviso não repetir o texto.
+ */
 export function descreverAnexosComFalha(falhas: AnexoComFalha[]): string {
   const quantos =
     falhas.length === 1 ? '1 anexo não foi enviado' : `${falhas.length} anexos não foram enviados`
-  const itens = falhas.map(({ nome, motivo }) => `${nome}: ${comPonto(motivo)}`)
+  const nomesPorMotivo = new Map<string, string[]>()
+  for (const { nome, motivo } of falhas) nomesPorMotivo.set(motivo, [...(nomesPorMotivo.get(motivo) ?? []), nome])
+  const itens = [...nomesPorMotivo].map(([motivo, nomes]) => `${listarNomes(nomes)}: ${comPonto(motivo)}`)
 
   return `${quantos} — ${itens.join(' ')}`
 }
