@@ -201,7 +201,8 @@ func TestVisaoGeralBreakdowns(t *testing.T) {
 	}
 }
 
-// latestIDs runs the Visão geral over the August seed as seen from today.
+// latestIDs runs the Visão geral for 2026-08 over store as seen from today and
+// checks that every listed row is paid and dated up to today.
 func latestIDs(t *testing.T, store *fakeStore, today string) []int64 {
 	t.Helper()
 	got := newOverview("2026-08", today, store.active, store.budgets, augustProjects().projects, false).response()
@@ -219,6 +220,10 @@ func TestVisaoGeralLatestOnlyPaidUpToToday(t *testing.T) {
 	// 77 (pendente, 2026-08-24) and 79 (pendente, overdue) are not "últimos" (#293).
 	if got, want := latestIDs(t, augustStore(), "2026-08-25"), []int64{91, 90, 89}; !slices.Equal(got, want) {
 		t.Fatalf("latest: got %v, want %v", got, want)
+	}
+	// A pending row dated exactly today (77) is not listed either.
+	if got, want := latestIDs(t, augustStore(), "2026-08-24"), []int64{91, 90, 89}; !slices.Equal(got, want) {
+		t.Fatalf("latest on 2026-08-24: got %v, want %v", got, want)
 	}
 	// Paid rows dated after today are not listed either.
 	if got, want := latestIDs(t, augustStore(), "2026-08-19"), []int64{89, 88, 87}; !slices.Equal(got, want) {
