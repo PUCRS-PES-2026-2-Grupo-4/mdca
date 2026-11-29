@@ -546,18 +546,32 @@ func TestCreateAttachmentSanitizesName(t *testing.T) {
 }
 
 func TestCreateAttachmentNameLength(t *testing.T) {
+	a := strings.Repeat("a", 251)
+	oversize := make([]byte, maxUploadSize+1)
+	copy(oversize, "%PDF-1.4")
 	cases := []struct {
-		name, filename string
-		want           int
+		name     string
+		filename string // sent as filename="…"
+		encoded  string // when set, sent as filename*=UTF-8''… instead
+		data     []byte // default: a small PDF
+		code     int
+		msg      string // error for 400
+		saved    string // persisted name for 201; default: filename
 	}{
-		{"exactly 255", strings.Repeat("a", 251) + ".pdf", http.StatusCreated},
-		{"256", strings.Repeat("a", 252) + ".pdf", http.StatusBadRequest},
-		{"far over", strings.Repeat("a", 300) + ".pdf", http.StatusBadRequest},
+		{name: "exactly 255", filename: a + ".pdf", code: http.StatusCreated},
+		{name: "256", filename: a + "a.pdf", code: http.StatusBadRequest, msg: msgNameTooLong},
+		{name: "far over", filename: strings.Repeat("a", 300) + ".pdf", code: http.StatusBadRequest, msg: msgNameTooLong},
 		// 255 characters but 506 bytes: the column counts characters.
-		{"multibyte 255", strings.Repeat("ç", 251) + ".pdf", http.StatusCreated},
-		{"multibyte 256", strings.Repeat("ç", 252) + ".pdf", http.StatusBadRequest},
-		// Counted after the path and control characters are removed.
-		{"path not counted", "/" + strings.Repeat("p", 300) + "/" + strings.Repeat("a", 251) + ".pdf", http.StatusCreated},
+		{name: "multibyte 255", filename: strings.Repeat("ç", 251) + ".pdf", code: http.StatusCreated},
+		{name: "multibyte 256", filename: strings.Repeat("ç", 252) + ".pdf", code: http.StatusBadRequest, msg: msgNameTooLong},
+		// Counted after the path and surrounding spaces are removed.
+		{name: "path not counted", filename: "/" + strings.Repeat("p", 300) + "/" + a + ".pdf", code: http.StatusCreated, saved: a + ".pdf"},
+		{name: "surrounding spaces not counted", filename: "  " + a + ".pdf  ", code: http.StatusCreated, saved: a + ".pdf"},
+		// An invalid byte becomes one U+FFFD: 250 + 1 + 4 = 255.
+		{name: "invalid byte counts as one", encoded: strings.Repeat("a", 250) + "%FF.pdf", code: http.StatusCreated, saved: strings.Repeat("a", 250) + "\uFFFD.pdf"},
+		// Precedence: extension first, then name length, then size.
+		{name: "too long and wrong extension", filename: strings.Repeat("a", 300) + ".zip", code: http.StatusBadRequest, msg: msgWrongExtension},
+		{name: "too long and over 5 MB", filename: strings.Repeat("a", 300) + ".pdf", data: oversize, code: http.StatusBadRequest, msg: msgNameTooLong},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -565,22 +579,36 @@ func TestCreateAttachmentNameLength(t *testing.T) {
 			objects := newFakeObjects()
 			r := newTestRouterWith(store, objects)
 
-			rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{pdfPart(tc.filename)})
-			if rec.Code != tc.want {
-				t.Fatalf("got %d, want %d (body %s)", rec.Code, tc.want, rec.Body)
+			p := pdfPart(tc.filename)
+			if tc.encoded != "" {
+				p.disposition = `form-data; name="file"; filename*=UTF-8''` + tc.encoded
 			}
-			if tc.want == http.StatusBadRequest {
-				if got := errorBody(t, rec); got != msgNameTooLong {
-					t.Fatalf("error %q", got)
+			if tc.data != nil {
+				p.data = tc.data
+			}
+			rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{p})
+			if rec.Code != tc.code {
+				t.Fatalf("got %d, want %d (body %s)", rec.Code, tc.code, rec.Body)
+			}
+			if tc.code == http.StatusBadRequest {
+				if got := errorBody(t, rec); got != tc.msg {
+					t.Fatalf("error %q, want %q", got, tc.msg)
 				}
 				if len(store.attachments) != 0 || len(objects.objects) != 0 {
 					t.Fatalf("nothing must be persisted or stored")
 				}
 				return
 			}
+			want := tc.saved
+			if want == "" {
+				want = tc.filename
+			}
 			got := store.forTransaction(87)
-			if len(got) != 1 || utf8.RuneCountInString(got[0].Name) != maxNameLength {
-				t.Fatalf("persisted %+v", got)
+			if len(got) != 1 || got[0].Name != want {
+				t.Fatalf("persisted %+v, want name %q", got, want)
+			}
+			if n := utf8.RuneCountInString(got[0].Name); n != maxNameLength {
+				t.Fatalf("name has %d characters, want %d", n, maxNameLength)
 			}
 		})
 	}

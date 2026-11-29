@@ -179,7 +179,8 @@ func objectKey(txID int64, fileName string) string {
 }
 
 // readUpload walks the multipart body sequentially, validates the `file` part
-// (field → type → extension → size, in the mock's order) and returns its contents.
+// (field → type → extension → name length → size, in the mock's order) and
+// returns its contents.
 func (h *Handler) readUpload(c *gin.Context) (upload, bool) {
 	mr, err := c.Request.MultipartReader()
 	if err != nil {
