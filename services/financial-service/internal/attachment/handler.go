@@ -39,6 +39,7 @@ const (
 	msgUnsupportedType = "O conteúdo do arquivo não é um PDF, PNG ou JPG válido."
 	msgWrongExtension  = "A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG."
 	msgTooLarge        = "Arquivo maior que 5 MB."
+	msgNameTooLong     = "Nome do arquivo muito longo (máx. 255 caracteres)."
 	msgNoTransaction   = "Lançamento não encontrado."
 	msgInvalidID       = "id inválido"
 )
@@ -207,10 +208,11 @@ func (h *Handler) readUpload(c *gin.Context) (upload, bool) {
 }
 
 // validateFile sniffs the first bytes, checks the file name's extension against
-// the sniffed type, then enforces the 5 MB cap, in the mock's order. The type
-// comes only from the content: the part's declared Content-Type is ignored, so
-// unrecognized binaries (application/octet-stream) are rejected. A name with a
-// different extension (or none) is rejected too, since it is what users see.
+// the sniffed type and its length, then enforces the 5 MB cap, in the mock's
+// order. The type comes only from the content: the part's declared
+// Content-Type is ignored, so unrecognized binaries (application/octet-stream)
+// are rejected. A name with a different extension (or none) is rejected too,
+// since it is what users see; so is one longer than the column (no truncation).
 func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 	buf := make([]byte, sniffSize)
 	n, err := io.ReadFull(part, buf)
@@ -229,6 +231,10 @@ func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msgWrongExtension})
 		return upload{}, false
 	}
+	if utf8.RuneCountInString(name) > maxNameLength {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgNameTooLong})
+		return upload{}, false
+	}
 
 	data := bytes.NewBuffer(buf[:n:n])
 	if _, err := io.Copy(data, io.LimitReader(part, int64(maxUploadSize+1-n))); err != nil {
@@ -243,11 +249,11 @@ func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 }
 
 // sanitizeName keeps only the base name; an unusable name falls back to
-// "arquivo" and a name longer than the column is shortened, keeping the
-// extension (the mock stores the browser-supplied name as-is, but here the
+// "arquivo" (the mock stores the browser-supplied name as-is, but here the
 // name comes straight from the request, so it is sanitized first). Invalid
 // UTF-8 becomes U+FFFD and control characters are dropped first, so the
 // name returned (and used in Content-Disposition) is the one Postgres stores.
+// Its length is checked afterwards against maxNameLength.
 func sanitizeName(filename string) string {
 	name := strings.ToValidUTF8(filename, "\uFFFD")
 	name = strings.Map(func(r rune) rune {
@@ -261,36 +267,7 @@ func sanitizeName(filename string) string {
 	if name == "" || name == "." || name == ".." {
 		return "arquivo"
 	}
-	return truncateName(name, maxNameLength)
-}
-
-// truncateName cuts name to at most limit characters, cutting the part before
-// the extension so the extension check still sees it. An extension that does
-// not fit leaves no room for a base, so the name is cut as a whole and is then
-// rejected by the extension check.
-func truncateName(name string, limit int) string {
-	if utf8.RuneCountInString(name) <= limit {
-		return name
-	}
-	ext := filepath.Ext(name)
-	extLen := utf8.RuneCountInString(ext)
-	if extLen >= limit {
-		return firstRunes(name, limit)
-	}
-	// name has no leading spaces, so base is never empty.
-	base := strings.TrimRightFunc(firstRunes(strings.TrimSuffix(name, ext), limit-extLen), unicode.IsSpace)
-	return base + ext
-}
-
-func firstRunes(s string, n int) string {
-	i := 0
-	for pos := range s {
-		if i == n {
-			return s[:pos]
-		}
-		i++
-	}
-	return s
+	return name
 }
 
 func parseID(c *gin.Context, param string) (int64, bool) {

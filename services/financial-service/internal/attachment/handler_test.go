@@ -545,54 +545,61 @@ func TestCreateAttachmentSanitizesName(t *testing.T) {
 	}
 }
 
-func TestCreateAttachmentTruncatesLongName(t *testing.T) {
+func TestCreateAttachmentNameLength(t *testing.T) {
 	cases := []struct {
-		name, filename, want string
+		name, filename string
+		want           int
 	}{
-		{"ascii", strings.Repeat("a", 300) + ".pdf", strings.Repeat("a", 251) + ".pdf"},
-		{"multibyte", strings.Repeat("ç", 300) + ".PDF", strings.Repeat("ç", 251) + ".PDF"},
-		{"space before extension", strings.Repeat("a", 250) + strings.Repeat(" ", 10) + ".pdf", strings.Repeat("a", 250) + ".pdf"},
-		{"exactly 255", strings.Repeat("a", 251) + ".pdf", strings.Repeat("a", 251) + ".pdf"},
+		{"exactly 255", strings.Repeat("a", 251) + ".pdf", http.StatusCreated},
+		{"256", strings.Repeat("a", 252) + ".pdf", http.StatusBadRequest},
+		{"far over", strings.Repeat("a", 300) + ".pdf", http.StatusBadRequest},
+		// 255 characters but 506 bytes: the column counts characters.
+		{"multibyte 255", strings.Repeat("ç", 251) + ".pdf", http.StatusCreated},
+		{"multibyte 256", strings.Repeat("ç", 252) + ".pdf", http.StatusBadRequest},
+		// Counted after the path and control characters are removed.
+		{"path not counted", "/" + strings.Repeat("p", 300) + "/" + strings.Repeat("a", 251) + ".pdf", http.StatusCreated},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newFakeStore()
-			r := newTestRouter(store)
+			objects := newFakeObjects()
+			r := newTestRouterWith(store, objects)
 
 			rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{pdfPart(tc.filename)})
-			if rec.Code != http.StatusCreated {
-				t.Fatalf("got %d, want 201 (body %s)", rec.Code, rec.Body)
+			if rec.Code != tc.want {
+				t.Fatalf("got %d, want %d (body %s)", rec.Code, tc.want, rec.Body)
+			}
+			if tc.want == http.StatusBadRequest {
+				if got := errorBody(t, rec); got != msgNameTooLong {
+					t.Fatalf("error %q", got)
+				}
+				if len(store.attachments) != 0 || len(objects.objects) != 0 {
+					t.Fatalf("nothing must be persisted or stored")
+				}
+				return
 			}
 			got := store.forTransaction(87)
-			if len(got) != 1 || got[0].Name != tc.want {
-				t.Fatalf("persisted %+v, want name %q", got, tc.want)
-			}
-			if n := utf8.RuneCountInString(got[0].Name); n > maxNameLength {
-				t.Fatalf("name has %d characters, column holds %d", n, maxNameLength)
-			}
-			if !strings.HasSuffix(*got[0].ObjectKey, ".pdf") {
-				t.Fatalf("object key %q", *got[0].ObjectKey)
+			if len(got) != 1 || utf8.RuneCountInString(got[0].Name) != maxNameLength {
+				t.Fatalf("persisted %+v", got)
 			}
 		})
 	}
 }
 
-func TestCreateAttachmentRejectsLongExtension(t *testing.T) {
+func TestCreateAttachmentNameLengthAfterCleanup(t *testing.T) {
 	store := newFakeStore()
-	objects := newFakeObjects()
-	r := newTestRouterWith(store, objects)
+	r := newTestRouter(store)
 
-	rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{
-		pdfPart("nota." + strings.Repeat("p", 300)),
-	})
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("got %d, want 400 (body %s)", rec.Code, rec.Body)
+	// 251 + 4 characters once the 10 NULs are dropped.
+	p := pdfPart("")
+	p.disposition = `form-data; name="file"; filename*=UTF-8''` +
+		strings.Repeat("a", 251) + strings.Repeat("%00", 10) + ".pdf"
+	rec := doMultipart(r, http.MethodPost, "/api/v1/transactions/87/attachments", []part{p})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("got %d, want 201 (body %s)", rec.Code, rec.Body)
 	}
-	if got := errorBody(t, rec); got != msgWrongExtension {
-		t.Fatalf("error %q", got)
-	}
-	if len(store.attachments) != 0 || len(objects.objects) != 0 {
-		t.Fatalf("nothing must be persisted")
+	if got := store.forTransaction(87); len(got) != 1 || got[0].Name != strings.Repeat("a", 251)+".pdf" {
+		t.Fatalf("persisted %+v", got)
 	}
 }
 
@@ -647,33 +654,11 @@ func TestSanitizeName(t *testing.T) {
 		{"\r\nnota.pdf\t", "nota.pdf"},
 		{"nota\xff.pdf", "nota\uFFFD.pdf"},
 		{"\x00", "arquivo"},
-		{strings.Repeat("a", 250) + "\u00a0\u00a0\u00a0\u00a0\u00a0.pdf", strings.Repeat("a", 250) + ".pdf"},
+		{strings.Repeat("a", 300) + ".pdf", strings.Repeat("a", 300) + ".pdf"},
 	}
 	for _, tc := range cases {
 		if got := sanitizeName(tc.in); got != tc.want {
 			t.Errorf("sanitizeName(%q) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
-}
-
-func TestTruncateName(t *testing.T) {
-	cases := []struct {
-		name  string
-		limit int
-		want  string
-	}{
-		{"nota.pdf", 8, "nota.pdf"},
-		{"notafiscal.pdf", 8, "nota.pdf"},
-		{"ççççç.pdf", 6, "çç.pdf"},
-		{"semextensao", 4, "seme"},
-		{"a.pdfpdf", 4, "a.pd"},
-		{"nota\tfiscal.pdf", 9, "nota.pdf"},
-		{"nota\u00a0fiscal.pdf", 9, "nota.pdf"},
-		{"nota\u2003fiscal.pdf", 9, "nota.pdf"},
-	}
-	for _, tc := range cases {
-		if got := truncateName(tc.name, tc.limit); got != tc.want {
-			t.Errorf("truncateName(%q, %d) = %q, want %q", tc.name, tc.limit, got, tc.want)
 		}
 	}
 }
