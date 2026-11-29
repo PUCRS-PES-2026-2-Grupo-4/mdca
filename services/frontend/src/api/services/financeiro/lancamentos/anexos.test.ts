@@ -5,7 +5,7 @@ import { anexarArquivo } from './anexar-arquivo.ts'
 import { listarLancamentos } from './listar-lancamentos.ts'
 import { removerAnexo } from './remover-anexo.ts'
 
-const pdf = new File(['%PDF'], 'nota.pdf', { type: 'application/pdf' })
+const pdf = new File(['%PDF-1.4'], 'nota.pdf', { type: 'application/pdf' })
 
 describe('services de anexo', () => {
   it('anexa e devolve o anexo no tipo das telas', async () => {
@@ -29,7 +29,7 @@ describe('services de anexo', () => {
 
     await expect(anexarArquivo(87, texto)).rejects.toMatchObject({
       status: 400,
-      message: 'Tipo de arquivo não aceito. Envie PDF, PNG ou JPG.',
+      message: 'O conteúdo do arquivo não é um PDF, PNG ou JPG válido.',
     })
   })
 
