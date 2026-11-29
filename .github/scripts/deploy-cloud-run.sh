@@ -22,7 +22,7 @@ configure() {
       MIGRATE_ENV=(DATABASE_URL JWT_SECRET ADMIN_USERNAME ADMIN_EMAIL ADMIN_PASSWORD)
       MIGRATE_ENTRYPOINT=/app/auth-migrate
       MIGRATE_ARGS=(up)
-      RUNTIME_ENV='{DATABASE_URL: env.DATABASE_URL, JWT_SECRET: env.JWT_SECRET}'
+      RUNTIME_ENV='{DATABASE_URL: env.DATABASE_URL, JWT_SECRET: env.JWT_SECRET, GIN_MODE: "release"}'
       ;;
     management-service)
       PORT=8081
@@ -41,7 +41,8 @@ configure() {
       MIGRATE_ENTRYPOINT=/app/financial-migrate
       MIGRATE_ARGS=(up)
       # Sem S3_ENDPOINT o serviço roda sem anexos; com ele, todas as S3_* vão juntas.
-      RUNTIME_ENV='{DATABASE_URL: env.DATABASE_URL, AUTH_API_URL: env.AUTH_URL, MANAGEMENT_SERVICE_URL: env.MANAGEMENT_URL}
+      RUNTIME_ENV='{DATABASE_URL: env.DATABASE_URL, AUTH_API_URL: env.AUTH_URL, MANAGEMENT_SERVICE_URL: env.MANAGEMENT_URL,
+        GIN_MODE: "release"}
         + (if (env.S3_ENDPOINT // "") == "" then {} else {
             S3_ENDPOINT: env.S3_ENDPOINT, S3_ACCESS_KEY: env.S3_ACCESS_KEY, S3_SECRET_KEY: env.S3_SECRET_KEY,
             S3_BUCKET: env.S3_BUCKET, S3_REGION: env.S3_REGION, S3_USE_SSL: "true"} end)'

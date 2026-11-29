@@ -377,6 +377,7 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 | auth | `JWT_SECRET` | Sim | — |
 | auth | `HTTP_PORT` | Não | `8082` |
 | auth | `ACCESS_TOKEN_EXPIRES` / `REFRESH_TOKEN_EXPIRES` | Não | `900` / `86400` s |
+| auth | `GIN_MODE` | Não | `debug`; use `release` |
 | auth (migração) | `ADMIN_USERNAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Na prática | `admin` / `admin@example.com` / `change-me-admin` |
 | management | `DATABASE_URL` | Sim | ou `POSTGRES_HOST/PORT/USER/PASSWORD/DB` |
 | management | `AUTH_API_URL` | Sim fora do Compose | `http://auth-service:8082`; sem `/api/v1` |
@@ -394,6 +395,7 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 | financial | `S3_BUCKET` / `S3_REGION` / `S3_USE_SSL` | Não | `attachments` / `us-east-1` / `false` |
 | financial | `S3_PUBLIC_ENDPOINT` | Não | host dos links de download, quando diferente de `S3_ENDPOINT` |
 | financial | `ATTACHMENT_CLEANUP_INTERVAL` | Não | `5m` |
+| financial | `GIN_MODE` | Não | `debug`; use `release` |
 | Pages Function | `AUTH_API_URL` / `GESTAO_API_URL` / `FINANCEIRO_API_URL` | Sim | URLs do Cloud Run, sem caminho |
 
 ---
