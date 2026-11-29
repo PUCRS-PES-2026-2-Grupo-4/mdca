@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { mensagemDeErro } from '../../../api/client/index.ts'
 import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
-import { anexarArquivo } from '../../../api/services/financeiro/lancamentos/anexar-arquivo.ts'
 import { criarLancamento } from '../../../api/services/financeiro/lancamentos/criar-lancamento.ts'
 import type { NovoLancamento } from '../../../api/services/financeiro/lancamentos/types.ts'
 import { hojeQueryOptions } from '../../../api/services/financeiro/referencias/obter-hoje.ts'
@@ -9,6 +8,10 @@ import type { Parceiro } from '../../../api/services/financeiro/parceiros/types.
 import Button from '../../../components/buttons/button/index.tsx'
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
+import {
+  descreverAnexosComFalha,
+  enviarAnexos,
+} from '../lancamentos/components/lancamento-form/enviar-anexos.ts'
 import LancamentoForm from '../lancamentos/components/lancamento-form/index.tsx'
 import { useReferencias } from '../use-referencias.ts'
 
@@ -30,19 +33,16 @@ export function ModalNovaContribuicao({ parceiro, onFechar }: Props) {
   const criar = useMutation({
     mutationFn: async ({ dados, arquivos }: { dados: NovoLancamento; arquivos: File[] }) => {
       const lancamento = await criarLancamento(dados)
-      const envios = await Promise.allSettled(
-        arquivos.map((arquivo) => anexarArquivo(lancamento.id, arquivo)),
-      )
 
-      return { anexosComFalha: envios.filter((envio) => envio.status === 'rejected').length }
+      return { anexosComFalha: await enviarAnexos(lancamento.id, arquivos) }
     },
     onSuccess: async ({ anexosComFalha }) => {
       // A página de Parceiros recalcula os totais a partir dos lançamentos.
       await invalidarFinanceiro(queryClient)
       onFechar()
-      if (anexosComFalha > 0) {
+      if (anexosComFalha.length > 0) {
         showToast(
-          `Contribuição registrada, mas ${anexosComFalha} anexo${anexosComFalha === 1 ? ' não foi enviado' : 's não foram enviados'}. Edite o lançamento em Lançamentos para anexar de novo.`,
+          `Contribuição registrada, mas ${descreverAnexosComFalha(anexosComFalha)} Edite o lançamento em Lançamentos para anexar de novo.`,
           'warning',
         )
         return
