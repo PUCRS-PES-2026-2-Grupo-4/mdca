@@ -8,7 +8,27 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/auth"
 )
+
+// The management-service requires the caller's Bearer (issue #263).
+func TestClientForwardsAuthorization(t *testing.T) {
+	var got string
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		got = request.Header.Get("Authorization")
+		writer.Write([]byte(`[]`))
+	}))
+	defer server.Close()
+
+	ctx := auth.WithAuthorization(context.Background(), "Bearer abc")
+	if _, err := NewClient(server.URL).ListProjects(ctx); err != nil {
+		t.Fatalf("ListProjects: %v", err)
+	}
+	if got != "Bearer abc" {
+		t.Errorf("Authorization header = %q, want %q", got, "Bearer abc")
+	}
+}
 
 func TestClientList(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
