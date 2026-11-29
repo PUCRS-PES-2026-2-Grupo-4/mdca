@@ -12,14 +12,21 @@ export const SENHA_DO_MOCK = 'mdca1234'
 
 const CRIADO_EM = '2026-08-01T12:00:00Z'
 
-const USUARIOS: UsuarioDoMock[] = [
-  { id: 1, username: 'admin', email: 'admin@mdca.org', roles: ['admin'] },
-  { id: 2, username: 'financeiro', email: 'financeiro@mdca.org', roles: ['finance'] },
-  { id: 3, username: 'projetos', email: 'projetos@mdca.org', roles: ['management'] },
-].map((usuario) => ({
-  ...usuario,
-  roles: usuario.roles as UserDto['roles'],
+/** Mensagem do auth-service para login ou refresh de quem não está `active`. */
+export const MENSAGEM_USUARIO_INATIVO = 'Usuário inativo ou bloqueado.'
+
+const USUARIOS: UsuarioDoMock[] = (
+  [
+    { id: 1, username: 'admin', email: 'admin@mdca.org', roles: ['admin'] },
+    { id: 2, username: 'financeiro', email: 'financeiro@mdca.org', roles: ['finance'] },
+    { id: 3, username: 'projetos', email: 'projetos@mdca.org', roles: ['management'] },
+    // Não conseguem entrar nem renovar a sessão: o auth-service responde 401.
+    { id: 4, username: 'inativo', email: 'inativo@mdca.org', roles: ['finance'], status: 'inactive' },
+    { id: 5, username: 'banido', email: 'banido@mdca.org', roles: ['management'], status: 'banned' },
+  ] satisfies (Pick<UserDto, 'id' | 'username' | 'email' | 'roles'> & { status?: UserDto['status'] })[]
+).map((usuario) => ({
   status: 'active',
+  ...usuario,
   created_at: CRIADO_EM,
   updated_at: CRIADO_EM,
   senha: SENHA_DO_MOCK,

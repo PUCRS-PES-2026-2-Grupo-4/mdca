@@ -253,7 +253,9 @@ de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexe
   o lançamento sai das leituras e pode ser restaurado na tela Auditoria.
 - **`usuarios.ts` e `handlers/auth.ts`**: login, refresh, logout e `/me` do mock. Os
   usuários da semente são `admin@mdca.org`, `financeiro@mdca.org` e `projetos@mdca.org`,
-  todos com a senha `mdca1234` (só existe no mock). No navegador, o financeiro do mock
+  todos com a senha `mdca1234` (só existe no mock). `inativo@mdca.org` (inativo) e
+  `banido@mdca.org` (banido), com a mesma senha, recebem `401` no login e no refresh,
+  como no auth-service. No navegador, o financeiro do mock
   **exige o access token** (`handlers/exigir-token.ts`) e responde `401` quando ele vence,
   como um backend protegido; nos testes essa exigência fica desligada.
 - **`relogio.ts`**: o mock roda com a data fixa de `2026-08-25`, para as telas e os testes
