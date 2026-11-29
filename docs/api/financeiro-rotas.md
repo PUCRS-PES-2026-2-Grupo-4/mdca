@@ -571,6 +571,7 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | ----------------------------------------------- | ---------------------------------------- |
 | `visao-geral/obter-resumo.ts`                   | `GET /pages/visao-geral`                 |
 | `lancamentos/listar-lancamentos.ts`             | `GET /transactions/search`               |
+| `lancamentos/obter-lancamento.ts`               | `GET /transactions/{id}`                 |
 | `lancamentos/criar-lancamento.ts`               | `POST /transactions`                     |
 | `lancamentos/atualizar-lancamento.ts`           | `PUT /transactions/{id}`                 |
 | `lancamentos/excluir-lancamento.ts`             | `DELETE /transactions/{id}`              |

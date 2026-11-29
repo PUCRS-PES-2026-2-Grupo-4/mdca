@@ -21,6 +21,7 @@ import ListRow from '../../../components/lists/list-row/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
 import { formatarMoeda, isoParaBR, mesDaData, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
 import { ComHoje } from '../com-hoje.tsx'
+import DetalheDoLancamento from '../lancamentos/detalhe.tsx'
 
 // A página é quem conhece o domínio: traduz tipo e uso do orçamento para cores do tema.
 const ICONES_POR_TIPO: Record<TipoLancamento, string> = {
@@ -71,9 +72,10 @@ type VisaoGeralProps = {
   hoje: string
 }
 
-function VisaoGeral({ hoje }: VisaoGeralProps) {
+export function VisaoGeral({ hoje }: VisaoGeralProps) {
   const navigate = useNavigate()
   const [mes, setMes] = useState(mesDaData(hoje))
+  const [detalhe, setDetalhe] = useState<LancamentoResumido | null>(null)
   const { data: resumo, isPending, isError, error, isFetching, refetch } = useQuery(resumoFinanceiroQueryOptions(mes))
 
   const nomeDoMes = mesPorExtensoDoMes(mes)
@@ -222,6 +224,8 @@ function VisaoGeral({ hoje }: VisaoGeralProps) {
                         meta={`${lancamento.categoria} · ${isoParaBR(lancamento.data)}`}
                         value={valorDoLancamento(lancamento)}
                         valueTone={lancamento.tipo === 'entrada' ? 'success' : 'error'}
+                        onClick={() => setDetalhe(lancamento)}
+                        opensDialog
                       />
                     ))}
                   </List>
@@ -248,6 +252,8 @@ function VisaoGeral({ hoje }: VisaoGeralProps) {
                           badge={<StatusBadge label="Pendente" color="warning" />}
                           value={valorDoLancamento(lancamento)}
                           valueTone="warning"
+                          onClick={() => setDetalhe(lancamento)}
+                          opensDialog
                         />
                       ))}
                     </List>
@@ -354,6 +360,8 @@ function VisaoGeral({ hoje }: VisaoGeralProps) {
           </Card>
         </>
       )}
+
+      <DetalheDoLancamento lancamento={detalhe} onClose={() => setDetalhe(null)} />
     </div>
   )
 }

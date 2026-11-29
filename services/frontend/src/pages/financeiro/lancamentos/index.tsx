@@ -17,10 +17,7 @@ import {
   type StatusLancamento,
   type TipoLancamento,
 } from '../../../api/services/financeiro/lancamentos/types.ts'
-import StatusBadge, {
-  type StatusBadgeColor,
-  type StatusBadgeVariant,
-} from '../../../components/badges/status-badge/index.tsx'
+import StatusBadge from '../../../components/badges/status-badge/index.tsx'
 import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import StatCard from '../../../components/cards/stat-card/index.tsx'
@@ -44,6 +41,8 @@ import { ComHoje } from '../com-hoje.tsx'
 import { useDebouncedValue } from '../../../lib/use-debounced-value.ts'
 import { descreverAnexosComFalha, enviarAnexos } from './components/lancamento-form/enviar-anexos.ts'
 import LancamentoForm from './components/lancamento-form/index.tsx'
+import { CORES_POR_STATUS, ROTULOS_POR_STATUS, ROTULOS_POR_TIPO, VARIANTES_POR_STATUS } from './apresentacao.ts'
+import DetalheDoLancamento from './detalhe.tsx'
 import type { LancamentosSearch } from '../route.tsx'
 import { nomeDaReferencia, useReferencias } from '../use-referencias.ts'
 import './styles.css'
@@ -59,31 +58,6 @@ const STATUS: { value: StatusLancamento; label: string }[] = [
   { value: 'pendente', label: 'Pendente' },
   { value: 'cancelado', label: 'Cancelado' },
 ]
-
-// A página é quem conhece o domínio: traduz status e tipo para as cores do tema.
-const CORES_POR_STATUS: Record<StatusLancamento, StatusBadgeColor> = {
-  pago: 'success',
-  pendente: 'warning',
-  cancelado: 'neutral',
-}
-
-const VARIANTES_POR_STATUS: Record<StatusLancamento, StatusBadgeVariant> = {
-  pago: 'soft',
-  pendente: 'soft',
-  cancelado: 'solid',
-}
-
-const ROTULOS_POR_STATUS: Record<StatusLancamento, string> = {
-  pago: 'Pago',
-  pendente: 'Pendente',
-  cancelado: 'Cancelado',
-}
-
-const ROTULOS_POR_TIPO: Record<TipoLancamento, string> = {
-  entrada: 'Entrada',
-  saida: 'Saída',
-  planejado: 'Planejado',
-}
 
 const ICONES_POR_TIPO: Record<TipoLancamento, string> = {
   entrada: '↑',
@@ -102,7 +76,7 @@ type FinanceiroLancamentosProps = {
   hoje: string
 }
 
-function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
+export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
@@ -121,6 +95,7 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
   const [formAberto, setFormAberto] = useState(false)
   const [emEdicao, setEmEdicao] = useState<Lancamento | null>(null)
   const [acao, setAcao] = useState<AcaoComMotivo | null>(null)
+  const [detalhe, setDetalhe] = useState<Lancamento | null>(null)
 
   const filtros: FiltrosLancamentos = useMemo(
     () => ({ mes, busca: buscaAtrasada, tipos, status, categoriaIds, projetoIds }),
@@ -134,6 +109,7 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
     error: erroDaBusca,
     isFetching,
     refetch,
+    dataUpdatedAt,
   } = useQuery(lancamentosQueryOptions(filtros))
   const lancamentos = resultado?.lancamentos ?? []
   // As métricas vêm do backend, calculadas sobre os mesmos lançamentos da lista.
@@ -458,6 +434,8 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
                 }
                 value={`${sinal}${formatarMoeda(lancamento.valor)}`}
                 valueTone={lancamento.tipo === 'entrada' ? 'success' : 'error'}
+                onClick={() => setDetalhe(lancamento)}
+                opensDialog
                 actions={
                   <>
                     {cancelado ? (
@@ -516,6 +494,8 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
           />
         )}
       </Modal>
+
+      <DetalheDoLancamento lancamento={detalhe} atualizadoEm={dataUpdatedAt} onClose={() => setDetalhe(null)} />
 
       <ConfirmDialog
         isOpen={acao !== null}

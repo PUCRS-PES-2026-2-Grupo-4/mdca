@@ -292,6 +292,11 @@ Testes unitários ficam **ao lado do arquivo testado**, como `<arquivo>.test.ts`
 `msw/node` e, depois de cada teste, volta o banco, o relógio e as falhas ao estado inicial.
 Importe `describe`, `it` e `expect` de `vitest` (não há globais).
 
+Testes de componente ficam em `<arquivo>.test.tsx`, com `// @vitest-environment jsdom` na
+primeira linha, e usam o Testing Library. O `test/dom.tsx` desmonta entre os testes, faz o
+`<dialog>` abrir e fechar no jsdom e oferece `renderizar()`, que envolve o componente no
+TanStack Query e nos toasts.
+
 ---
 
 ### `pages/` — telas
@@ -409,6 +414,7 @@ itens por prop.
 | `cards/stat-card` | Indicador numérico (`label`, `value`, `sub`, `tone`) |
 | `charts/bar-list` | Ranking em barras horizontais (`items`, `color`, `onItemClick`, `footer`) |
 | `data-display/legend` | Item de legenda (bolinha + rótulo) |
+| `data-display/file-gallery` | Galeria de arquivos: imagens com miniatura, os demais com link para abrir (`files`, `emptyMessage`) |
 | `data-display/progress-bar` | Barra de progresso com rótulo e valor (`value`, `max`, `color`, `size`) |
 | `feedback/toast` | `ToastProvider` + `useToast()`: fila de mensagens curtas |
 | `feedback/error-state` | Bloco de erro no lugar de um conteúdo que não carregou (`message`, `onRetry`) |
@@ -431,7 +437,7 @@ itens por prop.
 | `layout/sidebar` | Navegação lateral do módulo |
 | `layout/page-header` | Título e subtítulo da tela |
 | `layout/action-bar` | Linha de ação abaixo do cabeçalho |
-| `lists/list` · `lists/list-row` | Lista com ícone, título, metadados, valor e ações |
+| `lists/list` · `lists/list-row` | Lista com ícone, título, metadados, valor e ações; `onClick` torna a linha clicável sem afetar as ações; `opensDialog` anuncia que ela abre um diálogo |
 | `modals/modal` | Modal sobre o `<dialog>` nativo |
 | `modals/confirm-dialog` | Confirmação, com motivo opcional (`requireReason`) |
 | `tables/data-table` | Tabela com colunas configuráveis, ordenação, carregando e vazio |
