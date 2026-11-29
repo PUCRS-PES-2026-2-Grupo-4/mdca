@@ -393,7 +393,8 @@ with `presenca = false` (absent).
 ## 7. Integration with the financial-service
 
 The `financial-service` shows project names by calling **`GET /projetos/`** with the user's bearer token (after #264)
-(an active `management`, `admin` or `finance` user; every other route rejects `finance` with `403`) and
+(an active `management`, `admin` or `finance` user; every other route except `/health` rejects `finance`
+with `403`) and
 reading `id` and `nome` from each item. That route must keep returning a plain array
 with those two fields; adding fields is safe. The financial side is owned by another team: changes there are
 theirs.
@@ -416,9 +417,12 @@ updating this contract first.
 
 ## 9. Open decisions
 
-1. **Authentication.** Every route except `/health` (no bearer after #271) validates the bearer token with the auth-service (as the
-   financial-service does) and requires an active `management` or `admin` user; `GET /projetos/` also
-   accepts `finance`. Open: CORS is still `*`.
+1. **Authentication (decided in #272).** No route is open except `/health` (no bearer after #271).
+   Every other route, `GET /projetos/` included, validates the bearer token with the auth-service
+   (`GET /api/v1/me`, as the financial-service does) and requires an active `management` or `admin`
+   user; `GET /projetos/` also accepts `finance`. `GET /projetos/` is not left open for the
+   financial-service: after #264 it forwards the user's bearer token (see §7). Errors: see the `401`,
+   `403` and `503` rows in Conventions. Still open: CORS is `*`.
 2. **Sensitive data (LGPD).** Educandos are usually minors with health and income data; no field-level
    access control.
 3. **Value domains.** `sexo`, `raca`, `estadoCivil`, `tipo` (project), `vinculo`, `escolaridadeNivel`,

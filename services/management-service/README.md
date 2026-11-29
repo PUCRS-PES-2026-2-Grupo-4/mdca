@@ -33,8 +33,10 @@ Camadas (orientadas a domínio):
 - **Autenticação**: o Bearer token é validado no auth-service (`GET /api/v1/me`), seguindo o
   financeiro. Toda rota, exceto `/health` (sem Bearer após #271), exige usuário `active` com perfil `management`
   ou `admin`; `GET /projetos/` aceita também `finance` (usada pelo financeiro após #264). Token ausente, malformado (esquema diferente de `Bearer`, vazio ou com espaço interno; espaços nas pontas são removidos e o esquema não diferencia maiúsculas, ao contrário do financeiro e do auth, que exigem `Bearer ` exato) ou recusado pelo auth retorna 401 com `WWW-Authenticate: Bearer`, usuário inativo ou
-  sem perfil retorna 403 e falha do auth retorna 503. O usuário validado é registrado como autor na
-  auditoria, na mesma transação da alteração.
+  sem perfil retorna 403 e resposta do auth com status diferente de 200 ou 401 retorna 503 (auth fora
+  do ar, tempo esgotado ou corpo inválido em `/me` ainda retornam 500 até #285). Nenhuma leitura é
+  pública: após #264 o financeiro repassa o Bearer do usuário em `GET /projetos/`, que não fica
+  aberta. O usuário validado é registrado como autor na auditoria, na mesma transação da alteração.
 - **Exceções**: `ManagementServiceError` (400/404/409/422/500) mapeadas no `main.py` para `{ "error": "mensagem" }`, o formato do contrato; erros internos nunca expõem detalhes do banco.
 - **JSON**: camelCase na entrada e na saída (`schemas/base.py`); CPF e CNPJ aceitos com ou sem máscara e guardados só com dígitos.
 - **Migrations**: versionadas em `db/migrations/` com tabela `schema_migrations`, checksum, advisory lock e CLI (`up/down/status/--baseline`).
@@ -133,8 +135,8 @@ docker compose up --build -d db management-migrate management-service
 make migrate-management && docker compose up -d management-service
 ```
 `management-migrate` executa `up` e `management-service` aguarda com `service_completed_successfully`.
-O auth-service deve estar disponível para autorizar escritas e consultas de auditoria; quando
-indisponível, essas operações retornam 503.
+O auth-service deve estar disponível para autorizar toda rota exceto `/health`, leituras inclusive;
+se ele estiver fora do ar, a gestão ainda responde 500 em vez de 503 (#285).
 
 ### Local
 ```bash
