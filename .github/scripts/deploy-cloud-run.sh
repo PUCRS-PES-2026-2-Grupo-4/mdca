@@ -30,7 +30,9 @@ configure() {
       MIGRATE_ENV=(DATABASE_URL)
       MIGRATE_ENTRYPOINT=python
       MIGRATE_ARGS=(-m management_service.db.migrate up)
-      RUNTIME_ENV='{DATABASE_URL: env.DATABASE_URL, AUTH_SERV_URL: (env.AUTH_URL + "/api/v1"), APP_ENV: "production"}'
+      # AUTH_SERV_URL: remover após o merge do #302.
+      RUNTIME_ENV='{DATABASE_URL: env.DATABASE_URL, AUTH_API_URL: env.AUTH_URL,
+        AUTH_SERV_URL: (env.AUTH_URL + "/api/v1"), APP_ENV: "production"}'
       ;;
     financial-service)
       PORT=8080

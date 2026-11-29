@@ -378,7 +378,9 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 | auth | `ACCESS_TOKEN_EXPIRES` / `REFRESH_TOKEN_EXPIRES` | Não | `900` / `86400` s |
 | auth (migração) | `ADMIN_USERNAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Na prática | `admin` / `admin@example.com` / `change-me-admin` |
 | management | `DATABASE_URL` | Sim | ou `POSTGRES_HOST/PORT/USER/PASSWORD/DB` |
-| management | `AUTH_SERV_URL` | Sim fora do Compose | `http://auth-service:8082/api/v1` (com `/api/v1`) |
+| management | `AUTH_API_URL` | Sim fora do Compose | `http://auth-service:8082`; sem `/api/v1` |
+| management | `AUTH_SERV_URL` | Até o #302 | legado, com `/api/v1`; o #302 passa a ler `AUTH_API_URL` |
+| management | `AUTH_TIMEOUT_SECONDS` | Não | `3.0` |
 | management | `APP_ENV` | Não | `development`; use `production` |
 | management | `LOG_LEVEL` | Não | `INFO` |
 | financial | `DATABASE_URL` | Sim | — |
