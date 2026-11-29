@@ -202,8 +202,9 @@ não são apagados/recriados; só entram no histórico os vínculos removidos, c
 alterados. Essas remoções fazem parte do PUT do cadastro, sem exigir um motivo de DELETE separado.
 Alterações de presença e de status continuam como `editado`, com valores antes/depois.
 
-As telas atuais da gestão precisam enviar `reason` ao excluir ou desvincular. Este contrato e os
-schemas da consulta em `/docs` permitem adaptar o frontend, que não é alterado por esta implementação.
+As telas da gestão enviam `reason` ao excluir ou desvincular (`remover-*.ts` em
+`services/frontend/src/api/services/gestao`). O contrato está em
+[`docs/api/gestao-rotas.md` §12](../../docs/api/gestao-rotas.md#12-audit-log-audit-log).
 
 ### Consulta de auditoria da gestão
 
@@ -302,10 +303,10 @@ capturadas pelo gatilho, mas não têm autor autenticado sem o contexto da aplic
 
 ### Contrato da listagem e mock de referência
 
-No checkout atual não há mock/tela de auditoria específico da gestão. As referências
-existentes são `services/frontend/src/mocks/handlers/auditoria.ts`,
-`services/frontend/src/mocks/semente.ts` e o contrato financeiro
-`services/frontend/src/api/services/financeiro/contrato.ts`, consultados sem alterações.
+A tela de auditoria da gestão (`services/frontend/src/pages/gestao/auditoria`) consome esta rota;
+não há mock MSW específico da gestão. As referências usadas no desenho do contrato foram
+`services/frontend/src/mocks/handlers/auditoria.ts`, `services/frontend/src/mocks/semente.ts` e o
+contrato financeiro `services/frontend/src/api/services/financeiro/contrato.ts`.
 
 | Contrato do mock financeiro | Contrato da gestão |
 | --- | --- |
