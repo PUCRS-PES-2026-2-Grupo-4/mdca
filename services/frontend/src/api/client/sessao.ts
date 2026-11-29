@@ -72,8 +72,9 @@ export function limparSessao(): void {
 }
 
 /**
- * Avisa quando a sessão cai sozinha (o refresh token não vale mais), para o app
- * levar o usuário ao login. Devolve a função que cancela o aviso.
+ * Avisa quando a sessão cai sozinha (o refresh token não vale mais, ou nem o access token
+ * recém-renovado é aceito), para o app levar o usuário ao login. Devolve a função que cancela
+ * o aviso.
  */
 export function aoEncerrarSessao(ouvinte: () => void): () => void {
   ouvintes.add(ouvinte)
