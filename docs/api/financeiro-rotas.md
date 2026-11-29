@@ -260,7 +260,8 @@ arrays and may be cached aggressively by the frontend.
 ### 1.6 Parceiros, Relatórios
 
 `relatorios` is still the "under construction" screen: the name is reserved, with no contract yet, and
-is **not registered** in the service (see the plan's decisions).
+is **not registered** in the service (see the plan's decisions). The Relatórios export is a write-style
+download route, see 2.5.
 
 `GET /pages/parceiros` is a page route implemented by the mock server while the backend endpoint does
 not exist. It returns every partner with the totals derived from **paid income transactions** linked to
@@ -452,6 +453,59 @@ for when there is a screen (or for initial seeding):
   `<projects>` is `all` without `projectId`; otherwise the project-name slugs in filter order, joined by `-`
   (`projeto-<id>` when the name is unknown).
 
+### 2.5 Export report (Relatórios)
+
+Screen: `relatorios`, card "Exportar Relatório" (steps Critérios → Colunas → Formato). The "⬇ Exportar"
+button sends the screen's choices; the response is the file itself.
+
+- `POST /transactions/export` → `200` with the file and
+  `Content-Disposition: attachment; filename="relatorio-<Y-m-d-H-i-s>.<csv|xlsx>"`
+  (e.g. `relatorio-2026-11-04-15-30-12.xlsx`, server clock).
+- `Content-Type`: `text/csv; charset=utf-8` or
+  `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`.
+- Body (every filter optional; an absent or empty list means "no restriction"):
+
+```json
+{
+  "format": "xlsx",
+  "from": "2026-08-01",
+  "to": "2026-08-31",
+  "projectIds": [1, 2],
+  "categoryIds": [3],
+  "types": ["entrada", "saida"],
+  "statuses": ["pago"],
+  "columns": ["date", "description", "type", "amount", "category", "project", "status"],
+  "includeTotals": true
+}
+```
+
+| Field           | Screen                                   | Rule                                                                      |
+| --------------- | ---------------------------------------- | ------------------------------------------------------------------------- |
+| `format`        | Formato                                  | required, `csv` or `xlsx` (PDF is not supported yet → `400`)              |
+| `from`, `to`    | De / Até                                 | `yyyy-mm-dd`, inclusive; `from` ≤ `to`                                    |
+| `projectIds`    | Projetos                                 | positive ids                                                              |
+| `categoryIds`   | Categorias                               | positive ids                                                              |
+| `types`         | Tipo                                     | `entrada`, `saida`, `planejado`                                           |
+| `statuses`      | Status                                   | `pago`, `pendente`, `cancelado`                                           |
+| `columns`       | Colunas (checked ones, in screen order)  | non-empty, no repeats, from `date, description, type, amount, category, project, account, partner, status, attachments, recurrence`; absent → the screen's default (`date, description, type, amount, category, project, status`) |
+| `includeTotals` | "Incluir totais por categoria e projeto" | default `true` (the checkbox starts checked)                               |
+
+- Rows follow the same order as `GET /transactions/search` (date desc, id desc). Headers and enum values
+  use the screen's labels (`Data`, `Descrição`, `Entrada`, `Saída`, `Pago`, …); `recurrence` is the
+  frequency (`Mensal`, …) or `Não`; `attachments` is the file count; `project` falls back to
+  `Projeto <id>` when the management service is down.
+- CSV: UTF-8 with BOM, comma-separated, amounts as decimal strings (`1500.50`), dates `dd/mm/yyyy`;
+  text cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading `'` (formula injection).
+  XLSX (`excelize`): one sheet `Relatório`, amounts as numbers (`#,##0.00`), dates as date cells.
+- With `includeTotals`, two tables follow the rows, each after a blank row: totals by category and by
+  project (grouped by id, sorted by name in pt-BR collation), with `Entradas`, `Saídas`, `Planejado`,
+  `Saldo` (= Entradas − Saídas) and a `Total geral` line. The totals sum every listed status except
+  `cancelado` (listed, but counts for nothing, as everywhere in the service); unlike the Lançamentos
+  cards, pending rows are included — send `statuses: ["pago"]` for realized totals.
+- At most 50 000 transactions per file: a larger result answers `422` ("Refine os filtros").
+- Errors: `400 { "error": … }` for a malformed body (including trailing content) or any rule above;
+  `422` over the row cap.
+
 ---
 
 ## 3. Gaps between the frontend and the current schema
@@ -518,6 +572,7 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `orcamentos/remover-orcamento.ts`               | `DELETE /budgets/{id}`                   |
 | `referencias/listar-*.ts`                       | `GET /categories`, `/accounts`, `/partners`, `/projects` |
 | `pendencias/exportar-pendencias-ics.ts`         | `POST /transactions/pending/export.ics`  |
+| `relatorios/exportar-relatorio.ts`              | `POST /transactions/export`              |
 | `lancamentos/restaurar-lancamento.ts`           | `POST /transactions/{id}/restoration`    |
 | `auditoria/buscar-auditoria.ts`                 | `GET /audit-log/search`                  |
 
@@ -541,7 +596,7 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | Budgets (1.4, 2.2) | `overLimit` = `realized > amount`; `available` = `amount − realized`; `planned` = pending `saida` + `planejado`; for `Semestral`/`Anual` the window is the semester/calendar year that contains `month`. `BudgetInput` has no `accountId` (4.1). `income` = paid `entrada`, `expenses` = `realized`, `balance` = `income − expenses`, all in the same window; `available` goes negative when over the limit. `POST`/`PUT` answer with the card computed for the current month. `400` malformed amount/period, `422` unknown project, `404` unknown budget. |
 | `budgetUsage` (1.1) | `spent` = paid `saida` of the project inside the budget's window around `month` (same window as 1.4), so it is the same number as `realized` in `GET /budgets/search`; `pct` = `spent / total × 100`, one decimal, not capped at 100. `projectedBalance30d`, `latestTransactions`, `upcomingDue` and `activeRecurringCount` are relative to **today**, not to `month`. |
 | Export `.ics` (2.4) | One all-day `VEVENT` per pending item on its due date, `SUMMARY` = `A pagar`/`A receber` + description + amount. The file name comes from `Content-Disposition` (`<today>-<period>-<projects>.ics`); the frontend falls back to `pendencias.ics`. Same filters and same `400` as 1.3. |
-| Attachments (2.1) | `pdf`, `png`, `jpg` up to 5 MB; anything else is `400`. Creating a transaction with files is two steps (`POST /transactions`, then one upload per file), so partial success is possible. |
+| Attachments (2.1) | `pdf`, `png`, `jpg` up to 5 MB; anything else is `400`. The type comes from the content (signature at byte 0), not from the part's `Content-Type`; the name's extension must match it (`.pdf`; `.png`; `.jpg`/`.jpeg`; case-insensitive), so a name without extension is `400` too. Messages: `O conteúdo do arquivo não é um PDF, PNG ou JPG válido.`, `A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG.`, `Arquivo maior que 5 MB.` Creating a transaction with files is two steps (`POST /transactions`, then one upload per file), so partial success is possible. |
 | Audit log (1.7) | Proposed by the frontend (#102), not in the `financial-service` yet (#26, #187). It replaces decision 4.2's "validated but not persisted": the delete reason is stored in the entry. Delete becomes soft so "Restaurar" can work. The mock records one entry per write, with the user read from the token (`sub`); with the real auth-service (`npm run dev:auth`) the mock only knows its own seed users, so an unknown `sub` shows as `usuário {sub}`. Paying a pending item records `pago` on the pending item. |
 | "Geral" | Treated as a regular project row (the UI uses it as one), since `projectId` is required. |
 | Left as proposed | `/pages/*` prefix (4.3), recurrences only projected (4.5), Portuguese enum values end to end (4.7). |

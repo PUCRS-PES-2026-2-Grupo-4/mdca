@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/auth"
 )
 
 // ErrUnavailable is returned when the management-service cannot be reached
@@ -70,6 +72,11 @@ func (c *httpClient) get(ctx context.Context, path string) ([]byte, int, error) 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
 		return nil, 0, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	// The management-service requires an authenticated user; the project list
+	// is the same for every user, so the shared Resolver cache stays valid.
+	if header := auth.Authorization(ctx); header != "" {
+		request.Header.Set("Authorization", header)
 	}
 	response, err := c.client.Do(request)
 	if err != nil {

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
@@ -11,6 +12,20 @@ import (
 
 const userContextKey = "auth.user"
 
+type authorizationKey struct{}
+
+// WithAuthorization stores the caller's Authorization header in ctx, so calls
+// to other services (management-service) can act on the caller's behalf.
+func WithAuthorization(ctx context.Context, header string) context.Context {
+	return context.WithValue(ctx, authorizationKey{}, header)
+}
+
+// Authorization returns the header stored by WithAuthorization, or "".
+func Authorization(ctx context.Context) string {
+	header, _ := ctx.Value(authorizationKey{}).(string)
+	return header
+}
+
 const (
 	RoleAdmin   = "admin"
 	RoleFinance = "finance"
@@ -18,7 +33,8 @@ const (
 
 // Middleware rejects requests without a valid bearer token, delegating the
 // verification to the auth-service. On success the authenticated user is
-// stored in the gin context and can be read with CurrentUser.
+// stored in the gin context and can be read with CurrentUser; the header is
+// stored in the request context and can be read with Authorization.
 func Middleware(v Verifier) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
@@ -43,6 +59,7 @@ func Middleware(v Verifier) gin.HandlerFunc {
 		}
 
 		c.Set(userContextKey, u)
+		c.Request = c.Request.WithContext(WithAuthorization(c.Request.Context(), header))
 		c.Next()
 	}
 }

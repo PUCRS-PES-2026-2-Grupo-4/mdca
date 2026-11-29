@@ -55,10 +55,9 @@ const COLUNAS_INICIAIS: Coluna[] = [
   { chave: 'recorrencia', nome: 'Recorrência', ativa: false },
 ]
 
-// O mock server só gera CSV; .xlsx e PDF ficam para quando o backend entrar.
 const FORMATOS: { id: FormatoDeRelatorio | 'pdf'; rotulo: string; disponivel: boolean }[] = [
   { id: 'csv', rotulo: 'CSV', disponivel: true },
-  { id: 'xlsx', rotulo: '.xlsx', disponivel: false },
+  { id: 'xlsx', rotulo: '.xlsx', disponivel: true },
   { id: 'pdf', rotulo: 'PDF', disponivel: false },
 ]
 
@@ -272,8 +271,8 @@ export default function FinanceiroRelatorios() {
   const exportar = useMutation({
     mutationFn: exportarRelatorio,
     onSuccess: ({ blob, nome }) => {
-      baixarArquivo(blob, nome ?? 'relatorio.csv')
-      showToast(`Relatório gerado: ${nome ?? 'relatorio.csv'}`)
+      baixarArquivo(blob, nome)
+      showToast(`Relatório gerado: ${nome}`)
     },
     onError: (erro) => showToast(mensagemDeErro(erro), 'error'),
   })
