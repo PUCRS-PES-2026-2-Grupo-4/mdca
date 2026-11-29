@@ -93,6 +93,32 @@ describe('cliente HTTP com sessão', () => {
     cancelar()
   })
 
+  it('401 também com o token renovado encerra a sessão e devolve o 401', async () => {
+    const recebidos: (string | null)[] = []
+    servidor.use(
+      http.get(`${BASE}/teste/recusa-sempre`, ({ request }) => {
+        recebidos.push(request.headers.get('Authorization'))
+
+        return HttpResponse.json({ error: 'Usuário desativado.' }, { status: 401 })
+      }),
+    )
+    const chamadas = renovacao()
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    gravarSessao({ accessToken: 'vencido', refreshToken: 'r' })
+
+    await expect(api.get('/teste/recusa-sempre')).rejects.toMatchObject({
+      status: 401,
+      message: 'Usuário desativado.',
+    })
+
+    expect(recebidos).toEqual(['Bearer vencido', 'Bearer novo'])
+    expect(chamadas).toHaveLength(1)
+    expect(lerSessao()).toBeNull()
+    expect(ouvinte).toHaveBeenCalledTimes(1)
+    cancelar()
+  })
+
   it('auth-service fora do ar na renovação não derruba a sessão', async () => {
     protegida()
     servidor.use(http.post(`${BASE}/auth/refresh`, () => HttpResponse.error()))
