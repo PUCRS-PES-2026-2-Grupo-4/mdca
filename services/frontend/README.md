@@ -199,7 +199,8 @@ pelo prefixo `/api/auth`, que o proxy do Vite encaminha para `http://localhost:8
   `modulosPermitidos`, que traduz o papel em módulo: `finance` → Financeiro, `management` →
   Projetos, `admin` → os dois.
 - **Sessão**: os dois tokens ficam no `localStorage` (`mdca:sessao`). Só `api/client` e
-  `api/services/auth` gravam lá.
+  `api/services/auth` gravam lá. Se a sessão acaba em outra aba (o usuário saiu ou ela
+  expirou), as outras abas também vão ao login (evento `storage`, em `sessao.ts`).
 - **Guarda de rotas** (`pages/exigir-sessao.ts`): é o `beforeLoad` das rotas de layout de
   `/financeiro` e `/gestao`. Sem sessão, vai para `/login?redirect=<url pedida>`; sem papel
   para o módulo, vai para o módulo que o usuário tem. Tela nova dentro de um módulo já nasce
