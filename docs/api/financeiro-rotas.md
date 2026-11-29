@@ -13,7 +13,7 @@
   (see `services/frontend/vite.config.ts`). Paths in this document are relative to the base.
 - **Reads come in two kinds:**
   - **Page route** — `GET /pages/<page>`, used only where a screen is a fixed dashboard
-    (today: `visao-geral`). One call returns everything the screen renders.
+    (today: `visao-geral`, `parceiros`). One call returns everything the screen renders.
   - **Search route** — `GET /<resource>/search?<filters>`, used where a screen is a filtered list with metrics
     (lançamentos, pendências, orçamentos). One call returns the matching items **and** the metrics computed over
     those same items, so metrics always follow the filters. Search routes are not tied to a page: any screen
@@ -263,9 +263,21 @@ arrays and may be cached aggressively by the frontend.
 is **not registered** in the service (see the plan's decisions). The Relatórios export is a write-style
 download route, see 2.5.
 
-`GET /pages/parceiros` is a page route implemented by the mock server while the backend endpoint does
-not exist. It returns every partner with the totals derived from **paid income transactions** linked to
-it (`partnerId`):
+`GET /pages/parceiros` is a page route (screen `parceiros`), implemented by the `financial-service`
+(`internal/page/parceiros.go`) and by the mock server. It returns every partner (id ascending) with the
+totals derived from its **contributions**: the paid income transactions (`type: entrada`,
+`status: pago`) linked to it (`partnerId`). Pending, cancelled, `saida` and `planejado` rows don't count.
+
+- `total`, `contributions`, `history` (newest first: date desc, then id desc) and `lastContribution`
+  (the newest contribution's date) cover every contribution, whatever its date.
+- `recurring`: at least one contribution has a recurrence.
+- `projects`: distinct project names (the account's project, resolved by the `management-service`),
+  in order of the newest contribution; on a `management-service` outage the names are empty and
+  `projects` is `[]`.
+- `contributionsByMonth`: the six months ending at the server's current month, oldest first, each
+  with the sum of the contributions dated in it (`"0.00"` when none).
+- `type`, `email`, `phone`: the `partners` table only stores the name (2.3), so the backend answers
+  `"Outro"`, `""` and `""`, as the mock does for a partner created by `POST /partners`.
 
 ```jsonc
 {
@@ -575,6 +587,8 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `relatorios/exportar-relatorio.ts`              | `POST /transactions/export`              |
 | `lancamentos/restaurar-lancamento.ts`           | `POST /transactions/{id}/restoration`    |
 | `auditoria/buscar-auditoria.ts`                 | `GET /audit-log/search`                  |
+| `parceiros/listar-parceiros.ts`                 | `GET /pages/parceiros`                   |
+| `parceiros/criar-parceiro.ts`                   | `POST /partners`                         |
 
 ## 6. Readings assumed by the frontend and the mock server
 
