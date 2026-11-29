@@ -152,8 +152,10 @@ sudo systemd-run --unit=mdca-socat-443 socat TCP-LISTEN:443,bind=<IP_TAILNET_HOS
 ### 2.4 Operar
 
 ```bash
-PROD="docker compose --env-file prod/.env -f docker-compose.yml -f prod/docker-compose.prod.yml"
+PROD="docker compose $(make -s prod-compose-args)"
 ```
+
+`make prod-compose-args` imprime os mesmos `-f` do `make up:prod`, inclusive o override da Cloudflare com `CADDY_TLS=cloudflare`. Depois de mudar `CADDY_TLS`, defina `$PROD` de novo.
 
 | Tarefa | Comando |
 |---|---|
@@ -407,7 +409,7 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 | `make up:prod`: `required variable ... is missing a value` | Campo vazio em `prod/.env` | Preencha o campo indicado |
 | Log do Caddy: `no valid A records found for <domínio>` | `CADDY_TLS=acme` com IP de tailnet, LAN ou privado | `CADDY_TLS=cloudflare` ou `internal` (seção 2.3) |
 | Servidor único: 443 com `tlsv1 alert internal error`, 80 só responde `308` | O Caddy não obteve certificado | `docker compose ... logs caddy`; seção 2.3 |
-| Log do Caddy: `module not registered: dns.providers.cloudflare` | Compose rodado sem `prod/docker-compose.caddy-cloudflare.yml` | Suba com `make up:prod` |
+| Log do Caddy: `module not registered: dns.providers.cloudflare` | Compose rodado sem `prod/docker-compose.caddy-cloudflare.yml` | Suba com `make up:prod`; defina `$PROD` de novo (seção 2.4) |
 | `CADDY_TLS=internal`: download de anexo falha | Aviso do certificado não aceito em `FILES_DOMAIN` | Instale o root da CA ou abra `https://<FILES_DOMAIN>/` uma vez |
 | Servidor único: `Blocked request. This host is not allowed` | `prod/Caddyfile` sem `header_up Host localhost` | Restaure o arquivo do repo |
 | Login com o admin falha após trocar `ADMIN_PASSWORD` | O admin só é criado com a tabela de usuários vazia | Troque a senha pela aplicação |

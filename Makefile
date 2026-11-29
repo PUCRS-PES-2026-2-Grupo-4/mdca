@@ -9,6 +9,7 @@
 #
 #   make up               docker compose up (build + detach)
 #   make up:prod          Single-server production (prod/, reads prod/.env)
+#   make prod-compose-args Print the compose args of up:prod (used by $PROD)
 #   make down             docker compose down
 #   make build            docker compose build
 #   make logs             docker compose logs -f
@@ -29,7 +30,7 @@
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up up\:prod down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management db-shell dbconsole reset-database swagger-auth clean
+        up up\:prod prod-compose-args down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management db-shell dbconsole reset-database swagger-auth clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -61,12 +62,17 @@ up:
 ## Build and start the single-server production stack (see INSTALL.md)
 # CADDY_TLS=cloudflare (prod/.env) precisa do Caddy com o módulo DNS: inclui o override.
 PROD_CADDY_TLS = $(shell sed -n 's/^CADDY_TLS=//p' prod/.env 2>/dev/null | tr -d '"'"'"' ')
+PROD_COMPOSE_ARGS = --env-file prod/.env -f docker-compose.yml -f prod/docker-compose.prod.yml \
+	$(if $(filter cloudflare,$(PROD_CADDY_TLS)),-f prod/docker-compose.caddy-cloudflare.yml)
 
 up\:prod:
 	@test -f prod/.env || { echo "prod/.env não existe: cp prod/.env.example prod/.env e preencha"; exit 1; }
 	@case "$(or $(PROD_CADDY_TLS),acme)" in acme|internal|cloudflare) ;; *) echo "CADDY_TLS inválido em prod/.env: use acme, internal ou cloudflare"; exit 1;; esac
-	docker compose --env-file prod/.env -f docker-compose.yml -f prod/docker-compose.prod.yml \
-		$(if $(filter cloudflare,$(PROD_CADDY_TLS)),-f prod/docker-compose.caddy-cloudflare.yml) up --build -d
+	docker compose $(PROD_COMPOSE_ARGS) up --build -d
+
+## Print the compose args of up:prod (for $PROD in INSTALL.md)
+prod-compose-args:
+	@echo $(PROD_COMPOSE_ARGS)
 
 ## Stop and remove containers, networks
 down:
