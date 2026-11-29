@@ -59,6 +59,18 @@ describe('mock server: anexos (contrato 2.1)', () => {
     }
   })
 
+  it('conta o nome sem os espaços das pontas e os caracteres de controle, como o backend', async () => {
+    const nome = `${'a'.repeat(251)}.pdf`
+    const enviados = [`  ${nome}`, `\u00a0${nome}\t`, `${'a'.repeat(125)}\u0000\u0007${'a'.repeat(126)}.pdf`]
+
+    for (const enviado of enviados) {
+      const { status, corpo } = await anexar(87, formularioCom(pdf(enviado)))
+
+      expect(status).toBe(201)
+      expect(corpo.name).toBe(nome)
+    }
+  })
+
   it('o tipo vem do conteúdo, não do File.type', async () => {
     const pngComoJpeg = new File([PNG], 'foto.png', { type: 'image/jpeg' })
 
