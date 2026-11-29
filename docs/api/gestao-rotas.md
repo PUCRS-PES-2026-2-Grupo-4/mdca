@@ -54,7 +54,8 @@
   funcionário `tipo`: `clt | pj | voluntario`;
   educando `status`: `ativo | inativo`.
 - **Filters** with several values are comma-separated (`tipo=Projeto,Programa`): values of the same filter
-  combine with OR, different filters with AND. Empty filters are ignored.
+  combine with OR, different filters with AND. Empty filters are ignored (except `domain` on
+  `GET /audit-log/search`, see §12.2).
 - **Today** is the server date (used by `situacao`).
 
 ### Vocabulary (frontend ⇄ backend)
@@ -418,7 +419,8 @@ updating this contract first.
 - Lookup routes (`/projetos/lookup?ids=`, `/pessoas/lookup`).
 - Activity participants inside `AtividadeInput` and bulk attendance (`PUT /atividades/{id}/presencas`).
 - Chronic conditions as a list (`doencasCronicas`): the table was dropped; health notes go in `observacoes`.
-- `GET /opcoes` with the valid values of free-text fields; accent-insensitive search.
+- `GET /opcoes` with the valid values of free-text fields; accent-insensitive search on the lists
+  (the audit log's `search` already ignores accents, §12.2).
 
 ## 9. Open decisions
 
@@ -521,9 +523,11 @@ reason to the transaction; the trigger stores them with the before/after values 
   a `DELETE` also writes events for the rows removed or changed with it (participations, guardian links,
   the `pessoa` when it has no role left, activities left with `projetoId = null`). Those dependent events
   keep their own plain action and have `reason = null`: only the target item's event carries the reason.
-- Only the columns listed per table in `models/audit_policy.py` (business fields, keys and links) are
-  audited; technical columns are not. An update that changes no audited column writes no event.
-- Writes made outside the API (SQL, seed) are still logged, without a user (`user.id = null`).
+- The audited columns are listed per table in `models/audit_policy.py`. Today that is every column of
+  the ten tables; a column added later is not audited until a new migration adds it to the triggers.
+  An update that changes no audited column writes no event.
+- Writes made outside the API (SQL, seed) are still logged, without a user (`user.id = null`,
+  `user.name` and `user.email` `""`).
 
 ### 12.1 `reason` on `DELETE`
 
@@ -541,7 +545,8 @@ Authorization: Bearer <accessToken>
 - Missing, empty, blank (only spaces) or repeated (`?reason=a&reason=b`, even with equal values) → `400`
   with a message naming `reason`, and nothing is deleted (the check runs before the item is looked up,
   so it also comes before a `404` or `409`). A `reason` in the JSON body does not count.
-- The token and role are checked first: without a valid token the answer is `401`/`403`/`503`, not `400`.
+- The token and role are checked first: without a valid token the answer is `401`/`403`/`503`, not `400`
+  (`500` while the auth-service is down, until #285).
 - The frontend sends it as `{ query: { reason: motivo } }` (`remover-*.ts`, §11).
 - Unlinking inside a `PUT` (projects or guardians removed from an item's lists) needs no reason; those
   events are `excluido` with `reason = null`.
@@ -550,19 +555,24 @@ Authorization: Bearer <accessToken>
 
 Active `management` or `admin` user (a `finance`-only user gets `403`; see §9.1). Returns only gestão events
 (`domain = 'gestao'`), newest first (by time, then by the log's sequence). It returns an **object**, not a
-plain array, with the same shape as the financial-service's `GET /audit-log/search`. **No pagination:** all
-matching events come back in one response. Reading never writes to the log.
+plain array, with the same top-level keys as the financial-service's `GET /audit-log/search` (`entries`,
+`count`, `totals`), the same `action` values and the same `totals` rule. The entries differ: there is no
+`transaction`; `entity` carries `label`, `description` and `deleted`; each `changes[]` item carries
+`label`. **No pagination:** all matching events come back in one response. Reading never writes to the log.
 
 | Param        | Example                     | Notes |
 | ------------ | --------------------------- | ----- |
 | `action`     | `criado,excluido`           | comma-separated; any of `criado`, `editado`, `cancelado`, `reativado`, `excluido`, `restaurado`, `pago`; another value → `400` |
 | `from`, `to` | `2026-11-01`                | `yyyy-mm-dd`, inclusive, compared with the event's date in `America/Sao_Paulo`; another format, an invalid date or `from` after `to` → `400` |
 | `search`     | `ana`                       | part of the item's description, type, label or id, or of the user's name or e-mail; case- and accent-insensitive |
-| `entityType` | `educando`                  | **one** exact table name from the list above; another value, including a comma-separated list → `400` (the Auditoria screen joins several selected types with commas, which this route refuses) |
+| `entityType` | `educando`                  | **one** exact table name from the list above; another value, including a comma-separated list → `400` (see #319) |
 | `entityId`   | `01234567890`, `01234567890:3` | exact text as stored: digits-only CPF/CNPJ, numeric id, or the key parts joined with `:` for links (`educandoCpf:responsavelCpf`, `pessoaCpf:projetoId`, `pessoaCpf:atividadeId`). A masked CPF does not match |
-| `domain`     | `gestao`                    | optional; any other value, even repeated alongside `gestao` → `400` |
+| `domain`     | `gestao`                    | optional; any other value or an empty one (`?domain=`) → `400`, even repeated alongside `gestao` |
 
-Filters combine with AND; empty filters are ignored.
+Filters combine with AND; empty filters are ignored, except `domain` (`?domain=` → `400`). A repeated key
+is not refused: for `action`, `from`, `to`, `search`, `entityType` and `entityId` only the **last** value
+counts (`?action=criado&action=excluido` filters `excluido` only); list several actions with commas.
+`domain` checks every occurrence (and `reason` on `DELETE` refuses repeats, §12.1).
 
 ```jsonc
 // AuditSearchResponse
@@ -571,7 +581,7 @@ Filters combine with AND; empty filters are ignored.
     {
       "id": 14,                                  // the log's sequence number
       "at": "2026-11-22T10:30:00-03:00",         // America/Sao_Paulo, whole seconds
-      "user": { "id": 7, "name": "gestao", "email": "gestao@mdca.org" },  // id null without a user
+      "user": { "id": 7, "name": "gestao", "email": "gestao@mdca.org" },  // without a user: id null, name and email ""
       "action": "excluido",
       "entity": {
         "domain": "gestao",
@@ -596,10 +606,11 @@ Filters combine with AND; empty filters are ignored.
 
 - `changes` lists the audited fields whose value differs between before and after, sorted by field name:
   on `criado` each filled field goes from `null`, on `excluido` each filled field goes to `null`. `field` is the column
-  name (snake_case, not camelCase), `label` is its Portuguese name, and `from`/`to` are strings (numbers,
-  booleans and money as text, `"1850.50"`) or `null` for an empty value. `editado` events with no visible
-  change are left out of `entries` and `totals`.
+  name (snake_case, not camelCase), `label` is its Portuguese name, and `from`/`to` are the stored values
+  as text, or `null` for an empty value: numbers and money as written (`"1850.50"`), booleans `"true"` /
+  `"false"`, dates `yyyy-mm-dd`, and `data_hora` as `yyyy-mm-ddThh:mm:ss` in UTC **without** `Z` (unlike
+  `dataHora` in Conventions). `editado` events with no visible change are left out of `entries` and `totals`.
 - `totals` has every action, with the counts after all filters **except** `action`, so the screen can
   show the count of each action next to its filter.
-- Errors: `400` (filters above), `401`/`403`/`503` (token and role, see Conventions), `500` (the message
-  never carries database details).
+- Errors: `400` (filters above), `401`/`403`/`503` (token and role, see Conventions; `500` while the
+  auth-service is down, until #285), `500` (the message never carries database details).
