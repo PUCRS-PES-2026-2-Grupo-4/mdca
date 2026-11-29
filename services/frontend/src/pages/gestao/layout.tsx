@@ -12,13 +12,17 @@ const gestaoItems = [
   { label: 'Auditoria', to: '/gestao/auditoria' },
 ]
 
+/** Só aparece para administradores (a rota também confere: `usuarios/exigir-admin.ts`). */
+const itemDeUsuarios = { label: 'Usuários', to: '/gestao/usuarios' }
+
 export function GestaoLayout() {
   const { usuario, podeTrocarDeModulo, encerrar } = useSessao()
+  const items = usuario?.papeis.includes('admin') ? [...gestaoItems, itemDeUsuarios] : gestaoItems
 
   return (
     <div className="flex min-h-screen bg-base-100">
       <Sidebar
-        items={gestaoItems}
+        items={items}
         basePath="/gestao"
         user={usuario && { name: usuario.nome, email: usuario.email }}
         canSwitchModule={podeTrocarDeModulo}

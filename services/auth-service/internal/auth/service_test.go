@@ -91,6 +91,21 @@ func userWithPassword(t *testing.T, id int64, username, email, password string, 
 	}
 }
 
+// adminHeader makes the mock repo know an admin with id 99 (falling back to the
+// previous getByID for other ids) and returns that admin's Authorization header.
+func adminHeader(t *testing.T, m *mockRepo, svc *Service) string {
+	t.Helper()
+	admin := &user.User{ID: 99, Roles: []string{"admin"}, Status: "active"}
+	previous := m.getByID
+	m.getByID = func(ctx context.Context, id int64) (*user.User, error) {
+		if id == admin.ID {
+			return admin, nil
+		}
+		return previous(ctx, id)
+	}
+	return svc.accessHeader(t, admin.ID)
+}
+
 func newTestService(m *mockRepo) *Service {
 	return NewService(m, "test_secret", 900, 86400)
 }
@@ -302,18 +317,12 @@ func TestLogoutMissingToken(t *testing.T) {
 func TestRegisterSuccess(t *testing.T) {
 	m := newMockRepo()
 	svc := newTestService(m)
+	header := adminHeader(t, m, svc)
 	created := &user.User{}
-	m.getByUsernameOrEmail = func(context.Context, string, string) (*user.User, error) { return nil, nil }
 	m.create = func(_ context.Context, u *user.User) error {
 		u.ID = 1
 		created = u
 		return nil
-	}
-	m.getByEmail = func(_ context.Context, email string) (*user.User, error) {
-		if email == "john@example.com" {
-			return created, nil
-		}
-		return nil, nil
 	}
 
 	result, err := svc.Register(context.Background(), RegisterRequest{
@@ -321,7 +330,7 @@ func TestRegisterSuccess(t *testing.T) {
 		Email:    "john@example.com",
 		Password: "password123",
 		Role:     "finance",
-	})
+	}, header)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -331,36 +340,35 @@ func TestRegisterSuccess(t *testing.T) {
 	if result.User.Username != "johndoe" || result.User.Email != "john@example.com" {
 		t.Errorf("unexpected user: %+v", result.User)
 	}
-	if result.AccessToken == "" || result.RefreshToken == "" {
-		t.Error("expected tokens in register result")
-	}
 	if len(created.Roles) != 1 || created.Roles[0] != "finance" {
 		t.Errorf("unexpected created roles: %v", created.Roles)
+	}
+	if created.Status != "active" {
+		t.Errorf("expected new user to be active, got %q", created.Status)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(created.PasswordHash), []byte("password123")) != nil {
+		t.Error("expected the password to be stored hashed")
+	}
+	if created.RefreshToken != nil || len(m.updatedUsers) != 0 {
+		t.Error("expected no session to be opened for the new user")
 	}
 }
 
 func TestRegisterDefaultRole(t *testing.T) {
 	m := newMockRepo()
 	svc := newTestService(m)
+	header := adminHeader(t, m, svc)
 	created := &user.User{}
-	m.getByUsernameOrEmail = func(context.Context, string, string) (*user.User, error) { return nil, nil }
 	m.create = func(_ context.Context, u *user.User) error {
-		u.ID = 1
 		created = u
 		return nil
-	}
-	m.getByEmail = func(_ context.Context, email string) (*user.User, error) {
-		if email == "john@example.com" {
-			return created, nil
-		}
-		return nil, nil
 	}
 
 	_, err := svc.Register(context.Background(), RegisterRequest{
 		Username: "johndoe",
 		Email:    "john@example.com",
 		Password: "password123",
-	})
+	}, header)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -372,18 +380,11 @@ func TestRegisterDefaultRole(t *testing.T) {
 func TestRegisterRoleCaseInsensitive(t *testing.T) {
 	m := newMockRepo()
 	svc := newTestService(m)
+	header := adminHeader(t, m, svc)
 	created := &user.User{}
-	m.getByUsernameOrEmail = func(context.Context, string, string) (*user.User, error) { return nil, nil }
 	m.create = func(_ context.Context, u *user.User) error {
-		u.ID = 1
 		created = u
 		return nil
-	}
-	m.getByEmail = func(_ context.Context, email string) (*user.User, error) {
-		if email == "john@example.com" {
-			return created, nil
-		}
-		return nil, nil
 	}
 
 	_, err := svc.Register(context.Background(), RegisterRequest{
@@ -391,7 +392,7 @@ func TestRegisterRoleCaseInsensitive(t *testing.T) {
 		Email:    "john@example.com",
 		Password: "password123",
 		Role:     "FINANCE",
-	})
+	}, header)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -400,17 +401,71 @@ func TestRegisterRoleCaseInsensitive(t *testing.T) {
 	}
 }
 
+func TestRegisterRequiresAuthentication(t *testing.T) {
+	for _, header := range []string{"", "Basic abc", "Bearer invalid"} {
+		m := newMockRepo()
+		created := false
+		m.create = func(context.Context, *user.User) error {
+			created = true
+			return nil
+		}
+
+		_, err := newTestService(m).Register(context.Background(), RegisterRequest{
+			Username: "johndoe",
+			Email:    "john@example.com",
+			Password: "password123",
+			Role:     "admin",
+		}, header)
+		assertKind(t, err, KindAuthentication)
+		if created {
+			t.Errorf("header %q: expected no user to be created", header)
+		}
+	}
+}
+
+func TestRegisterForbiddenForNonAdmin(t *testing.T) {
+	for _, role := range []string{"finance", "management"} {
+		m := newMockRepo()
+		svc := newTestService(m)
+		caller := &user.User{ID: 3, Roles: []string{role}, Status: "active"}
+		m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+			if id == caller.ID {
+				return caller, nil
+			}
+			return nil, nil
+		}
+		created := false
+		m.create = func(context.Context, *user.User) error {
+			created = true
+			return nil
+		}
+
+		_, err := svc.Register(context.Background(), RegisterRequest{
+			Username: "johndoe",
+			Email:    "john@example.com",
+			Password: "password123",
+			Role:     "admin",
+		}, svc.accessHeader(t, caller.ID))
+		assertKind(t, err, KindForbidden)
+		if created {
+			t.Errorf("role %q: expected no user to be created", role)
+		}
+	}
+}
+
 func TestRegisterConflict(t *testing.T) {
 	m := newMockRepo()
+	svc := newTestService(m)
+	header := adminHeader(t, m, svc)
 	m.getByUsernameOrEmail = func(context.Context, string, string) (*user.User, error) {
 		return &user.User{}, nil
 	}
 
-	_, err := newTestService(m).Register(context.Background(), RegisterRequest{
+	_, err := svc.Register(context.Background(), RegisterRequest{
 		Username: "johndoe",
 		Email:    "john@example.com",
 		Password: "password123",
-	})
+	}, header)
 	assertKind(t, err, KindConflict)
 	if err.Error() != "Username ou email já cadastrado." {
 		t.Errorf("unexpected message: %q", err.Error())
@@ -420,6 +475,7 @@ func TestRegisterConflict(t *testing.T) {
 func TestRegisterValidation(t *testing.T) {
 	m := newMockRepo()
 	svc := newTestService(m)
+	header := adminHeader(t, m, svc)
 
 	tests := []struct {
 		name    string
@@ -434,7 +490,7 @@ func TestRegisterValidation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := svc.Register(context.Background(), tt.req); err == nil {
+			if _, err := svc.Register(context.Background(), tt.req, header); err == nil {
 				t.Fatal("expected error")
 			} else if err.Error() != tt.message {
 				t.Errorf("expected message %q, got %q", tt.message, err.Error())
@@ -445,14 +501,15 @@ func TestRegisterValidation(t *testing.T) {
 
 func TestRegisterCreateFailure(t *testing.T) {
 	m := newMockRepo()
-	m.getByUsernameOrEmail = func(context.Context, string, string) (*user.User, error) { return nil, nil }
+	svc := newTestService(m)
+	header := adminHeader(t, m, svc)
 	m.create = func(context.Context, *user.User) error { return errors.New("DB Error") }
 
-	_, err := newTestService(m).Register(context.Background(), RegisterRequest{
+	_, err := svc.Register(context.Background(), RegisterRequest{
 		Username: "johndoe",
 		Email:    "john@example.com",
 		Password: "password123",
-	})
+	}, header)
 	assertKind(t, err, KindInternal)
 }
 
@@ -823,6 +880,197 @@ func TestUpdateUserStatusForbidden(t *testing.T) {
 
 	_, err := svc.UpdateUserStatus(context.Background(), 1, "banned", svc.accessHeader(t, 3))
 	assertKind(t, err, KindForbidden)
+}
+
+func TestUpdateUserPasswordSuccess(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	admin := &user.User{ID: 2, Roles: []string{"admin"}}
+	oldRefresh := "old-refresh"
+	target := userWithPassword(t, 1, "joao", "joao@mdca.org", "antiga1", []string{"finance"}, "active")
+	target.RefreshToken = &oldRefresh
+	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+		switch id {
+		case admin.ID:
+			return admin, nil
+		case target.ID:
+			return target, nil
+		}
+		return nil, nil
+	}
+
+	result, err := svc.UpdateUserPassword(context.Background(), 1, "novasenha", svc.accessHeader(t, 2))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Message != "Senha do usuário atualizada com sucesso." {
+		t.Errorf("unexpected message: %q", result.Message)
+	}
+	if len(m.updatedUsers) != 1 {
+		t.Fatalf("expected one update, got %d", len(m.updatedUsers))
+	}
+	if bcrypt.CompareHashAndPassword([]byte(target.PasswordHash), []byte("novasenha")) != nil {
+		t.Error("expected the new password to be stored")
+	}
+	if bcrypt.CompareHashAndPassword([]byte(target.PasswordHash), []byte("antiga1")) == nil {
+		t.Error("expected the old password to stop working")
+	}
+	if target.RefreshToken != nil {
+		t.Error("expected the target's refresh token to be revoked")
+	}
+}
+
+func TestUpdateUserPasswordOwnKeepsSession(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	refresh := "admin-refresh"
+	admin := userWithPassword(t, 2, "admin", "admin@mdca.org", "antiga1", []string{"admin"}, "active")
+	admin.RefreshToken = &refresh
+	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+		if id == admin.ID {
+			return admin, nil
+		}
+		return nil, nil
+	}
+
+	if _, err := svc.UpdateUserPassword(context.Background(), 2, "novasenha", svc.accessHeader(t, 2)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(admin.PasswordHash), []byte("novasenha")) != nil {
+		t.Error("expected the new password to be stored")
+	}
+	if admin.RefreshToken == nil || *admin.RefreshToken != refresh {
+		t.Error("expected the admin's own session to be kept")
+	}
+}
+
+func TestUpdateUserPasswordValidation(t *testing.T) {
+	cases := []struct {
+		password string
+		message  string
+	}{
+		{"", "Campo 'password' é obrigatório."},
+		{"12345", "Senha deve ter pelo menos 6 caracteres."},
+	}
+	for _, tc := range cases {
+		m := newMockRepo()
+		svc := newTestService(m)
+		admin := &user.User{ID: 2, Roles: []string{"admin"}}
+		m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+			if id == admin.ID {
+				return admin, nil
+			}
+			return &user.User{ID: id}, nil
+		}
+
+		_, err := svc.UpdateUserPassword(context.Background(), 1, tc.password, svc.accessHeader(t, 2))
+		assertKind(t, err, KindInvalidInput)
+		if err.Error() != tc.message {
+			t.Errorf("password %q: unexpected message %q", tc.password, err.Error())
+		}
+		if len(m.updatedUsers) != 0 {
+			t.Errorf("password %q: expected no update", tc.password)
+		}
+	}
+}
+
+func TestUpdateUserPasswordForbidden(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	regular := &user.User{ID: 3, Roles: []string{"management"}}
+	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+		if id == regular.ID {
+			return regular, nil
+		}
+		return &user.User{ID: id}, nil
+	}
+
+	// Even for their own account: only admins set passwords through this endpoint.
+	for _, id := range []int64{1, 3} {
+		_, err := svc.UpdateUserPassword(context.Background(), id, "novasenha", svc.accessHeader(t, 3))
+		assertKind(t, err, KindForbidden)
+	}
+	if len(m.updatedUsers) != 0 {
+		t.Error("expected no update")
+	}
+}
+
+func TestUpdateUserPasswordNotFound(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	admin := &user.User{ID: 2, Roles: []string{"admin"}}
+	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+		if id == admin.ID {
+			return admin, nil
+		}
+		return nil, nil
+	}
+
+	_, err := svc.UpdateUserPassword(context.Background(), 99, "novasenha", svc.accessHeader(t, 2))
+	assertKind(t, err, KindNotFound)
+}
+
+func TestUpdateUserPasswordUnauthenticated(t *testing.T) {
+	svc := newTestService(newMockRepo())
+
+	_, err := svc.UpdateUserPassword(context.Background(), 1, "novasenha", "")
+	assertKind(t, err, KindAuthentication)
+}
+
+func TestBlockedUserCannotLogin(t *testing.T) {
+	for _, status := range []string{"inactive", "banned"} {
+		m := newMockRepo()
+		svc := newTestService(m)
+		u := userWithPassword(t, 1, "johndoe", "john@example.com", "password123", []string{"finance"}, status)
+		m.getByEmail = func(context.Context, string) (*user.User, error) { return u, nil }
+
+		_, err := svc.Login(context.Background(), "john@example.com", "password123")
+		assertKind(t, err, KindForbidden)
+		if err.Error() != blockedMessage {
+			t.Errorf("status %q: unexpected message %q", status, err.Error())
+		}
+		if len(m.updatedUsers) != 0 {
+			t.Errorf("status %q: expected no refresh token to be stored", status)
+		}
+	}
+}
+
+func TestBlockedUserWrongPasswordStaysGeneric(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	u := userWithPassword(t, 1, "johndoe", "john@example.com", "password123", []string{"finance"}, "inactive")
+	m.getByEmail = func(context.Context, string) (*user.User, error) { return u, nil }
+
+	_, err := svc.Login(context.Background(), "john@example.com", "wrong")
+	assertKind(t, err, KindAuthentication)
+	if err.Error() != "Credenciais inválidas." {
+		t.Errorf("unexpected message: %q", err.Error())
+	}
+}
+
+func TestBlockedUserCannotRefresh(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	refresh := svc.token(t, 1, tokenTypeRefresh, svc.refreshExpires)
+	u := &user.User{ID: 1, Status: "inactive", RefreshToken: &refresh}
+	m.getByID = func(context.Context, int64) (*user.User, error) { return u, nil }
+
+	_, err := svc.Refresh(context.Background(), refresh)
+	assertKind(t, err, KindAuthentication)
+}
+
+func TestBlockedUserTokenRejectedByCurrentUser(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	u := &user.User{ID: 1, Roles: []string{"admin"}, Status: "banned"}
+	m.getByID = func(context.Context, int64) (*user.User, error) { return u, nil }
+
+	_, err := svc.CurrentUser(context.Background(), svc.accessHeader(t, 1))
+	assertKind(t, err, KindAuthentication)
+
+	// A deactivated admin also loses the admin endpoints.
+	_, err = svc.ListUsers(context.Background(), svc.accessHeader(t, 1), 10, 0)
+	assertKind(t, err, KindAuthentication)
 }
 
 func TestRepoErrorPropagation(t *testing.T) {

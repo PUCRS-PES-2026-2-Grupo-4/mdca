@@ -12,18 +12,23 @@ export const SENHA_DO_MOCK = 'mdca1234'
 
 const CRIADO_EM = '2026-08-01T12:00:00Z'
 
-const USUARIOS: UsuarioDoMock[] = [
-  { id: 1, username: 'admin', email: 'admin@mdca.org', roles: ['admin'] },
-  { id: 2, username: 'financeiro', email: 'financeiro@mdca.org', roles: ['finance'] },
-  { id: 3, username: 'projetos', email: 'projetos@mdca.org', roles: ['management'] },
-].map((usuario) => ({
-  ...usuario,
-  roles: usuario.roles as UserDto['roles'],
-  status: 'active',
-  created_at: CRIADO_EM,
-  updated_at: CRIADO_EM,
-  senha: SENHA_DO_MOCK,
-}))
+function semente(): UsuarioDoMock[] {
+  return [
+    { id: 1, username: 'admin', email: 'admin@mdca.org', roles: ['admin'] },
+    { id: 2, username: 'financeiro', email: 'financeiro@mdca.org', roles: ['finance'] },
+    { id: 3, username: 'projetos', email: 'projetos@mdca.org', roles: ['management'] },
+  ].map((usuario) => ({
+    ...usuario,
+    roles: usuario.roles as UserDto['roles'],
+    status: 'active',
+    created_at: CRIADO_EM,
+    updated_at: CRIADO_EM,
+    senha: SENHA_DO_MOCK,
+  }))
+}
+
+/** Muda com cadastro, troca de senha e de status; `reiniciarSessoes` volta à semente. */
+let USUARIOS: UsuarioDoMock[] = semente()
 
 export type TipoDeToken = 'access' | 'refresh'
 
@@ -122,6 +127,46 @@ function semSenha(usuario: UsuarioDoMock): UserDto {
   return dto as UserDto
 }
 
+export function ehAdmin(usuario: UserDto): boolean {
+  return usuario.roles.includes('admin')
+}
+
+export function listarUsuarios(limite: number, deslocamento: number): { users: UserDto[]; total: number } {
+  return { users: USUARIOS.slice(deslocamento, deslocamento + limite).map(semSenha), total: USUARIOS.length }
+}
+
+export function usuarioJaExiste(username: string, email: string): boolean {
+  return USUARIOS.some((item) => item.username === username || item.email === email)
+}
+
+export function cadastrarUsuario(dados: Pick<UserDto, 'username' | 'email' | 'roles'> & { senha: string }): UserDto {
+  const agora = new Date().toISOString()
+  const usuario: UsuarioDoMock = {
+    ...dados,
+    id: Math.max(0, ...USUARIOS.map((item) => item.id)) + 1,
+    status: 'active',
+    created_at: agora,
+    updated_at: agora,
+  }
+  USUARIOS.push(usuario)
+
+  return semSenha(usuario)
+}
+
+/** Troca status ou senha; devolve o usuário atualizado ou `null` se o id não existe. */
+export function atualizarUsuario(
+  id: number,
+  mudancas: Partial<Pick<UsuarioDoMock, 'status' | 'senha'>>,
+): UserDto | null {
+  const usuario = USUARIOS.find((item) => item.id === id)
+  if (!usuario) return null
+
+  Object.assign(usuario, mudancas, { updated_at: new Date().toISOString() })
+
+  return semSenha(usuario)
+}
+
 export function reiniciarSessoes(): void {
   revogados.clear()
+  USUARIOS = semente()
 }

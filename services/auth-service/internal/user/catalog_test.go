@@ -34,3 +34,14 @@ func TestValidStatuses(t *testing.T) {
 		t.Error("expected nope to be an invalid status")
 	}
 }
+
+func TestIsBlocked(t *testing.T) {
+	for _, status := range []string{"inactive", "banned"} {
+		if !IsBlocked(status) {
+			t.Errorf("expected %q to be blocked", status)
+		}
+	}
+	if IsBlocked("active") {
+		t.Error("expected active not to be blocked")
+	}
+}

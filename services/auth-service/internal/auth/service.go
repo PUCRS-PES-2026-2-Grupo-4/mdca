@@ -22,11 +22,11 @@ type RegisterRequest struct {
 	Role     string `json:"role" enums:"finance,management,admin" example:"finance"`
 }
 
+// RegisterResult carries no tokens: the caller is the admin creating the account,
+// and the new user signs in on their own through /login.
 type RegisterResult struct {
-	Message      string   `json:"message" example:"Usuário registrado com sucesso."`
-	AccessToken  string   `json:"access_token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"`
-	RefreshToken string   `json:"refresh_token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"`
-	User         user.DTO `json:"user"`
+	Message string   `json:"message" example:"Usuário registrado com sucesso."`
+	User    user.DTO `json:"user"`
 }
 
 type UpdateResult struct {
@@ -40,6 +40,11 @@ type ListResult struct {
 	Limit  int        `json:"limit" example:"10"`
 	Offset int        `json:"offset" example:"0"`
 }
+
+// blockedMessage is returned when an inactive or banned user tries to sign in
+// or use a session. Login answers 403 (the credentials were right); refresh and
+// /me answer 401 so clients drop the session.
+const blockedMessage = "Usuário inativo ou bloqueado."
 
 type Service struct {
 	users          user.Repository
@@ -57,7 +62,17 @@ func NewService(users user.Repository, secret string, accessExpires, refreshExpi
 	}
 }
 
-func (s *Service) Register(ctx context.Context, req RegisterRequest) (RegisterResult, error) {
+// Register creates a user account. Only admins may create accounts; the first
+// admin is created by the migrate command (cmd/migrate).
+func (s *Service) Register(ctx context.Context, req RegisterRequest, authHeader string) (RegisterResult, error) {
+	current, err := s.CurrentUser(ctx, authHeader)
+	if err != nil {
+		return RegisterResult{}, err
+	}
+	if !user.HasRole(current.Roles, "admin") {
+		return RegisterResult{}, errForbidden("Acesso negado. Apenas administradores podem cadastrar usuários.")
+	}
+
 	username := strings.TrimSpace(req.Username)
 	email := strings.TrimSpace(req.Email)
 	password := req.Password
@@ -100,17 +115,7 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest) (RegisterRe
 		return RegisterResult{}, err
 	}
 
-	login, err := s.Login(ctx, email, password)
-	if err != nil {
-		return RegisterResult{}, err
-	}
-
-	return RegisterResult{
-		Message:      "Usuário registrado com sucesso.",
-		AccessToken:  login.AccessToken,
-		RefreshToken: login.RefreshToken,
-		User:         newUser.ToDTO(),
-	}, nil
+	return RegisterResult{Message: "Usuário registrado com sucesso.", User: newUser.ToDTO()}, nil
 }
 
 func (s *Service) Login(ctx context.Context, email, password string) (TokenPair, error) {
@@ -124,6 +129,9 @@ func (s *Service) Login(ctx context.Context, email, password string) (TokenPair,
 	}
 	if u == nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
 		return TokenPair{}, errAuthentication("Credenciais inválidas.")
+	}
+	if user.IsBlocked(u.Status) {
+		return TokenPair{}, errForbidden(blockedMessage)
 	}
 
 	sub := strconv.FormatInt(u.ID, 10)
@@ -195,6 +203,9 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, err
 	if u == nil || u.RefreshToken == nil || *u.RefreshToken != refreshToken {
 		return "", errAuthentication("Token de refresh inválido.")
 	}
+	if user.IsBlocked(u.Status) {
+		return "", errAuthentication(blockedMessage)
+	}
 
 	return s.createToken(strconv.FormatInt(u.ID, 10), tokenTypeAccess, s.accessExpires)
 }
@@ -223,6 +234,9 @@ func (s *Service) CurrentUser(ctx context.Context, authHeader string) (user.DTO,
 	}
 	if u == nil {
 		return user.DTO{}, errAuthentication("Usuário não encontrado.")
+	}
+	if user.IsBlocked(u.Status) {
+		return user.DTO{}, errAuthentication(blockedMessage)
 	}
 
 	return u.ToDTO(), nil
@@ -339,6 +353,48 @@ func (s *Service) UpdateUserStatus(ctx context.Context, id int64, status string,
 	}
 
 	return UpdateResult{Message: "Status do usuário atualizado com sucesso.", User: u.ToDTO()}, nil
+}
+
+// UpdateUserPassword lets an admin set a new password for any user, including
+// themselves. Setting another user's password also revokes that user's refresh
+// token, so their open sessions end when the current access token expires.
+func (s *Service) UpdateUserPassword(ctx context.Context, id int64, password string, authHeader string) (UpdateResult, error) {
+	current, err := s.CurrentUser(ctx, authHeader)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	if !user.HasRole(current.Roles, "admin") {
+		return UpdateResult{}, errForbidden("Acesso negado. Apenas administradores podem alterar senhas.")
+	}
+
+	if password == "" {
+		return UpdateResult{}, errInvalidInput("Campo 'password' é obrigatório.")
+	}
+	if len(password) < 6 {
+		return UpdateResult{}, errInvalidInput("Senha deve ter pelo menos 6 caracteres.")
+	}
+
+	u, err := s.users.GetByID(ctx, id)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	if u == nil {
+		return UpdateResult{}, errNotFound("Usuário não encontrado.")
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	u.PasswordHash = string(hash)
+	if u.ID != current.ID {
+		u.RefreshToken = nil
+	}
+	if err := s.users.Update(ctx, u); err != nil {
+		return UpdateResult{}, err
+	}
+
+	return UpdateResult{Message: "Senha do usuário atualizada com sucesso.", User: u.ToDTO()}, nil
 }
 
 func bearerToken(authHeader string) (string, error) {
