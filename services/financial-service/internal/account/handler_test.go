@@ -13,8 +13,8 @@ import (
 )
 
 type fakeStore struct {
-	accounts map[int64]Account
-	nextID   int64
+	accounts  map[int64]Account
+	nextID    int64
 	createErr error
 	deleteErr error
 }
@@ -153,9 +153,9 @@ func TestAccountValidationAndConflicts(t *testing.T) {
 		{"invalid project", http.MethodPost, "/api/v1/projects/0/accounts", valid, http.StatusBadRequest},
 		{"blank field", http.MethodPost, path, `{"name":" ","number":"123","bank":"Banco","agency":"001"}`, http.StatusBadRequest},
 		{"invalid JSON", http.MethodPost, path, `{`, http.StatusBadRequest},
-		{"empty patch", http.MethodPatch, path+"/1", `{}`, http.StatusBadRequest},
-		{"blank patch", http.MethodPatch, path+"/1", `{"name":" "}`, http.StatusBadRequest},
-		{"missing account", http.MethodPatch, path+"/1", `{"name":"X"}`, http.StatusNotFound},
+		{"empty patch", http.MethodPatch, path + "/1", `{}`, http.StatusBadRequest},
+		{"blank patch", http.MethodPatch, path + "/1", `{"name":" "}`, http.StatusBadRequest},
+		{"missing account", http.MethodPatch, path + "/1", `{"name":"X"}`, http.StatusNotFound},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -172,6 +172,62 @@ func TestAccountValidationAndConflicts(t *testing.T) {
 	store.deleteErr = ErrInUse
 	if response := request(router, http.MethodDelete, path+"/1", ""); response.Code != http.StatusConflict {
 		t.Fatalf("in-use delete: got %d", response.Code)
+	}
+}
+
+// TestAccountLimitsCountCharacters pins the VARCHAR(n) limits (name and bank
+// 120, number and agency 40): they count characters of the trimmed value, so
+// accented text that fits is accepted and surrounding spaces do not count.
+func TestAccountLimitsCountCharacters(t *testing.T) {
+	store := newFakeStore()
+	router := newTestRouter(store)
+	path := "/api/v1/projects/7/accounts"
+	body := func(name, number, bank, agency string) string {
+		return `{"name":"` + name + `","number":"` + number + `","bank":"` + bank + `","agency":"` + agency + `"}`
+	}
+
+	cases := []struct {
+		name, body string
+		want       int
+		wantError  string
+	}{
+		{"exact limits in multibyte", body(strings.Repeat("ç", 120), strings.Repeat("º", 40), strings.Repeat("ã", 120), strings.Repeat("é", 40)), http.StatusCreated, ""},
+		{"61 multibyte name (122 bytes)", body(strings.Repeat("ç", 61), "1", "Banco", "1"), http.StatusCreated, ""},
+		{"surrounding spaces do not count", body("  "+strings.Repeat("ç", 120)+"  ", "1", "Banco", "  "+strings.Repeat("9", 40)+"  "), http.StatusCreated, ""},
+		{"121 multibyte name", body(strings.Repeat("ç", 121), "1", "Banco", "1"), http.StatusBadRequest, "name exceeds maximum length of 120"},
+		{"41 multibyte number", body("Conta", strings.Repeat("º", 41), "Banco", "1"), http.StatusBadRequest, "number exceeds maximum length of 40"},
+		{"121 multibyte bank", body("Conta", "1", strings.Repeat("ã", 121), "1"), http.StatusBadRequest, "bank exceeds maximum length of 120"},
+		{"41 multibyte agency", body("Conta", "1", "Banco", strings.Repeat("é", 41)), http.StatusBadRequest, "agency exceeds maximum length of 40"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			response := request(router, http.MethodPost, path, test.body)
+			if response.Code != test.want {
+				t.Fatalf("got %d, want %d (body %s)", response.Code, test.want, response.Body)
+			}
+			if test.wantError == "" {
+				return
+			}
+			var payload struct {
+				Error string `json:"error"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+				t.Fatal(err)
+			}
+			if payload.Error != test.wantError {
+				t.Fatalf("got error %q, want %q", payload.Error, test.wantError)
+			}
+		})
+	}
+
+	if response := request(router, http.MethodPatch, path+"/1", `{"name":"`+strings.Repeat("ç", 121)+`"}`); response.Code != http.StatusBadRequest {
+		t.Fatalf("patch 121: got %d, body %s", response.Code, response.Body)
+	}
+	if response := request(router, http.MethodPatch, path+"/1", `{"name":" `+strings.Repeat("ç", 120)+` "}`); response.Code != http.StatusOK {
+		t.Fatalf("patch 120: got %d, body %s", response.Code, response.Body)
+	}
+	if got := store.accounts[1].Name; got != strings.Repeat("ç", 120) {
+		t.Fatalf("patched name stored as %q", got)
 	}
 }
 

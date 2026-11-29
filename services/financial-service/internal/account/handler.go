@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -265,10 +266,12 @@ func validateOptionalFields(values []string, present ...bool) error {
 		if !present[index] {
 			continue
 		}
-		if strings.TrimSpace(value) == "" {
+		// The value is stored trimmed in a VARCHAR(n), which counts characters.
+		value = strings.TrimSpace(value)
+		if value == "" {
 			return fmt.Errorf("%s is required", names[index])
 		}
-		if len(value) > limits[index] {
+		if utf8.RuneCountInString(value) > limits[index] {
 			return fmt.Errorf("%s exceeds maximum length of %d", names[index], limits[index])
 		}
 	}
