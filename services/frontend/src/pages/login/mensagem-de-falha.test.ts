@@ -25,6 +25,13 @@ describe('mensagemDeFalhaNoLogin', () => {
     expect(mensagemDeFalhaNoLogin(new ApiError(401, ERRO_USUARIO_INATIVO))).toBe(MENSAGEM_USUARIO_INATIVO)
   })
 
+  it('reconhece a frase também na grafia dos outros serviços (minúscula, sem ponto)', () => {
+    for (const texto of ['Usuário inativo ou bloqueado.', 'usuário inativo ou bloqueado', '  USUÁRIO INATIVO OU BLOQUEADO. ']) {
+      expect(mensagemDeFalhaNoLogin(new ApiError(401, texto))).toBe(MENSAGEM_USUARIO_INATIVO)
+    }
+    expect(mensagemDeFalhaNoLogin(new ApiError(401, 'Usuário inativo'))).toBe(MENSAGEM_CREDENCIAIS_INVALIDAS)
+  })
+
   it('os demais 400 e 401 continuam "Credenciais inválidas."', () => {
     for (const falha of [
       new ApiError(401, 'Credenciais inválidas.'),
