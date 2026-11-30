@@ -94,6 +94,8 @@ describe('mock server: escrita de lançamentos (contrato 2.1)', () => {
       ['sem corpo', undefined, 'Corpo da requisição inválido.'],
       ['descrição em branco', { ...ENTRADA, description: '   ' }, 'description é obrigatória.'],
       ['descrição com 201 caracteres', { ...ENTRADA, description: 'ç'.repeat(201) }, 'description muito longa: máximo 200 caracteres.'],
+      // O tamanho é conferido logo depois do "obrigatória" e antes do type, como no backend.
+      ['descrição longa e tipo inválido', { ...ENTRADA, description: 'ç'.repeat(201), type: 'receita' }, 'description muito longa'],
       ['tipo desconhecido', { ...ENTRADA, type: 'receita' }, 'type inválido'],
       ['valor zero', { ...ENTRADA, amount: '0.00' }, 'amount inválido'],
       ['valor com vírgula', { ...ENTRADA, amount: '1.000,00' }, 'amount inválido'],
