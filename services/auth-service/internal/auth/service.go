@@ -41,7 +41,10 @@ type ListResult struct {
 	Offset int        `json:"offset" example:"0"`
 }
 
-// msgInactiveUser matches the message the other services use for the same rule.
+// msgInactiveUser is the 401 for an inactive or banned user. It is the same
+// sentence as the 403 of the financial and management services ("usuário
+// inativo ou bloqueado"), but capitalised and with a period like the other
+// auth-service messages.
 const msgInactiveUser = "Usuário inativo ou bloqueado."
 
 type Service struct {
