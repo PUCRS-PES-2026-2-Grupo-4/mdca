@@ -5,11 +5,11 @@ import { queryClient } from './api/client/query-client.ts'
 import { aoEncerrarSessao } from './api/client/sessao.ts'
 import ToastProvider from './components/feedback/toast/index.tsx'
 import { router } from './router.tsx'
-import { levarAoLogin } from './sessao-encerrada.ts'
+import { tratarFimDaSessao } from './sessao-encerrada.ts'
 
 function App() {
-  // A sessão caiu sem o usuário sair nesta aba: volta ao login, se a tela pedir sessão.
-  useEffect(() => aoEncerrarSessao((motivo) => void levarAoLogin(motivo, router, queryClient)), [])
+  // A sessão desta aba acabou sem o usuário sair nela: login, ou os dados do usuário novo.
+  useEffect(() => aoEncerrarSessao((motivo) => void tratarFimDaSessao(motivo, router, queryClient)), [])
 
   return (
     <QueryClientProvider client={queryClient}>

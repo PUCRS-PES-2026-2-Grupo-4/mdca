@@ -3,13 +3,14 @@ import type { StaticDataRouteOption } from '@tanstack/react-router'
 import type { MotivoDoEncerramento } from './api/client/sessao.ts'
 import type { LoginSearch } from './pages/login/route.tsx'
 
-/** O que `levarAoLogin` usa do roteador do app. */
+/** O que `tratarFimDaSessao` usa do roteador do app. */
 export type Roteador = {
   state: {
     location: { href: string }
     matches: readonly { staticData?: StaticDataRouteOption }[]
   }
   navigate: (opcoes: { to: '/login'; search: LoginSearch }) => Promise<void>
+  invalidate: () => Promise<void>
 }
 
 /**
@@ -21,18 +22,26 @@ export function exigeSessao(matches: Roteador['state']['matches']): boolean {
 }
 
 /**
- * Ouvinte de `aoEncerrarSessao` do app: a sessão caiu sem o usuário sair nesta aba (refresh token
- * recusado, 401 mesmo com o token renovado, ou fim da sessão em outra aba), então volta ao login.
+ * Ouvinte de `aoEncerrarSessao` do app: a sessão desta aba acabou sem o usuário sair nela.
  *
- * Telas que não pedem sessão (login, galeria de componentes...) ficam onde estão: a sessão cair não
- * muda nada nelas. O cache é limpo só depois de sair da tela, para ela não buscar tudo de novo
- * sem token.
+ * - `trocada` (login de novo em outra aba, talvez com outro usuário): os dados em cache são do
+ *   usuário anterior. Zera o cache, que busca de novo o que está na tela com o token novo, e roda
+ *   de novo as guardas das rotas, que carregam o usuário novo e o levam aonde ele pode ir.
+ * - `expirada` ou `saiu`: volta ao login. Telas que não pedem sessão (login, galeria de
+ *   componentes...) ficam onde estão: a sessão cair não muda nada nelas. O cache é limpo só depois
+ *   de sair da tela, para ela não buscar tudo de novo sem token.
  */
-export async function levarAoLogin(
+export async function tratarFimDaSessao(
   motivo: MotivoDoEncerramento,
   router: Roteador,
-  queryClient: Pick<QueryClient, 'clear'>,
+  queryClient: Pick<QueryClient, 'clear' | 'resetQueries'>,
 ): Promise<void> {
+  if (motivo === 'trocada') {
+    void queryClient.resetQueries()
+    await router.invalidate()
+    return
+  }
+
   const { location, matches } = router.state
   if (!exigeSessao(matches)) return
 

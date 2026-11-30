@@ -11,10 +11,11 @@ export type Sessao = {
 }
 
 /**
- * Por que a sessão caiu: `expirada` quando o servidor não aceita mais os tokens; `saiu` quando o
- * usuário saiu em outra aba.
+ * Por que a sessão desta aba acabou: `expirada` quando o servidor não aceita mais os tokens; `saiu`
+ * quando o usuário saiu em outra aba; `trocada` quando outra aba entrou de novo (talvez com outro
+ * usuário) e a sessão nova tomou o lugar desta.
  */
-export type MotivoDoEncerramento = 'expirada' | 'saiu'
+export type MotivoDoEncerramento = 'expirada' | 'saiu' | 'trocada'
 
 const CHAVE = 'mdca:sessao'
 
@@ -94,8 +95,9 @@ export function limparSessao(): void {
 
 /**
  * A chave da sessão mudou em outra aba (o navegador só manda o evento `storage` para as outras
- * abas, nunca para a que mudou). Sessão trocada (login de novo, renovação) não avisa: as próximas
- * requisições já usam a nova.
+ * abas, nunca para a que mudou). A renovação do access token não avisa: ela mantém o refresh token
+ * (`{ ...sessao, accessToken }`), e as próximas requisições já usam o token novo. Refresh token
+ * diferente quer dizer login de novo, talvez com outro usuário: avisa `trocada`.
  */
 function aoMudarEmOutraAba(evento: StorageEvent): void {
   if (evento.storageArea !== armazenamento()) return
@@ -108,15 +110,20 @@ function aoMudarEmOutraAba(evento: StorageEvent): void {
   }
 
   if (evento.key !== CHAVE) return
-  if (!paraSessao(evento.oldValue) || paraSessao(evento.newValue)) return
 
-  avisar(evento.newValue === MARCA_DE_EXPIRADA ? 'expirada' : 'saiu')
+  const antes = paraSessao(evento.oldValue)
+  const depois = paraSessao(evento.newValue)
+  if (!antes) return
+
+  if (!depois) avisar(evento.newValue === MARCA_DE_EXPIRADA ? 'expirada' : 'saiu')
+  else if (depois.refreshToken !== antes.refreshToken) avisar('trocada')
 }
 
 /**
- * Avisa quando a sessão cai sem o usuário sair nesta aba: o refresh token não vale mais, nem o
- * access token recém-renovado é aceito, ou a sessão acabou em outra aba (expirou ou o usuário
- * saiu). O app leva o usuário ao login. Devolve a função que cancela o aviso.
+ * Avisa quando a sessão desta aba acaba sem o usuário sair nela: o refresh token não vale mais, nem
+ * o access token recém-renovado é aceito, ou a sessão acabou em outra aba (expirou, o usuário saiu
+ * ou entrou de novo). O app leva o usuário ao login ou, na troca, recarrega os dados do usuário
+ * novo. Devolve a função que cancela o aviso.
  */
 export function aoEncerrarSessao(ouvinte: (motivo: MotivoDoEncerramento) => void): () => void {
   if (ouvintes.size === 0) globalThis.addEventListener?.('storage', aoMudarEmOutraAba)
