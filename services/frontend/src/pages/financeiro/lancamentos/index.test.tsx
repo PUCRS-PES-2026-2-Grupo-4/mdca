@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
+import { db } from '../../../mocks/db.ts'
+import { rota } from '../../../mocks/handlers/rota.ts'
+import { servidor } from '../../../mocks/node.ts'
 import { CARREGAMENTO, renderizar } from '../../../test/dom.tsx'
 import { FinanceiroLancamentos } from './index.tsx'
 
@@ -57,5 +61,128 @@ describe('Lançamentos: detalhe ao clicar na linha', () => {
     await usuario.click(within(linha).getByRole('button', { name: 'Excluir lançamento' }))
     expect(modal('Excluir lançamento').open).toBe(true)
     expect(modal('Detalhes do lançamento').open).toBe(false)
+  })
+})
+
+describe('Lançamentos: "+ Novo lançamento" abre sempre limpo (#329)', () => {
+  const pdf = () => new File(['%PDF-1.4'], 'recibo.pdf', { type: 'application/pdf' })
+  type Usuario = ReturnType<typeof userEvent.setup>
+
+  /**
+   * Anota o lançamento de cada upload de anexo e responde como o mock. O handler do mock não
+   * serve aqui: o `FormData` do jsdom não chega ao `fetch` do Node com o arquivo dentro.
+   */
+  function contarUploads() {
+    const uploads: number[] = []
+    servidor.use(
+      http.post(rota('/transactions/:id/attachments'), ({ params }) => {
+        uploads.push(Number(params.id))
+
+        return HttpResponse.json({ id: 900 + uploads.length, name: 'recibo.pdf', url: '#' }, { status: 201 })
+      }),
+    )
+
+    return uploads
+  }
+
+  async function abrirNovo(usuario: Usuario) {
+    const botao = screen.getByRole<HTMLButtonElement>('button', { name: '+ Novo lançamento' })
+    // O botão espera as referências do formulário.
+    await waitFor(() => expect(botao.disabled).toBe(false))
+    await usuario.click(botao)
+    const dialogo = modal('Novo lançamento')
+    expect(dialogo.open).toBe(true)
+
+    return within(dialogo)
+  }
+
+  async function criar(usuario: Usuario, descricao: string, arquivo?: File) {
+    const form = await abrirNovo(usuario)
+    await usuario.type(form.getByLabelText('Descrição'), descricao)
+    await usuario.type(form.getByLabelText('Valor'), '15050')
+    if (arquivo) await usuario.upload(form.getByLabelText('Anexos'), arquivo)
+    await usuario.click(form.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(modal('Novo lançamento').open).toBe(false), CARREGAMENTO)
+  }
+
+  it('depois de criar, o formulário reaberto vem sem descrição, valor, recorrência nem anexos', async () => {
+    const usuario = userEvent.setup()
+    await abrirTela()
+    const uploads = contarUploads()
+
+    const form = await abrirNovo(usuario)
+    await usuario.type(form.getByLabelText('Descrição'), 'Doação com recibo')
+    await usuario.type(form.getByLabelText('Valor'), '15050')
+    await usuario.click(form.getByLabelText('Transação recorrente'))
+    await usuario.upload(form.getByLabelText('Anexos'), pdf())
+    expect(form.getByText('recibo.pdf')).toBeTruthy()
+    await usuario.click(form.getByRole('button', { name: 'Salvar' }))
+    await screen.findByText('Lançamento criado.', {}, CARREGAMENTO)
+    expect(uploads).toHaveLength(1)
+
+    const reaberto = await abrirNovo(usuario)
+    expect(reaberto.getByLabelText<HTMLInputElement>('Descrição').value).toBe('')
+    expect(reaberto.getByLabelText<HTMLInputElement>('Valor').value).toBe('')
+    expect(reaberto.getByLabelText<HTMLInputElement>('Data').value).toBe('2026-08-25')
+    expect(reaberto.getByLabelText<HTMLInputElement>('Transação recorrente').checked).toBe(false)
+    expect(reaberto.queryByLabelText('Frequência')).toBeNull()
+    expect(reaberto.queryByText('recibo.pdf')).toBeNull()
+
+    // Digitar começa do zero, e não emenda no valor anterior.
+    await usuario.type(reaberto.getByLabelText('Valor'), '990')
+    expect(reaberto.getByLabelText<HTMLInputElement>('Valor').value).toBe('9,90')
+  })
+
+  it('o anexo do lançamento anterior não é enviado de novo com o próximo', async () => {
+    const usuario = userEvent.setup()
+    await abrirTela()
+    const uploads = contarUploads()
+    const existentes = new Set(db.transacoes.listar().map((linha) => linha.id))
+
+    await criar(usuario, 'Primeiro, com anexo', pdf())
+    await criar(usuario, 'Segundo, sem anexo')
+
+    const criados = db.transacoes
+      .listar()
+      .filter((linha) => !existentes.has(linha.id))
+      .sort((a, b) => a.id - b.id)
+    expect(criados).toHaveLength(2)
+    // Um upload só, e do primeiro: o segundo lançamento não leva o anexo da vez anterior.
+    expect(uploads).toEqual([criados[0].id])
+    expect(criados.map((linha) => linha.description)).toEqual(['Primeiro, com anexo', 'Segundo, sem anexo'])
+  })
+
+  it('fechar sem salvar também descarta o que foi digitado e os anexos escolhidos', async () => {
+    const usuario = userEvent.setup()
+    await abrirTela()
+
+    const form = await abrirNovo(usuario)
+    await usuario.type(form.getByLabelText('Descrição'), 'Rascunho')
+    await usuario.upload(form.getByLabelText('Anexos'), pdf())
+    await usuario.click(form.getByRole('button', { name: 'Cancelar' }))
+
+    const reaberto = await abrirNovo(usuario)
+    expect(reaberto.getByLabelText<HTMLInputElement>('Descrição').value).toBe('')
+    expect(reaberto.queryByText('recibo.pdf')).toBeNull()
+  })
+
+  it('reabrir a edição descarta a alteração não salva, e "Novo" depois de editar vem vazio', async () => {
+    const usuario = userEvent.setup()
+    const linha = (await abrirTela()).closest('li')!
+    const editar = within(linha).getByRole<HTMLButtonElement>('button', { name: 'Editar lançamento' })
+    await waitFor(() => expect(editar.disabled).toBe(false))
+    const descricao = () => within(modal('Editar lançamento')).getByLabelText<HTMLInputElement>('Descrição')
+
+    await usuario.click(editar)
+    expect(descricao().value).toBe('Contrato Dev — Sprint 14')
+    await usuario.type(descricao(), ' (rascunho)')
+    await usuario.click(within(modal('Editar lançamento')).getByRole('button', { name: 'Cancelar' }))
+
+    await usuario.click(editar)
+    expect(descricao().value).toBe('Contrato Dev — Sprint 14')
+    await usuario.click(within(modal('Editar lançamento')).getByRole('button', { name: 'Cancelar' }))
+
+    const novo = await abrirNovo(usuario)
+    expect(novo.getByLabelText<HTMLInputElement>('Descrição').value).toBe('')
   })
 })

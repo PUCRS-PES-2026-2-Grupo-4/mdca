@@ -94,6 +94,9 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
 
   const [formAberto, setFormAberto] = useState(false)
   const [emEdicao, setEmEdicao] = useState<Lancamento | null>(null)
+  // O <dialog> nunca sai da tela, e o formulário dentro dele também não: cada abertura muda
+  // a `key` para ele montar do zero, sem o texto, os anexos na fila e os erros da vez anterior.
+  const [aberturasDoForm, setAberturasDoForm] = useState(0)
   const [acao, setAcao] = useState<AcaoComMotivo | null>(null)
   const [detalhe, setDetalhe] = useState<Lancamento | null>(null)
 
@@ -215,12 +218,14 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
   function abrirNovo() {
     esquecerErroAoSalvar()
     setEmEdicao(null)
+    setAberturasDoForm((total) => total + 1)
     setFormAberto(true)
   }
 
   function abrirEdicao(lancamento: Lancamento) {
     esquecerErroAoSalvar()
     setEmEdicao(lancamento)
+    setAberturasDoForm((total) => total + 1)
     setFormAberto(true)
   }
 
@@ -483,7 +488,7 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
       >
         {referencias && (
           <LancamentoForm
-            key={emEdicao?.id ?? `novo-${mes}`}
+            key={aberturasDoForm}
             initial={emEdicao ?? undefined}
             referencias={referencias}
             dataPadrao={mes === mesDeHoje ? hoje : `${mes}-01`}

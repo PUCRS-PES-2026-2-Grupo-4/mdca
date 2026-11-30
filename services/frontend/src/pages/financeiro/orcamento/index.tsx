@@ -35,6 +35,9 @@ function paraNovoOrcamento(data: BudgetFormData): NovoOrcamento {
 export default function FinanceiroOrcamento() {
   const queryClient = useQueryClient()
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
+  // O modal de criação fica sempre montado: cada abertura muda a `key` do formulário, para
+  // ele não voltar com o que foi digitado da última vez.
+  const [aberturasDaCriacao, setAberturasDaCriacao] = useState(0)
   const [editingBudget, setEditingBudget] = useState<Orcamento | null>(null)
   const [budgetToDelete, setBudgetToDelete] = useState<Orcamento | null>(null)
 
@@ -80,6 +83,7 @@ export default function FinanceiroOrcamento() {
   // Ao abrir um formulário, o erro da tentativa anterior não pode reaparecer.
   const abrirCriacao = () => {
     criar.reset()
+    setAberturasDaCriacao((total) => total + 1)
     setIsAddModalOpen(true)
   }
   const abrirEdicao = (budget: Orcamento) => {
@@ -184,6 +188,7 @@ export default function FinanceiroOrcamento() {
       >
         {projetos && (
           <BudgetForm 
+            key={aberturasDaCriacao}
             projetos={projetos}
             onSubmit={handleCreateBudget} 
             onCancel={() => setIsAddModalOpen(false)} 
