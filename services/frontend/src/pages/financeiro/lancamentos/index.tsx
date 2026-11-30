@@ -97,6 +97,8 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
   // O <dialog> nunca sai da tela, e o formulário dentro dele também não: cada abertura muda
   // a `key` para ele montar do zero, sem o texto, os anexos na fila e os erros da vez anterior.
   const [aberturasDoForm, setAberturasDoForm] = useState(0)
+  // Anexo subindo ou saindo na edição (valem na hora): o formulário não fecha no meio.
+  const [anexosOcupados, setAnexosOcupados] = useState(false)
   const [acao, setAcao] = useState<AcaoComMotivo | null>(null)
   const [detalhe, setDetalhe] = useState<Lancamento | null>(null)
 
@@ -185,6 +187,9 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
   })
 
   const erroAoSalvar = criar.error ?? atualizar.error
+  // Fechar no meio de um salvamento deixaria o resultado dele sem tela: o sucesso fecharia o
+  // próximo formulário aberto, e a falha de um anexo passaria sem aviso.
+  const formOcupado = criar.isPending || atualizar.isPending || anexosOcupados
 
   // Com um tipo só no filtro, sobram as categorias que fazem sentido para ele.
   const categoriasDisponiveis = useMemo(() => {
@@ -229,9 +234,9 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
     setFormAberto(true)
   }
 
+  // `emEdicao` fica até a próxima abertura: o título e os campos não mudam enquanto o modal fecha.
   function fecharForm() {
     setFormAberto(false)
-    setEmEdicao(null)
   }
 
   function salvar(dados: NovoLancamento, arquivos: File[]) {
@@ -484,6 +489,7 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
       <Modal
         isOpen={formAberto}
         onClose={fecharForm}
+        travado={formOcupado}
         title={emEdicao ? 'Editar lançamento' : 'Novo lançamento'}
       >
         {referencias && (
@@ -496,6 +502,7 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
             error={erroAoSalvar ? mensagemDeErro(erroAoSalvar) : undefined}
             onSubmit={salvar}
             onCancel={fecharForm}
+            onOcupadoChange={setAnexosOcupados}
           />
         )}
       </Modal>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import type {
   Frequencia,
@@ -37,6 +37,11 @@ export type LancamentoFormProps = {
   loading?: boolean
   /** Erro da última tentativa de salvar (ex.: o backend recusou algum campo). */
   error?: string
+  /**
+   * Avisa quando um anexo começa ou termina de subir ou sair (só ao editar, quando valem na
+   * hora), para quem abriu o formulário não deixar fechar no meio.
+   */
+  onOcupadoChange?: (ocupado: boolean) => void
 }
 
 const TIPOS = [
@@ -111,12 +116,14 @@ function LancamentoForm({
   onCancel,
   loading = false,
   error,
+  onOcupadoChange,
 }: LancamentoFormProps) {
   const [form, setForm] = useState<NovoLancamento>(() =>
     estadoInicial(initial, dataPadrao, referencias, parceiroIdInicial),
   )
   const [erros, setErros] = useState<{ descricao?: string; valor?: string; data?: string; categoria?: string }>({})
   const anexos = useAnexos(initial)
+  useEffect(() => onOcupadoChange?.(anexos.ocupado), [anexos.ocupado, onOcupadoChange])
   const novaCategoria = useNovaCategoria((categoria) => {
     setForm((atual) => ({ ...atual, categoriaId: categoria.id }))
     setErros((atuais) => ({ ...atuais, categoria: undefined }))
@@ -367,7 +374,8 @@ function LancamentoForm({
 
       <div className="mt-4 flex justify-end gap-2">
         {/* Sem `type`, um botão dentro de <form> é de envio: cancelar tentaria salvar. */}
-        <Button type="button" variant="ghost" onClick={onCancel}>
+        {/* Fechar no meio de um salvamento ou de um anexo subindo perderia o resultado dele. */}
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={loading || anexos.ocupado}>
           Cancelar
         </Button>
         {/* Com o cadastro de categoria aberto, salvar levaria a categoria anterior. */}

@@ -185,4 +185,120 @@ describe('Lançamentos: "+ Novo lançamento" abre sempre limpo (#329)', () => {
     const novo = await abrirNovo(usuario)
     expect(novo.getByLabelText<HTMLInputElement>('Descrição').value).toBe('')
   })
+
+  it('"Novo" no mês anterior sugere o primeiro dia daquele mês', async () => {
+    const usuario = userEvent.setup()
+    await abrirTela()
+
+    await usuario.click(screen.getByRole('button', { name: 'Mês anterior' }))
+    const form = await abrirNovo(usuario)
+
+    expect(form.getByLabelText<HTMLInputElement>('Data').value).toBe('2026-07-01')
+  })
+})
+
+describe('Lançamentos: o formulário não fecha no meio de um salvamento (#329)', () => {
+  type Usuario = ReturnType<typeof userEvent.setup>
+
+  /** Uma resposta presa até o teste soltar. */
+  function segurar() {
+    let soltar!: () => void
+    const solta = new Promise<void>((resolver) => {
+      soltar = resolver
+    })
+
+    return { solta, soltar }
+  }
+
+  /** Nenhum jeito de fechar funciona: Cancelar, ✕, Esc, clique fora, nem o navegador fechando. */
+  async function esperarTravado(usuario: Usuario, dialogo: HTMLDialogElement) {
+    const ui = within(dialogo)
+    expect(ui.getByRole<HTMLButtonElement>('button', { name: 'Cancelar' }).disabled).toBe(true)
+    expect(ui.getAllByRole<HTMLButtonElement>('button', { name: '✕' })[0].disabled).toBe(true)
+
+    const esc = new Event('cancel', { cancelable: true })
+    dialogo.dispatchEvent(esc)
+    expect(esc.defaultPrevented).toBe(true)
+
+    await usuario.click(ui.getByRole('button', { name: 'fechar', hidden: true }))
+    expect(dialogo.open).toBe(true)
+    // Esc repetido no Chrome fecha mesmo com o `cancel` cancelado: o modal volta a abrir.
+    dialogo.close()
+    expect(dialogo.open).toBe(true)
+  }
+
+  it('ao criar, só fecha quando o lançamento termina de salvar, e uma vez só', async () => {
+    const usuario = userEvent.setup()
+    await abrirTela()
+    const { solta, soltar } = segurar()
+    servidor.use(
+      // Sem resposta, segue para o handler do mock depois de soltar.
+      http.post(rota('/transactions'), async () => {
+        await solta
+      }),
+    )
+
+    const botao = screen.getByRole<HTMLButtonElement>('button', { name: '+ Novo lançamento' })
+    await waitFor(() => expect(botao.disabled).toBe(false))
+    await usuario.click(botao)
+    const dialogo = modal('Novo lançamento')
+    await usuario.type(within(dialogo).getByLabelText('Descrição'), 'Doação lenta')
+    await usuario.type(within(dialogo).getByLabelText('Valor'), '5000')
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Salvar' }))
+
+    await esperarTravado(usuario, dialogo)
+
+    soltar()
+    await screen.findByText('Lançamento criado.', {}, CARREGAMENTO)
+    expect(dialogo.open).toBe(false)
+
+    // O salvamento já terminou: o próximo formulário aberto fica aberto, e vazio.
+    await usuario.click(botao)
+    await new Promise((resolver) => setTimeout(resolver, 100))
+    expect(dialogo.open).toBe(true)
+    expect(within(dialogo).getByLabelText<HTMLInputElement>('Descrição').value).toBe('')
+  })
+
+  it('ao editar, não fecha enquanto um anexo sobe, e fecha depois', async () => {
+    const usuario = userEvent.setup()
+    const linha = (await abrirTela()).closest('li')!
+    const { solta, soltar } = segurar()
+    servidor.use(
+      http.post(rota('/transactions/:id/attachments'), async () => {
+        await solta
+
+        return HttpResponse.json({ id: 901, name: 'recibo.pdf', url: '#' }, { status: 201 })
+      }),
+    )
+    const editar = within(linha).getByRole<HTMLButtonElement>('button', { name: 'Editar lançamento' })
+    await waitFor(() => expect(editar.disabled).toBe(false))
+    await usuario.click(editar)
+    const dialogo = modal('Editar lançamento')
+
+    await usuario.upload(
+      within(dialogo).getByLabelText('Anexos'),
+      new File(['%PDF-1.4'], 'recibo.pdf', { type: 'application/pdf' }),
+    )
+    await esperarTravado(usuario, dialogo)
+
+    soltar()
+    const cancelar = within(dialogo).getByRole<HTMLButtonElement>('button', { name: 'Cancelar' })
+    await waitFor(() => expect(cancelar.disabled).toBe(false))
+    await usuario.click(cancelar)
+    expect(dialogo.open).toBe(false)
+  })
+
+  it('o título não vira "Novo lançamento" enquanto a edição fecha', async () => {
+    const usuario = userEvent.setup()
+    const linha = (await abrirTela()).closest('li')!
+    const editar = within(linha).getByRole<HTMLButtonElement>('button', { name: 'Editar lançamento' })
+    await waitFor(() => expect(editar.disabled).toBe(false))
+    await usuario.click(editar)
+    const dialogo = modal('Editar lançamento')
+
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Cancelar' }))
+
+    expect(dialogo.open).toBe(false)
+    expect(within(dialogo).getByRole('heading', { hidden: true }).textContent).toBe('Editar lançamento')
+  })
 })

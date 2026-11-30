@@ -5,9 +5,14 @@ export interface ModalProps {
   onClose: () => void
   title: string
   children: ReactNode
+  /**
+   * Enquanto `true`, o modal não fecha por Esc, ✕ nem clique fora (ex.: salvando). Quem usa
+   * também desabilita os próprios botões de fechar.
+   */
+  travado?: boolean
 }
 
-export function Modal({ isOpen, onClose, title, children }: ModalProps) {
+export function Modal({ isOpen, onClose, title, children, travado = false }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -18,11 +23,36 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
     }
   }, [isOpen])
 
+  // Esc dispara `cancel` antes de fechar o <dialog>: cancelar o evento o mantém aberto.
+  const handleCancel = (event: { preventDefault: () => void }) => {
+    if (travado) event.preventDefault()
+  }
+
+  const handleClose = () => {
+    // O navegador pode fechar mesmo com o `cancel` cancelado (ex.: Esc repetido no Chrome):
+    // travado e ainda aberto para a tela, o <dialog> volta a abrir.
+    if (travado && isOpen) {
+      dialogRef.current?.showModal()
+      return
+    }
+    onClose()
+  }
+
+  // O fundo é um <form method="dialog">: sem o envio, o clique fora não fecha o <dialog>.
+  const handleBackdrop = (event: { preventDefault: () => void }) => {
+    if (travado) {
+      event.preventDefault()
+      return
+    }
+    onClose()
+  }
+
   return (
-    <dialog ref={dialogRef} className="modal" onClose={onClose}>
+    <dialog ref={dialogRef} className="modal" onCancel={handleCancel} onClose={handleClose}>
       <div className="modal-box bg-base-200 border border-base-300">
-        <button 
+        <button
           onClick={onClose}
+          disabled={travado}
           className="btn btn-sm btn-circle btn-ghost absolute right-4 top-4"
         >
           ✕
@@ -31,7 +61,7 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
         {children}
       </div>
       <form method="dialog" className="modal-backdrop">
-        <button onClick={onClose}>fechar</button>
+        <button onClick={handleBackdrop}>fechar</button>
       </form>
     </dialog>
   )

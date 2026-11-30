@@ -180,10 +180,12 @@ export default function FinanceiroOrcamento() {
         </div>
       )}
 
+      {/* Os modais não fecham enquanto salvam: o fim de um salvamento antigo fecharia o próximo aberto. */}
       {/* Modal de Criação */}
       <Modal 
         isOpen={isAddModalOpen} 
         onClose={() => setIsAddModalOpen(false)} 
+        travado={criar.isPending}
         title="Novo Orçamento"
       >
         {projetos && (
@@ -201,6 +203,7 @@ export default function FinanceiroOrcamento() {
       {/* Modal de Edição */}
       <Modal 
         isOpen={!!editingBudget} 
+        travado={atualizar.isPending}
         onClose={() => setEditingBudget(null)} 
         title="Editar Orçamento"
       >
@@ -224,6 +227,7 @@ export default function FinanceiroOrcamento() {
       <Modal 
         isOpen={!!budgetToDelete} 
         onClose={() => setBudgetToDelete(null)} 
+        travado={remover.isPending}
         title="Excluir Orçamento"
       >
         <div className="space-y-6 mt-4">
@@ -243,6 +247,7 @@ export default function FinanceiroOrcamento() {
             <button 
               className="btn btn-ghost" 
               onClick={() => setBudgetToDelete(null)}
+              disabled={remover.isPending}
             >
               Cancelar
             </button>

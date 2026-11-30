@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http } from 'msw'
 import { describe, expect, it } from 'vitest'
+import { rota } from '../../../mocks/handlers/rota.ts'
+import { servidor } from '../../../mocks/node.ts'
 import { CARREGAMENTO, renderizar } from '../../../test/dom.tsx'
 import FinanceiroOrcamento from './index.tsx'
 
@@ -53,5 +56,39 @@ describe('Orçamento: "+ Novo orçamento" abre sempre limpo', () => {
 
     await abrirCriacao(usuario)
     expect(campo('valorTotal').value).toBe('')
+  })
+
+  it('não fecha enquanto o orçamento salva, e fecha quando termina', async () => {
+    const usuario = userEvent.setup()
+    let soltar!: () => void
+    const solta = new Promise<void>((resolver) => {
+      soltar = resolver
+    })
+    // Sem resposta, segue para o handler do mock depois de soltar.
+    servidor.use(
+      http.post(rota('/budgets'), async () => {
+        await solta
+      }),
+    )
+    renderizar(<FinanceiroOrcamento />)
+
+    await abrirCriacao(usuario)
+    await usuario.selectOptions(campo('projetoId'), '1')
+    await usuario.type(campo('valorTotal'), '1200')
+    await usuario.selectOptions(campo('periodo'), 'Anual')
+    const dialogo = modalDeCriacao()
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Salvar Orçamento' }))
+
+    expect(within(dialogo).getByRole<HTMLButtonElement>('button', { name: 'Cancelar' }).disabled).toBe(true)
+    expect(within(dialogo).getByRole<HTMLButtonElement>('button', { name: '✕' }).disabled).toBe(true)
+    const esc = new Event('cancel', { cancelable: true })
+    dialogo.dispatchEvent(esc)
+    expect(esc.defaultPrevented).toBe(true)
+    await usuario.click(within(dialogo).getByRole('button', { name: 'fechar', hidden: true }))
+    expect(dialogo.open).toBe(true)
+
+    soltar()
+    await screen.findByText('Orçamento criado.', {}, CARREGAMENTO)
+    expect(dialogo.open).toBe(false)
   })
 })
