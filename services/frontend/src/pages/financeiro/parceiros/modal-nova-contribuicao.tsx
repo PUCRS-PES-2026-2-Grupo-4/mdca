@@ -8,6 +8,7 @@ import type { Parceiro } from '../../../api/services/financeiro/parceiros/types.
 import Button from '../../../components/buttons/button/index.tsx'
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
+import { useFecharNaTrocaDeSessao } from '../../../components/modals/fechar-na-troca-de-sessao.ts'
 import {
   descreverAnexosComFalha,
   enviarAnexos,
@@ -25,6 +26,8 @@ type Props = {
  * referências e o mesmo formulário de Lançamentos, e salva em `POST /transactions`.
  */
 export function ModalNovaContribuicao({ parceiro, onFechar }: Props) {
+  // Outra aba entrou com outra sessão: o formulário era do usuário anterior.
+  useFecharNaTrocaDeSessao(onFechar)
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const { referencias, erro: erroDasReferencias, tentandoDeNovo, tentarDeNovo: tentarReferencias } = useReferencias()
