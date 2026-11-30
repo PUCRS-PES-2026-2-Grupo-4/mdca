@@ -502,6 +502,12 @@ func TestTransactionDescriptionLength(t *testing.T) {
 		})
 	}
 
+	// The length is checked right after "required" and before type, as in the mock.
+	tooLongBadType := strings.Replace(withDescription(strings.Repeat("ç", 201)), `"saida"`, `"receita"`, 1)
+	if rec := do(router, http.MethodPost, "/api/v1/transactions", tooLongBadType); rec.Code != http.StatusBadRequest || decodeError(t, rec) != msgDescriptionLong {
+		t.Fatalf("length before type: got %d, body %s", rec.Code, rec.Body)
+	}
+
 	id := store.seed(Transaction{
 		AccountID: 1, Status: finance.StatusPendente, Amount: "10.00",
 		Date: date.MustParse("2026-08-02"), Type: finance.TypeSaida,
