@@ -1,13 +1,39 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { http } from 'msw'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { db } from '../../../mocks/db.ts'
 import { rota } from '../../../mocks/handlers/rota.ts'
 import { servidor } from '../../../mocks/node.ts'
 import { CARREGAMENTO, renderizar } from '../../../test/dom.tsx'
 import { FinanceiroLancamentos } from './index.tsx'
+
+/**
+ * Upload de anexo trocado por um registro, sem rede: o `FormData` do jsdom não vira um corpo
+ * multipart no `fetch` do Node (no Node 24 o envio ainda falha se a resposta demora). Cada chamada
+ * é um `POST /transactions/:id/attachments` no código de verdade.
+ */
+const anexos = vi.hoisted(() => ({
+  /** Lançamento de cada upload, na ordem. */
+  enviados: [] as number[],
+  /** Com uma promessa aqui, o upload só termina quando ela resolve. */
+  segurar: undefined as Promise<void> | undefined,
+}))
+
+vi.mock('../../../api/services/financeiro/lancamentos/anexar-arquivo.ts', () => ({
+  async anexarArquivo(lancamentoId: number, arquivo: File) {
+    anexos.enviados.push(lancamentoId)
+    await anexos.segurar
+
+    return { id: 900 + anexos.enviados.length, nome: arquivo.name, url: '#' }
+  },
+}))
+
+afterEach(() => {
+  anexos.enviados = []
+  anexos.segurar = undefined
+})
 
 /** O `<dialog>` de um modal da tela, aberto ou não, pelo título. */
 function modal(titulo: string): HTMLDialogElement {
@@ -68,23 +94,6 @@ describe('Lançamentos: "+ Novo lançamento" abre sempre limpo (#329)', () => {
   const pdf = () => new File(['%PDF-1.4'], 'recibo.pdf', { type: 'application/pdf' })
   type Usuario = ReturnType<typeof userEvent.setup>
 
-  /**
-   * Anota o lançamento de cada upload de anexo e responde como o mock. O handler do mock não
-   * serve aqui: o `FormData` do jsdom não chega ao `fetch` do Node com o arquivo dentro.
-   */
-  function contarUploads() {
-    const uploads: number[] = []
-    servidor.use(
-      http.post(rota('/transactions/:id/attachments'), ({ params }) => {
-        uploads.push(Number(params.id))
-
-        return HttpResponse.json({ id: 900 + uploads.length, name: 'recibo.pdf', url: '#' }, { status: 201 })
-      }),
-    )
-
-    return uploads
-  }
-
   async function abrirNovo(usuario: Usuario) {
     const botao = screen.getByRole<HTMLButtonElement>('button', { name: '+ Novo lançamento' })
     // O botão espera as referências do formulário.
@@ -108,7 +117,6 @@ describe('Lançamentos: "+ Novo lançamento" abre sempre limpo (#329)', () => {
   it('depois de criar, o formulário reaberto vem sem descrição, valor, recorrência nem anexos', async () => {
     const usuario = userEvent.setup()
     await abrirTela()
-    const uploads = contarUploads()
 
     const form = await abrirNovo(usuario)
     await usuario.type(form.getByLabelText('Descrição'), 'Doação com recibo')
@@ -118,7 +126,7 @@ describe('Lançamentos: "+ Novo lançamento" abre sempre limpo (#329)', () => {
     expect(form.getByText('recibo.pdf')).toBeTruthy()
     await usuario.click(form.getByRole('button', { name: 'Salvar' }))
     await screen.findByText('Lançamento criado.', {}, CARREGAMENTO)
-    expect(uploads).toHaveLength(1)
+    expect(anexos.enviados).toHaveLength(1)
 
     const reaberto = await abrirNovo(usuario)
     expect(reaberto.getByLabelText<HTMLInputElement>('Descrição').value).toBe('')
@@ -136,7 +144,6 @@ describe('Lançamentos: "+ Novo lançamento" abre sempre limpo (#329)', () => {
   it('o anexo do lançamento anterior não é enviado de novo com o próximo', async () => {
     const usuario = userEvent.setup()
     await abrirTela()
-    const uploads = contarUploads()
     const existentes = new Set(db.transacoes.listar().map((linha) => linha.id))
 
     await criar(usuario, 'Primeiro, com anexo', pdf())
@@ -148,7 +155,7 @@ describe('Lançamentos: "+ Novo lançamento" abre sempre limpo (#329)', () => {
       .sort((a, b) => a.id - b.id)
     expect(criados).toHaveLength(2)
     // Um upload só, e do primeiro: o segundo lançamento não leva o anexo da vez anterior.
-    expect(uploads).toEqual([criados[0].id])
+    expect(anexos.enviados).toEqual([criados[0].id])
     expect(criados.map((linha) => linha.description)).toEqual(['Primeiro, com anexo', 'Segundo, sem anexo'])
   })
 
@@ -206,6 +213,8 @@ describe('Lançamentos: o formulário não fecha no meio de um salvamento (#329)
     const solta = new Promise<void>((resolver) => {
       soltar = resolver
     })
+    // Se o teste falhar antes de soltar, a requisição presa não sobra para os próximos.
+    onTestFinished(() => soltar())
 
     return { solta, soltar }
   }
@@ -254,7 +263,6 @@ describe('Lançamentos: o formulário não fecha no meio de um salvamento (#329)
 
     // O salvamento já terminou: o próximo formulário aberto fica aberto, e vazio.
     await usuario.click(botao)
-    await new Promise((resolver) => setTimeout(resolver, 100))
     expect(dialogo.open).toBe(true)
     expect(within(dialogo).getByLabelText<HTMLInputElement>('Descrição').value).toBe('')
   })
@@ -263,13 +271,7 @@ describe('Lançamentos: o formulário não fecha no meio de um salvamento (#329)
     const usuario = userEvent.setup()
     const linha = (await abrirTela()).closest('li')!
     const { solta, soltar } = segurar()
-    servidor.use(
-      http.post(rota('/transactions/:id/attachments'), async () => {
-        await solta
-
-        return HttpResponse.json({ id: 901, name: 'recibo.pdf', url: '#' }, { status: 201 })
-      }),
-    )
+    anexos.segurar = solta
     const editar = within(linha).getByRole<HTMLButtonElement>('button', { name: 'Editar lançamento' })
     await waitFor(() => expect(editar.disabled).toBe(false))
     await usuario.click(editar)
@@ -279,6 +281,8 @@ describe('Lançamentos: o formulário não fecha no meio de um salvamento (#329)
       within(dialogo).getByLabelText('Anexos'),
       new File(['%PDF-1.4'], 'recibo.pdf', { type: 'application/pdf' }),
     )
+    await within(dialogo).findByText('recibo.pdf')
+    expect(anexos.enviados).toEqual([91])
     await esperarTravado(usuario, dialogo)
 
     soltar()
