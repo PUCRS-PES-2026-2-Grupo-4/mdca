@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { StaticDataRouteOption } from '@tanstack/react-router'
 import type { MotivoDoEncerramento } from './api/client/sessao.ts'
+import type { exigirSessao } from './pages/exigir-sessao.ts'
 import type { LoginSearch } from './pages/login/route.tsx'
 
 /** O que `tratarFimDaSessao` usa do roteador do app. */
@@ -14,8 +15,17 @@ export type Roteador = {
 }
 
 /**
- * Alguma rota casada (a atual ou uma acima dela) só abre com sessão. As rotas de layout dos
- * módulos, que usam `exigirSessao`, marcam isso com `staticData: { exigeSessao: true }`.
+ * Opções de uma rota que só abre com sessão: a guarda (`exigirSessao`) no `beforeLoad` e a marca
+ * `staticData.exigeSessao`, que diz ao app para levar ao login quando a sessão cai nessa tela. Use
+ * sempre assim (`...protegidaPor(exigirSessao('financeiro'))`), para uma não vir sem a outra.
+ */
+export function protegidaPor(guarda: ReturnType<typeof exigirSessao>) {
+  return { beforeLoad: guarda, staticData: { exigeSessao: true } }
+}
+
+/**
+ * Alguma rota casada (a atual ou uma acima dela) só abre com sessão: tem a marca que
+ * `protegidaPor` põe.
  */
 export function exigeSessao(matches: Roteador['state']['matches']): boolean {
   return matches.some((match) => match.staticData?.exigeSessao === true)

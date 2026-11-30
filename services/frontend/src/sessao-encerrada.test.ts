@@ -43,10 +43,26 @@ function aberto(url: string) {
   return { roteador, cache, ordem }
 }
 
+/** Código-fonte das telas, sem executar (algumas importam Web Components, que não carregam em Node). */
+const FONTES = import.meta.glob<string>(['./pages/**/*.{ts,tsx}', '!./pages/**/*.test.*'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+})
+
 describe('exigeSessao', () => {
   it('as rotas de layout dos módulos pedem sessão', () => {
     expect(financeiroRoute.options.staticData?.exigeSessao).toBe(true)
     expect(gestaoRoute.options.staticData?.exigeSessao).toBe(true)
+  })
+
+  it('a guarda de sessão só entra numa rota pelo protegidaPor, que põe a marca junto', () => {
+    const usos = Object.entries(FONTES)
+      .filter(([arquivo]) => arquivo !== './pages/exigir-sessao.ts')
+      .flatMap(([arquivo, fonte]) => [...fonte.matchAll(/(\S*)exigirSessao\(/g)].map(([, antes]) => ({ arquivo, antes })))
+
+    expect(usos.length).toBeGreaterThanOrEqual(2)
+    expect(usos.filter(({ antes }) => !antes.endsWith('protegidaPor('))).toEqual([])
   })
 
   it('pede sessão quando alguma rota casada pede', () => {
