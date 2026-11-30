@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { act, render } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { entrar } from '../../api/services/auth/entrar.ts'
+import type { Parceiro } from '../../api/services/financeiro/parceiros/types.ts'
+import { SENHA_DO_MOCK } from '../../mocks/usuarios.ts'
+import { ModalNovaContribuicao } from '../../pages/financeiro/parceiros/modal-nova-contribuicao.tsx'
 import { ModalNovoParceiro } from '../../pages/financeiro/parceiros/modal-novo-parceiro.tsx'
-import '../../test/dom.tsx'
+import { CARREGAMENTO, renderizar } from '../../test/dom.tsx'
 import { fecharModaisAbertos, useFecharNaTrocaDeSessao } from './fechar-na-troca-de-sessao.ts'
 import { Modal } from './modal/index.tsx'
 
@@ -102,5 +106,20 @@ describe('fecharModaisAbertos', () => {
 
     expect(fecharTodos()).toBe(false)
     expect(fechar).toHaveBeenCalledTimes(1)
+  })
+
+  it('Nova Contribuição só conta como formulário depois de carregar', async () => {
+    await entrar({ email: 'financeiro@mdca.org', senha: SENHA_DO_MOCK })
+    const fechar = vi.fn()
+    const parceiro = { id: 1, nome: 'Parceiro' } as Parceiro
+    renderizar(<ModalNovaContribuicao parceiro={parceiro} onFechar={fechar} />)
+
+    // Ainda no esqueleto: fecha, mas não é formulário.
+    expect(fecharTodos()).toBe(false)
+    expect(fechar).toHaveBeenCalledTimes(1)
+
+    await vi.waitFor(() => expect(document.querySelector('form')).not.toBeNull(), CARREGAMENTO)
+    expect(fecharTodos()).toBe(true)
+    expect(fechar).toHaveBeenCalledTimes(2)
   })
 })

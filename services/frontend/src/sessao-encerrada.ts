@@ -6,7 +6,7 @@ import type { exigirSessao } from './pages/exigir-sessao.ts'
 import type { LoginSearch } from './pages/login/route.tsx'
 
 export const AVISO_DE_FORMULARIO_FECHADO =
-  'Houve um novo login em outra aba. O formulário que estava aberto foi fechado, sem salvar.'
+  'Houve um novo login em outra aba. O formulário que estava aberto foi fechado; confira se o registro foi salvo.'
 
 /** O que `tratarFimDaSessao` usa do roteador do app. */
 export type Roteador = {
@@ -40,8 +40,10 @@ export function exigeSessao(matches: Roteador['state']['matches']): boolean {
  *
  * - `trocada` (login de novo em outra aba, talvez com outro usuário): os dados em cache e o que
  *   estava sendo preenchido são do usuário anterior. Fecha os modais abertos (com `avisar`, se
- *   algum era formulário), zera o cache, que busca de novo o que está na tela com o token novo, e
- *   roda de novo as guardas das rotas, que carregam o usuário novo e o levam aonde ele pode ir.
+ *   algum era formulário, mesmo um que estava salvando), zera o cache, que busca de novo o que
+ *   está na tela com o token novo, e roda de novo as guardas das rotas, que carregam o usuário
+ *   novo e o levam aonde ele pode ir. Numa tela que não pede sessão (ex.: o login de uma aba que
+ *   já tinha saído), nada muda: ela não segue o login feito em outra aba.
  * - `expirada` ou `saiu`: volta ao login. Telas que não pedem sessão (login, galeria de
  *   componentes...) ficam onde estão: a sessão cair não muda nada nelas. O cache é limpo só depois
  *   de sair da tela, para ela não buscar tudo de novo sem token.
@@ -52,6 +54,8 @@ export async function tratarFimDaSessao(
   queryClient: Pick<QueryClient, 'clear' | 'resetQueries'>,
   avisar: (mensagem: string) => void = () => {},
 ): Promise<void> {
+  if (!exigeSessao(router.state.matches)) return
+
   if (motivo === 'trocada') {
     if (fecharModaisAbertos()) avisar(AVISO_DE_FORMULARIO_FECHADO)
     void queryClient.resetQueries()
@@ -59,8 +63,7 @@ export async function tratarFimDaSessao(
     return
   }
 
-  const { location, matches } = router.state
-  if (!exigeSessao(matches)) return
+  const { location } = router.state
 
   // Expirou: avisa e guarda onde o usuário estava. Saiu em outra aba: como o botão de sair,
   // login sem aviso e sem voltar para cá.

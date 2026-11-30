@@ -1,16 +1,18 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRouteWithContext, createRoute, createRouter } from '@tanstack/react-router'
+import { createMemoryHistory, createRootRouteWithContext, createRoute, createRouter, redirect } from '@tanstack/react-router'
 import { act, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { temSessao } from './api/client/sessao.ts'
 import { entrar } from './api/services/auth/entrar.ts'
+import { modulosPermitidos } from './api/services/auth/modulos.ts'
 import { usuarioQueryOptions } from './api/services/auth/obter-usuario.ts'
 import ToastProvider from './components/feedback/toast/index.tsx'
 import { Modal } from './components/modals/modal/index.tsx'
 import { SENHA_DO_MOCK } from './mocks/usuarios.ts'
 import { OuvinteDaSessao } from './ouvinte-da-sessao.tsx'
-import { exigirSessao } from './pages/exigir-sessao.ts'
+import { exigirSessao, INICIO_DO_MODULO } from './pages/exigir-sessao.ts'
 import type { RouterContext } from './root-route.tsx'
 import { AVISO_DE_FORMULARIO_FECHADO, protegidaPor } from './sessao-encerrada.ts'
 import './test/dom.tsx'
@@ -21,7 +23,17 @@ const raiz = createRootRouteWithContext<RouterContext>()()
 const financeiro = createRoute({ getParentRoute: () => raiz, path: 'financeiro', ...protegidaPor(exigirSessao('financeiro')) })
 const gestao = createRoute({ getParentRoute: () => raiz, path: 'gestao', ...protegidaPor(exigirSessao('gestao')) })
 const arvore = raiz.addChildren([
-  createRoute({ getParentRoute: () => raiz, path: 'login' }),
+  // Como o login do app: quem já está logado vai para o seu módulo.
+  createRoute({
+    getParentRoute: () => raiz,
+    path: 'login',
+    beforeLoad: async ({ context }) => {
+      if (!temSessao()) return
+      const usuario = await context.queryClient.ensureQueryData(usuarioQueryOptions())
+      const [modulo] = modulosPermitidos(usuario.papeis)
+      if (modulo) throw redirect({ to: INICIO_DO_MODULO[modulo] })
+    },
+  }),
   financeiro.addChildren([createRoute({ getParentRoute: () => financeiro, path: 'visao-geral' })]),
   gestao.addChildren([createRoute({ getParentRoute: () => gestao, path: 'visao-geral' })]),
 ])
@@ -50,15 +62,15 @@ function ModalAberto({ formulario }: { formulario: boolean }) {
 }
 
 /**
- * Aba logada como financeiro em /financeiro/visao-geral, com o app ouvindo o fim da sessão e, se
- * pedido, um modal aberto.
+ * Aba logada como financeiro em /financeiro/visao-geral (ou, com `noLogin`, sem sessão no login),
+ * com o app ouvindo o fim da sessão e, se pedido, um modal aberto.
  */
-async function abrirAba(modal?: 'formulario' | 'detalhe') {
-  await entrar({ email: 'financeiro@mdca.org', senha: SENHA_DO_MOCK })
+async function abrirAba(modal?: 'formulario' | 'detalhe' | 'noLogin') {
+  if (modal !== 'noLogin') await entrar({ email: 'financeiro@mdca.org', senha: SENHA_DO_MOCK })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = createRouter({
     routeTree: arvore,
-    history: createMemoryHistory({ initialEntries: ['/financeiro/visao-geral'] }),
+    history: createMemoryHistory({ initialEntries: [modal === 'noLogin' ? '/login' : '/financeiro/visao-geral'] }),
     context: { queryClient },
   })
   await router.load()
@@ -66,7 +78,7 @@ async function abrirAba(modal?: 'formulario' | 'detalhe') {
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <OuvinteDaSessao router={router} queryClient={queryClient} />
-        {modal && <ModalAberto formulario={modal === 'formulario'} />}
+        {(modal === 'formulario' || modal === 'detalhe') && <ModalAberto formulario={modal === 'formulario'} />}
       </ToastProvider>
     </QueryClientProvider>,
   )
@@ -75,12 +87,12 @@ async function abrirAba(modal?: 'formulario' | 'detalhe') {
 }
 
 /**
- * A outra aba entra como alguém só da Gestão. O localStorage é o mesmo; o evento `storage` chega
- * só a esta aba.
+ * A outra aba entra (por padrão, como alguém só da Gestão). O localStorage é o mesmo; o evento
+ * `storage` chega só a esta aba.
  */
-async function outraAbaEntraComoProjetos() {
+async function outraAbaEntraComo(email = 'projetos@mdca.org') {
   const antes = localStorage.getItem(CHAVE)
-  await entrar({ email: 'projetos@mdca.org', senha: SENHA_DO_MOCK })
+  await entrar({ email, senha: SENHA_DO_MOCK })
   act(() => {
     window.dispatchEvent(
       new StorageEvent('storage', { key: CHAVE, oldValue: antes, newValue: localStorage.getItem(CHAVE), storageArea: localStorage }),
@@ -98,7 +110,7 @@ describe('sessão trocada em outra aba (de ponta a ponta)', () => {
     expect(router.state.location.pathname).toBe('/financeiro/visao-geral')
     expect(queryClient.getQueryData(usuarioQueryOptions().queryKey)?.email).toBe('financeiro@mdca.org')
 
-    await outraAbaEntraComoProjetos()
+    await outraAbaEntraComo()
 
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/gestao/visao-geral'))
     expect(queryClient.getQueryData(usuarioQueryOptions().queryKey)?.email).toBe('projetos@mdca.org')
@@ -109,7 +121,7 @@ describe('sessão trocada em outra aba (de ponta a ponta)', () => {
     const { router } = await abrirAba('formulario')
     expect(dialogAberto()).toBe(true)
 
-    await outraAbaEntraComoProjetos()
+    await outraAbaEntraComo()
 
     expect(await screen.findByText(AVISO_DE_FORMULARIO_FECHADO)).toBeTruthy()
     expect(dialogAberto()).toBe(false)
@@ -120,9 +132,22 @@ describe('sessão trocada em outra aba (de ponta a ponta)', () => {
     await abrirAba('detalhe')
     expect(dialogAberto()).toBe(true)
 
-    await outraAbaEntraComoProjetos()
+    await outraAbaEntraComo()
 
     await vi.waitFor(() => expect(dialogAberto()).toBe(false))
     expect(screen.queryByText(AVISO_DE_FORMULARIO_FECHADO)).toBeNull()
+  })
+
+  it('aba no login, sem sessão, não segue o segundo login feito em outra aba (3 abas)', async () => {
+    // Esta aba saiu e está no login. Outra aba entra; depois uma terceira entra com outro usuário:
+    // o evento dessa vez traz a sessão da segunda aba como valor anterior.
+    const { router } = await abrirAba('noLogin')
+    expect(router.state.location.pathname).toBe('/login')
+
+    await outraAbaEntraComo('financeiro@mdca.org')
+    await outraAbaEntraComo('projetos@mdca.org')
+    await new Promise((resolver) => setTimeout(resolver, 200))
+
+    expect(router.state.location.pathname).toBe('/login')
   })
 })

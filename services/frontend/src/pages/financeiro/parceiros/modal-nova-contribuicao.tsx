@@ -26,8 +26,6 @@ type Props = {
  * referências e o mesmo formulário de Lançamentos, e salva em `POST /transactions`.
  */
 export function ModalNovaContribuicao({ parceiro, onFechar }: Props) {
-  // Outra aba entrou com outra sessão: o formulário era do usuário anterior.
-  useFecharNaTrocaDeSessao(onFechar)
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const { referencias, erro: erroDasReferencias, tentandoDeNovo, tentarDeNovo: tentarReferencias } = useReferencias()
@@ -56,6 +54,10 @@ export function ModalNovaContribuicao({ parceiro, onFechar }: Props) {
 
   const erroAoCarregar = erroDasReferencias ?? (hojeQuery.isError ? hojeQuery.error : null)
   const carregando = !referencias || !hojeQuery.data
+
+  // Outra aba entrou com outra sessão: fecha. Só conta como formulário depois de carregado (antes
+  // é o esqueleto ou o erro).
+  useFecharNaTrocaDeSessao(onFechar, { formulario: () => !erroAoCarregar && !carregando })
 
   const tentarDeNovo = () => {
     tentarReferencias()

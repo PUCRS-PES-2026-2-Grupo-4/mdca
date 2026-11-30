@@ -43,8 +43,8 @@ function aberto(url: string) {
   return { roteador, cache, ordem }
 }
 
-/** Código-fonte das telas, sem executar (algumas importam Web Components, que não carregam em Node). */
-const FONTES = import.meta.glob<string>(['./pages/**/*.{ts,tsx}', '!./pages/**/*.test.*'], {
+/** Código-fonte do app, sem executar (algumas telas importam Web Components, que não carregam em Node). */
+const FONTES = import.meta.glob<string>(['./**/*.{ts,tsx}', '!./**/*.test.*'], {
   query: '?raw',
   import: 'default',
   eager: true,
@@ -57,12 +57,18 @@ describe('exigeSessao', () => {
   })
 
   it('a guarda de sessão só entra numa rota pelo protegidaPor, que põe a marca junto', () => {
-    const usos = Object.entries(FONTES)
-      .filter(([arquivo]) => arquivo !== './pages/exigir-sessao.ts')
-      .flatMap(([arquivo, fonte]) => [...fonte.matchAll(/(\S*)exigirSessao\(/g)].map(([, antes]) => ({ arquivo, antes })))
+    // O que vem antes de cada `exigirSessao(`, sem espaços nem quebras de linha.
+    const usos = Object.entries(FONTES).flatMap(([arquivo, fonte]) =>
+      [...fonte.matchAll(/exigirSessao\(/g)].map(({ index }) => ({
+        arquivo,
+        antes: fonte.slice(Math.max(0, index - 60), index).replace(/\s+/g, ''),
+      })),
+    )
+    // A definição (`export function exigirSessao(`) não é um uso.
+    const naRota = usos.filter(({ antes }) => !antes.endsWith('exportfunction'))
 
-    expect(usos.length).toBeGreaterThanOrEqual(2)
-    expect(usos.filter(({ antes }) => !antes.endsWith('protegidaPor('))).toEqual([])
+    expect(naRota.filter(({ arquivo }) => arquivo.includes('/route.tsx')).length).toBeGreaterThanOrEqual(2)
+    expect(naRota.filter(({ antes }) => !antes.endsWith('protegidaPor('))).toEqual([])
   })
 
   it('pede sessão quando alguma rota casada pede', () => {
@@ -98,28 +104,23 @@ describe('tratarFimDaSessao', () => {
   })
 
   it.each(['/componentes', '/login?redirect=%2Fmodulo', '/nao-existe'])(
-    'em %s, que não pede sessão, fica onde está',
-    async (url) => {
-      const { roteador, cache } = aberto(url)
-
-      await tratarFimDaSessao('expirada', roteador, cache)
-      await tratarFimDaSessao('saiu', roteador, cache)
-
-      expect(roteador.navigate).not.toHaveBeenCalled()
-      expect(cache.clear).not.toHaveBeenCalled()
-    },
-  )
-
-  it.each(['/modulo/tela', '/componentes'])(
-    'trocada em %s: zera o cache e roda as guardas de novo, sem ir ao login',
+    'em %s, que não pede sessão, fica onde está e não segue login de outra aba',
     async (url) => {
       const { roteador, cache, ordem } = aberto(url)
 
+      await tratarFimDaSessao('expirada', roteador, cache)
+      await tratarFimDaSessao('saiu', roteador, cache)
       await tratarFimDaSessao('trocada', roteador, cache)
 
-      expect(ordem).toEqual(['resetQueries', 'invalidate'])
-      expect(roteador.navigate).not.toHaveBeenCalled()
-      expect(cache.clear).not.toHaveBeenCalled()
+      expect(ordem).toEqual([])
     },
   )
+
+  it('trocada numa tela de módulo: zera o cache e roda as guardas de novo, sem ir ao login', async () => {
+    const { roteador, cache, ordem } = aberto('/modulo/tela')
+
+    await tratarFimDaSessao('trocada', roteador, cache)
+
+    expect(ordem).toEqual(['resetQueries', 'invalidate'])
+  })
 })
