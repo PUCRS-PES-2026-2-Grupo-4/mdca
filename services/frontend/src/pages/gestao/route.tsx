@@ -14,6 +14,7 @@ const gestaoLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'gestao',
   beforeLoad: exigirSessao('gestao'),
+  staticData: { exigeSessao: true },
   errorComponent: ErroDeSessao,
   component: GestaoLayout,
 })

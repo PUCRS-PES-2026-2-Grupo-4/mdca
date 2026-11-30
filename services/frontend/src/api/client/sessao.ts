@@ -98,7 +98,16 @@ export function limparSessao(): void {
  * requisições já usam a nova.
  */
 function aoMudarEmOutraAba(evento: StorageEvent): void {
-  if (evento.key !== CHAVE || evento.storageArea !== armazenamento()) return
+  if (evento.storageArea !== armazenamento()) return
+
+  // `key: null`: a outra aba apagou tudo (`localStorage.clear()`, "Clear storage" do DevTools). O
+  // evento não diz o que havia antes; sem sessão agora, conta como quem saiu.
+  if (evento.key === null) {
+    if (!lerSessao()) avisar('saiu')
+    return
+  }
+
+  if (evento.key !== CHAVE) return
   if (!paraSessao(evento.oldValue) || paraSessao(evento.newValue)) return
 
   avisar(evento.newValue === MARCA_DE_EXPIRADA ? 'expirada' : 'saiu')

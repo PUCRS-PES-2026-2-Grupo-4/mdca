@@ -196,6 +196,62 @@ describe('sessão mudada em outra aba', () => {
     }
   })
 
+  /** Evento que `localStorage.clear()` numa aba manda para as outras: sem chave e sem valores. */
+  function tudoApagado(storageArea: Storage = local): Event {
+    return Object.assign(new Event('storage'), { key: null, oldValue: null, newValue: null, storageArea })
+  }
+
+  it('armazenamento apagado em outra aba: avisa que o usuário saiu', () => {
+    gravarSessao(SESSAO)
+    local.clear()
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      janela.dispatchEvent(tudoApagado())
+
+      expect(ouvinte).toHaveBeenCalledTimes(1)
+      expect(ouvinte).toHaveBeenCalledWith('saiu')
+      expect(lerSessao()).toBeNull()
+    } finally {
+      cancelar()
+    }
+  })
+
+  it('armazenamento apagado sem levar a sessão não avisa', () => {
+    gravarSessao(SESSAO)
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      // Outro armazenamento (`sessionStorage`) apagado, ou a sessão já gravada de novo.
+      janela.dispatchEvent(tudoApagado(new Armazenamento()))
+      janela.dispatchEvent(tudoApagado())
+
+      expect(ouvinte).not.toHaveBeenCalled()
+      expect(lerSessao()).toEqual(SESSAO)
+    } finally {
+      cancelar()
+    }
+  })
+
+  it('sem espaço para a marca de expirada: apaga a sessão e avisa mesmo assim', () => {
+    gravarSessao(SESSAO)
+    vi.spyOn(local, 'setItem').mockImplementation(() => {
+      throw new DOMException('cheio', 'QuotaExceededError')
+    })
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      encerrarSessao()
+
+      expect(local.getItem(CHAVE)).toBeNull()
+      expect(lerSessao()).toBeNull()
+      expect(ouvinte).toHaveBeenCalledTimes(1)
+      expect(ouvinte).toHaveBeenCalledWith('expirada')
+    } finally {
+      cancelar()
+    }
+  })
+
   it('escuta o evento só enquanto alguém ouve o fim da sessão', () => {
     const ligar = vi.fn(janela.addEventListener.bind(janela))
     const desligar = vi.fn(janela.removeEventListener.bind(janela))

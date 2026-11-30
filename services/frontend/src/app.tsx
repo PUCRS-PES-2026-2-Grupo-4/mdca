@@ -5,23 +5,11 @@ import { queryClient } from './api/client/query-client.ts'
 import { aoEncerrarSessao } from './api/client/sessao.ts'
 import ToastProvider from './components/feedback/toast/index.tsx'
 import { router } from './router.tsx'
+import { levarAoLogin } from './sessao-encerrada.ts'
 
 function App() {
-  // A sessão caiu sem o usuário sair nesta aba (refresh token recusado, 401 mesmo com o token
-  // renovado, ou fim da sessão em outra aba): volta ao login.
-  useEffect(
-    () =>
-      aoEncerrarSessao((motivo) => {
-        const { pathname, href } = router.state.location
-        if (pathname === '/login') return
-
-        // Expirou: avisa e guarda onde o usuário estava. Saiu em outra aba: como o botão de sair,
-        // login sem aviso e sem voltar para cá.
-        const search = motivo === 'expirada' ? { redirect: href, sessao: 'expirada' as const } : {}
-        void router.navigate({ to: '/login', search }).then(() => queryClient.clear())
-      }),
-    [],
-  )
+  // A sessão caiu sem o usuário sair nesta aba: volta ao login, se a tela pedir sessão.
+  useEffect(() => aoEncerrarSessao((motivo) => void levarAoLogin(motivo, router, queryClient)), [])
 
   return (
     <QueryClientProvider client={queryClient}>

@@ -1,0 +1,88 @@
+import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { describe, expect, it, vi } from 'vitest'
+import { financeiroRoute } from './pages/financeiro/route.tsx'
+import { gestaoRoute } from './pages/gestao/route.tsx'
+import { exigeSessao, levarAoLogin, type Roteador } from './sessao-encerrada.ts'
+
+// Rotas com a mesma forma das do app. As de verdade não vêm inteiras: telas como a galeria de
+// componentes podem importar Web Components, que não carregam em Node.
+const raiz = createRootRoute()
+const modulo = createRoute({ getParentRoute: () => raiz, path: 'modulo', staticData: { exigeSessao: true } })
+const arvore = raiz.addChildren([
+  createRoute({ getParentRoute: () => raiz, path: 'login' }),
+  createRoute({ getParentRoute: () => raiz, path: 'componentes' }),
+  modulo.addChildren([createRoute({ getParentRoute: () => modulo, path: 'tela' })]),
+])
+const rotas = createRouter({ routeTree: arvore })
+
+/** Rotas casadas em `pathname`, como o roteador guarda em `state.matches`. */
+function casadas(pathname: string) {
+  return rotas.matchRoutes(pathname, {})
+}
+
+/** Roteador de mentira parado em `url` (em Node o de verdade não navega). Anota a ordem das chamadas. */
+function aberto(url: string) {
+  const [pathname] = url.split('?')
+  const ordem: string[] = []
+  const roteador = {
+    state: { location: { href: url }, matches: casadas(pathname) },
+    navigate: vi.fn<Roteador['navigate']>(async () => {
+      ordem.push('navigate')
+    }),
+  } satisfies Roteador
+  const cache = { clear: vi.fn(() => ordem.push('clear')) }
+
+  return { roteador, cache, ordem }
+}
+
+describe('exigeSessao', () => {
+  it('as rotas de layout dos módulos pedem sessão', () => {
+    expect(financeiroRoute.options.staticData?.exigeSessao).toBe(true)
+    expect(gestaoRoute.options.staticData?.exigeSessao).toBe(true)
+  })
+
+  it('pede sessão quando alguma rota casada pede', () => {
+    expect(exigeSessao(casadas('/modulo'))).toBe(true)
+    expect(exigeSessao(casadas('/modulo/tela'))).toBe(true)
+    expect(exigeSessao(casadas('/login'))).toBe(false)
+    expect(exigeSessao(casadas('/componentes'))).toBe(false)
+    expect(exigeSessao(casadas('/nao-existe'))).toBe(false)
+  })
+})
+
+describe('levarAoLogin', () => {
+  it('expirou: vai ao login com o aviso e a volta para onde estava, e só então limpa o cache', async () => {
+    const { roteador, cache, ordem } = aberto('/modulo/tela?mes=2026-08')
+
+    await levarAoLogin('expirada', roteador, cache)
+
+    expect(roteador.navigate).toHaveBeenCalledTimes(1)
+    expect(roteador.navigate).toHaveBeenCalledWith({
+      to: '/login',
+      search: { redirect: '/modulo/tela?mes=2026-08', sessao: 'expirada' },
+    })
+    expect(ordem).toEqual(['navigate', 'clear'])
+  })
+
+  it('saiu em outra aba: vai ao login sem aviso e sem volta, e limpa o cache', async () => {
+    const { roteador, cache, ordem } = aberto('/modulo/tela')
+
+    await levarAoLogin('saiu', roteador, cache)
+
+    expect(roteador.navigate).toHaveBeenCalledWith({ to: '/login', search: {} })
+    expect(ordem).toEqual(['navigate', 'clear'])
+  })
+
+  it.each(['/componentes', '/login?redirect=%2Fmodulo', '/nao-existe'])(
+    'em %s, que não pede sessão, fica onde está',
+    async (url) => {
+      const { roteador, cache } = aberto(url)
+
+      await levarAoLogin('expirada', roteador, cache)
+      await levarAoLogin('saiu', roteador, cache)
+
+      expect(roteador.navigate).not.toHaveBeenCalled()
+      expect(cache.clear).not.toHaveBeenCalled()
+    },
+  )
+})

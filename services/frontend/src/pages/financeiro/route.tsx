@@ -16,6 +16,7 @@ const financeiroLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'financeiro',
   beforeLoad: exigirSessao('financeiro'),
+  staticData: { exigeSessao: true },
   errorComponent: ErroDeSessao,
   component: FinanceiroLayout,
 })
