@@ -12,6 +12,7 @@ export type PeriodoDeOrcamento = 'Mensal' | 'Semestral' | 'Anual'
 export type LinhaCategoria = { id: number; name: string; kind: 'receita' | 'despesa' }
 export type LinhaReferencia = { id: number; name: string }
 export type LinhaParceiro = LinhaReferencia & { type: string; email: string; phone: string }
+export type LinhaConta = LinhaReferencia & { projectId: number; bank: string; agency: string; number: string }
 
 export type LinhaRecorrencia = {
   frequency: 'mensal' | 'quinzenal' | 'semanal'
@@ -87,11 +88,20 @@ export const PROJETOS: LinhaReferencia[] = [
   { id: 4, name: 'Saúde em Movimento' },
 ]
 
-export const CONTAS: LinhaReferencia[] = [
-  { id: 1, name: 'Conta Corrente — Banco do Brasil' },
-  { id: 2, name: 'Poupança — Caixa' },
-  { id: 3, name: 'Conta PJ — Sicredi' },
-  { id: 4, name: 'Caixa físico' },
+/**
+ * Cada conta é de um projeto, e todo lançamento da semente usa uma conta do próprio
+ * projeto, como o backend exige. O lookup `GET /accounts` devolve só `{ id, name }`.
+ * A conta 1 é do Geral, o primeiro projeto do lookup: é o par que o formulário de
+ * lançamento já vem preenchido.
+ */
+export const CONTAS: LinhaConta[] = [
+  { id: 1, name: 'Conta Corrente — Banco do Brasil', projectId: 5, bank: 'Banco do Brasil', agency: '1234-5', number: '67890-1' },
+  { id: 2, name: 'Poupança — Caixa', projectId: 1, bank: 'Caixa Econômica Federal', agency: '0456', number: '00012345-6' },
+  { id: 3, name: 'Conta PJ — Sicredi', projectId: 5, bank: 'Sicredi', agency: '0101', number: '55555-0' },
+  { id: 4, name: 'Caixa físico', projectId: 5, bank: 'Caixa interno', agency: '0000', number: '0001' },
+  { id: 5, name: 'Conta Corrente — Sicoob', projectId: 2, bank: 'Sicoob', agency: '3021', number: '44210-7' },
+  { id: 6, name: 'Caixa da unidade', projectId: 4, bank: 'Caixa interno', agency: '0000', number: '0002' },
+  { id: 7, name: 'Conta Corrente — Banrisul', projectId: 3, bank: 'Banrisul', agency: '0870', number: '06.123456.0-8' },
 ]
 
 export const PARCEIROS: LinhaParceiro[] = [
@@ -169,27 +179,27 @@ function transacao(
 
 /** Mais novo primeiro: é a ordem de desempate das telas quando as datas coincidem. */
 export const TRANSACOES: LinhaTransacao[] = [
-  transacao(91, 'Contrato Dev — Sprint 14', 'saida', 28500, '2026-08-22', 6, 3, 1, 'pago'),
-  transacao(90, 'Doação mensal — Parceiro A', 'entrada', 15000, '2026-08-20', 1, 1, 1, 'pago', { partnerId: 1, recurrence: MENSAL }),
+  transacao(91, 'Contrato Dev — Sprint 14', 'saida', 28500, '2026-08-22', 6, 3, 7, 'pago'),
+  transacao(90, 'Doação mensal — Parceiro A', 'entrada', 15000, '2026-08-20', 1, 1, 2, 'pago', { partnerId: 1, recurrence: MENSAL }),
   transacao(89, 'Licenças SaaS Ferramentas', 'saida', 4320, '2026-08-18', 7, 5, 3, 'pago', { recurrence: MENSAL }),
-  transacao(88, 'Patrocínio Projeto Futsal', 'entrada', 42000, '2026-08-15', 2, 2, 1, 'pago', { partnerId: 3 }),
+  transacao(88, 'Patrocínio Projeto Futsal', 'entrada', 42000, '2026-08-15', 2, 2, 5, 'pago', { partnerId: 3 }),
   transacao(87, 'Servidores AWS — Agosto', 'saida', 9870, '2026-08-12', 7, 5, 3, 'pago', { recurrence: MENSAL }),
-  transacao(86, 'Consultoria pedagógica', 'entrada', 8000, '2026-08-08', 4, 1, 1, 'pago'),
-  transacao(85, 'Material didático Q3', 'planejado', 5600, '2026-08-30', 10, 1, 4, 'pendente'),
-  transacao(84, 'Uniformes — Futsal', 'planejado', 3200, '2026-08-28', 9, 2, 4, 'pendente'),
-  transacao(83, 'Doação semanal — Igreja São José', 'entrada', 1200, '2026-08-05', 1, 5, 2, 'pago', { partnerId: 2, recurrence: SEMANAL }),
+  transacao(86, 'Consultoria pedagógica', 'entrada', 8000, '2026-08-08', 4, 1, 2, 'pago'),
+  transacao(85, 'Material didático Q3', 'planejado', 5600, '2026-08-30', 10, 1, 2, 'pendente'),
+  transacao(84, 'Uniformes — Futsal', 'planejado', 3200, '2026-08-28', 9, 2, 5, 'pendente'),
+  transacao(83, 'Doação semanal — Igreja São José', 'entrada', 1200, '2026-08-05', 1, 5, 4, 'pago', { partnerId: 2, recurrence: SEMANAL }),
   transacao(82, 'Aluguel da sede — Agosto', 'saida', 3200, '2026-08-01', 9, 5, 1, 'pago', { recurrence: MENSAL }),
-  transacao(81, 'Campanha de captação', 'saida', 2800, '2026-08-14', 8, 5, 3, 'cancelado', { cancelReason: 'Campanha adiada para setembro' }),
-  transacao(80, 'Edital FNDE — Repasse Agosto', 'entrada', 25000, '2026-08-10', 3, 1, 1, 'pago'),
+  transacao(81, 'Campanha de captação', 'saida', 2800, '2026-08-14', 8, 5, 4, 'cancelado', { cancelReason: 'Campanha adiada para setembro' }),
+  transacao(80, 'Edital FNDE — Repasse Agosto', 'entrada', 25000, '2026-08-10', 3, 1, 2, 'pago'),
   transacao(79, 'Folha de pagamento — Agosto', 'saida', 32000, '2026-08-05', 6, 5, 1, 'pendente', { recurrence: MENSAL }),
-  transacao(78, 'Oficina de teatro — Materiais', 'planejado', 1800, '2026-08-26', 10, 4, 4, 'pendente'),
-  transacao(77, 'Doação — Instituto Horizonte', 'entrada', 8000, '2026-08-24', 1, 3, 2, 'pendente', { partnerId: 4 }),
+  transacao(78, 'Oficina de teatro — Materiais', 'planejado', 1800, '2026-08-26', 10, 4, 6, 'pendente'),
+  transacao(77, 'Doação — Instituto Horizonte', 'entrada', 8000, '2026-08-24', 1, 3, 7, 'pendente', { partnerId: 4 }),
   transacao(76, 'Folha de pagamento — Julho', 'saida', 32000, '2026-07-05', 6, 5, 1, 'pago', { recurrence: MENSAL }),
-  transacao(75, 'Edital FNDE — Repasse Julho', 'entrada', 25000, '2026-07-10', 3, 1, 1, 'pago'),
+  transacao(75, 'Edital FNDE — Repasse Julho', 'entrada', 25000, '2026-07-10', 3, 1, 2, 'pago'),
   transacao(74, 'Marketing institucional', 'saida', 2800, '2026-07-18', 8, 5, 3, 'pago'),
   transacao(73, 'Aluguel da sede — Setembro', 'saida', 3200, '2026-09-01', 9, 5, 1, 'pendente', { recurrence: MENSAL }),
   transacao(72, 'Doação — Instituto Horizonte', 'entrada', 8000, '2026-09-05', 1, 1, 2, 'pendente', { partnerId: 4, recurrence: MENSAL }),
-  transacao(71, 'Material escolar Q4', 'planejado', 4500, '2026-09-25', 10, 1, 4, 'pendente'),
+  transacao(71, 'Material escolar Q4', 'planejado', 4500, '2026-09-25', 10, 1, 2, 'pendente'),
 ]
 
 /** O id 92 fica vago, como no mock antigo: o primeiro lançamento criado é o 93. */

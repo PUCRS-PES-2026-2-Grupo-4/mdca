@@ -10,7 +10,7 @@ describe('banco do mock server', () => {
     for (const transacao of transacoes) {
       expect(ids(db.categorias.listar())).toContain(transacao.categoryId)
       expect(ids(db.projetos.listar())).toContain(transacao.projectId)
-      expect(ids(db.contas.listar())).toContain(transacao.accountId)
+      expect(db.contas.obter(transacao.accountId)?.projectId).toBe(transacao.projectId)
       if (transacao.partnerId !== null) expect(ids(db.parceiros.listar())).toContain(transacao.partnerId)
     }
     for (const anexo of db.anexos.listar()) expect(ids(transacoes)).toContain(anexo.transactionId)

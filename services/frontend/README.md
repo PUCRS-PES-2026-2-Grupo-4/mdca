@@ -45,6 +45,7 @@ frontend/
     │       ├── auth/
     │       ├── financeiro/
     │       │   ├── auditoria/    # log de quem fez o quê nos lançamentos (buscar-auditoria.ts)
+    │       │   ├── contas/       # contas e caixas por projeto: listar, criar, editar e excluir
     │       │   ├── lancamentos/
     │       │   │   └── criar-lancamento.ts
     │       │   ├── orcamentos/
@@ -68,6 +69,7 @@ frontend/
     │   │   ├── pendencias/
     │   │   ├── orcamento/
     │   │   ├── parceiros/
+    │   │   ├── contas/           # contas bancárias e caixas de cada projeto
     │   │   ├── relatorios/
     │   │   └── auditoria/
     │   └── gestao/
@@ -344,6 +346,7 @@ da rota raiz e cria o router. A rota raiz fica em `src/root-route.tsx`, e não n
 | `/financeiro/pendencias` | `pages/financeiro/pendencias` |
 | `/financeiro/orcamento` | `pages/financeiro/orcamento` |
 | `/financeiro/parceiros` | `pages/financeiro/parceiros` |
+| `/financeiro/contas` | `pages/financeiro/contas` — contas e caixas; todo lançamento precisa de uma conta do seu projeto |
 | `/financeiro/relatorios` | `pages/financeiro/relatorios` |
 | `/financeiro/auditoria` | `pages/financeiro/auditoria` |
 | `/gestao` | redireciona para `/gestao/visao-geral` |
@@ -375,6 +378,8 @@ pelo nome: é o id que a API filtra.
 As opções de filtro e de select do financeiro (categorias, projetos, contas e parceiros) vêm da
 API, por `api/services/financeiro/referencias`. Nenhuma tela guarda essas listas fixas no
 código. Quem precisa das quatro de uma vez usa o hook `pages/financeiro/use-referencias.ts`.
+As contas são cadastradas na tela Contas (`api/services/financeiro/contas`); depois de cada
+escrita ela recarrega o lookup de contas, para o select do formulário de lançamento.
 
 Telas **compõem componentes de `components/`**. Se você está escrevendo um botão, tabela ou
 dropdown dentro de uma página, ele provavelmente deveria estar em `components/`.

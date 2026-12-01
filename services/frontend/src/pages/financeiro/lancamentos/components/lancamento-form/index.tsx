@@ -273,6 +273,7 @@ function LancamentoForm({
           options={paraOpcoes(referencias.contas)}
           value={String(form.contaId)}
           onChange={(event) => alterar('contaId', Number(event.target.value))}
+          hint={referencias.contas.length === 0 ? 'Nenhuma conta ainda: cadastre em Financeiro → Contas.' : undefined}
         />
         <Select
           label="Status"

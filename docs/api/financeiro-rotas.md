@@ -252,7 +252,7 @@ Not page- or screen-specific; used by filter menus and the forms.
 | `GET /categories`    | `{ id, name, kind }` — `kind`: `receita` \| `despesa`    | Lançamentos filter and form, Pendências  |
 | `GET /accounts`      | `{ id, name }`                                           | Lançamentos form                         |
 | `GET /partners`      | `{ id, name }`                                           | Lançamentos form                         |
-| `GET /projects`      | `{ id, name }` — resolved from the `management-service`  | Lançamentos, Pendências, Orçamentos      |
+| `GET /projects`      | `{ id, name }` — resolved from the `management-service`  | Lançamentos, Pendências, Orçamentos, Contas |
 
 `/categories` exists on `feature/19-…` (needs the `kind` field added); the others are new. They return plain
 arrays and may be cached aggressively by the frontend.
@@ -443,19 +443,20 @@ Screen: `orcamento`, `BudgetForm` (Project, Total amount, Period) and the delete
 
 - A project has at most **one** budget per period — `409` if one already exists.
 - `DELETE` must handle linked transactions (`budget_id` is already `ON DELETE SET NULL` in the schema).
-- **Note — `budgets.account_id`:** the schema requires it (`NOT NULL`), but `BudgetInput` and the form have no account.
-  This is intentionally left undecided; `BudgetInput` may gain an `accountId` field or the schema may change.
+- **Note — `budgets.account_id`:** `BudgetInput` and the form have no account, so migration `202610010001` made
+  the column nullable. It is still `REFERENCES accounts(id) ON DELETE RESTRICT`: an older budget that points to an
+  account blocks deleting that account (see the Contas screen in 2.3).
 - The UI has no per-category items (`budget_items`) today; the route stays out until there's a screen.
 
-### 2.3 Categories, accounts, partners (no edit screen today)
+### 2.3 Categories, accounts, partners
 
-They only appear as select options. The reads are the lookup routes in 1.5. Maintenance routes,
-for when there is a screen (or for initial seeding):
+Categories and partners only appear as select options; accounts also have their own screen (Contas, below).
+The reads for the selects are the lookup routes in 1.5. Maintenance routes:
 
 | Resource       | Routes                                                                | Status |
 | -------------- | --------------------------------------------------------------------- | ------ |
 | `/categories`  | `GET`, `POST`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`               | exists on `feature/19-…` |
-| `/accounts`    | `GET` (flat lookup); writes stay on `/projects/{projectId}/accounts`  | lookup new; CRUD exists |
+| `/accounts`    | `GET` (flat lookup); reads and writes with details on `/projects/{projectId}/accounts` | exists; the Contas screen uses the per-project routes |
 | `/partners`    | `GET`, `POST` (seeding; `409` on duplicate name)                      | new (no table) |
 
 `POST /partners` takes only `{ "name": "…" }` and answers `201` with the created lookup
@@ -466,6 +467,24 @@ characters, not bytes; a longer one is `400` `name muito longo: máximo 120 cara
 Account writes (`POST`/`PATCH /projects/{projectId}/accounts[/{id}]`) store every field trimmed and limit
 it the same way, in characters after trimming: `name` and `bank` up to 120, `number` and `agency` up to 40.
 A longer value is `400` `{field} exceeds maximum length of {n}` (e.g. `name exceeds maximum length of 120`).
+
+**Contas screen** (`/financeiro/contas`). Every transaction needs an account of its own project, so this
+screen is where a fresh install gets its accounts. It uses:
+
+| Route | Body / response | Notes |
+| --- | --- | --- |
+| `GET /projects/{projectId}/accounts` | `Account[]` = `{ id, projectId, name, bank, agency, number }` | Called once per project from `GET /projects`; the screen merges the lists. |
+| `POST /projects/{projectId}/accounts` | `{ name, bank, agency, number }`, all required → `201` `Account` | Blank field: `400` `{field} is required`. |
+| `PATCH /projects/{projectId}/accounts/{id}` | any of the four fields → `200` `Account` | The screen sends all four. An account never moves to another project. |
+| `DELETE /projects/{projectId}/accounts/{id}` | → `204` | `409` `account is in use` while a transaction or a budget still points to it (both foreign keys are `ON DELETE RESTRICT`). |
+
+`bank` + `agency` + `number` are unique per project: a repeat is `409` `account already exists`. `PATCH` and
+`DELETE` on an account that no longer exists (deleted by someone else) are `404` `account not found`; the screen
+then refreshes the list. The backend answers in English; the screen shows the `409`s and the `404` in Portuguese.
+If one project's list fails to load, the screen still shows the accounts of the others, with a warning and a
+retry for the failed ones. The backend does not check that
+`projectId` exists in the `management-service`; the screen only offers projects from `GET /projects`.
+After a write the screen refreshes the `GET /accounts` lookup, so the Lançamentos form sees the change.
 
 ### 2.4 Export `.ics` (Pendências)
 
@@ -600,6 +619,8 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `auditoria/buscar-auditoria.ts`                 | `GET /audit-log/search`                  |
 | `parceiros/listar-parceiros.ts`                 | `GET /pages/parceiros`                   |
 | `parceiros/criar-parceiro.ts`                   | `POST /partners`                         |
+| `contas/listar-contas-do-projeto.ts`            | `GET /projects/{projectId}/accounts`     |
+| `contas/escrever-conta.ts`                      | `POST`, `PATCH`, `DELETE /projects/{projectId}/accounts[/{id}]` |
 
 ## 6. Readings assumed by the frontend and the mock server
 

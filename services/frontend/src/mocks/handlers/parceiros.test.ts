@@ -77,7 +77,7 @@ describe('mock server: tela de Parceiros (contrato 1.6)', () => {
       date: '2026-08-25',
       categoryId: 1,
       projectId: 3,
-      accountId: 1,
+      accountId: 7,
       status: 'pago',
       partnerId: 5,
     })
