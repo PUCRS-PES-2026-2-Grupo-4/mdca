@@ -21,7 +21,7 @@ import { alterarStatus } from '../../../api/services/auth/usuarios/alterar-statu
 import type { NovoUsuario } from '../../../api/services/auth/usuarios/types.ts'
 import type { Papel, StatusDoUsuario, Usuario } from '../../../api/services/auth/types.ts'
 
-/** Mesma regra do auth-service (cadastro e troca de senha); o máximo é o limite do bcrypt, em bytes. */
+/** Limites do auth-service (cadastro e troca de senha). O máximo é o do bcrypt, em bytes; o mínimo, contado em caracteres, é mais estrito que o do servidor. */
 const SENHA_MINIMA = 6
 const SENHA_MAXIMA_EM_BYTES = 72
 
@@ -107,9 +107,8 @@ function GestaoUsuarios() {
 
   const trocarSenha = useMutation({
     mutationFn: ({ id, nova }: { id: number; nome: string; nova: string }) => alterarSenha(id, nova),
-    onSuccess: (_, { id, nome }) => {
-      // O modal pode ter sido fechado e aberto para outro usuário enquanto a requisição corria.
-      setUsuarioDaSenha((aberto) => (aberto?.id === id ? null : aberto))
+    onSuccess: (_, { nome }) => {
+      setUsuarioDaSenha(null)
       showToast(`Senha de ${nome} alterada.`)
     },
     onError: avisarErro('Erro ao alterar a senha.'),
@@ -288,7 +287,13 @@ function GestaoUsuarios() {
         </Card>
       )}
 
-      <Modal isOpen={cadastroAberto} onClose={() => setCadastroAberto(false)} title="Cadastrar Usuário">
+      {/* Os modais não fecham enquanto salvam: o fim de um salvamento antigo fecharia o próximo aberto. */}
+      <Modal
+        isOpen={cadastroAberto}
+        onClose={() => setCadastroAberto(false)}
+        travado={criar.isPending}
+        title="Cadastrar Usuário"
+      >
         <form className="flex flex-col gap-4" onSubmit={enviarCadastro} noValidate>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <TextField
@@ -336,7 +341,13 @@ function GestaoUsuarios() {
             <Button type="submit" color="primary" className="flex-1" loading={criar.isPending}>
               Cadastrar
             </Button>
-            <Button type="button" variant="outline" className="flex-1" onClick={() => setCadastroAberto(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1"
+              disabled={criar.isPending}
+              onClick={() => setCadastroAberto(false)}
+            >
               Cancelar
             </Button>
           </div>
@@ -346,6 +357,7 @@ function GestaoUsuarios() {
       <Modal
         isOpen={usuarioDaSenha !== null}
         onClose={() => setUsuarioDaSenha(null)}
+        travado={trocarSenha.isPending}
         title={trocandoAPropria ? 'Alterar minha senha' : `Alterar senha de ${usuarioDaSenha?.nome ?? ''}`}
       >
         <form className="flex flex-col gap-4" onSubmit={enviarSenha} noValidate>
@@ -375,7 +387,13 @@ function GestaoUsuarios() {
             <Button type="submit" color="primary" className="flex-1" loading={trocarSenha.isPending}>
               Salvar
             </Button>
-            <Button type="button" variant="outline" className="flex-1" onClick={() => setUsuarioDaSenha(null)}>
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1"
+              disabled={trocarSenha.isPending}
+              onClick={() => setUsuarioDaSenha(null)}
+            >
               Cancelar
             </Button>
           </div>

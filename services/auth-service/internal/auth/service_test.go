@@ -819,6 +819,7 @@ func TestRegisterValidation(t *testing.T) {
 		{name: "missing password", req: RegisterRequest{Username: "johndoe", Email: "a@b.com"}, message: "Username, email e senha são obrigatórios."},
 		{name: "short password", req: RegisterRequest{Username: "johndoe", Email: "a@b.com", Password: "123"}, message: "Senha deve ter pelo menos 6 caracteres."},
 		{name: "long password", req: RegisterRequest{Username: "johndoe", Email: "a@b.com", Password: strings.Repeat("a", 73)}, message: "Senha deve ter no máximo 72 bytes."},
+		{name: "long password in bytes", req: RegisterRequest{Username: "johndoe", Email: "a@b.com", Password: strings.Repeat("é", 37)}, message: "Senha deve ter no máximo 72 bytes."},
 		{name: "invalid role", req: RegisterRequest{Username: "johndoe", Email: "a@b.com", Password: "password123", Role: "super-admin"}, message: "Role inválido. Valores permitidos: finance, management, admin"},
 	}
 	for _, tt := range tests {
@@ -1363,6 +1364,25 @@ func TestUpdateUserStatusRejectsOwnDeactivation(t *testing.T) {
 	}
 }
 
+func TestUpdateUserStatusAllowsOwnActive(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	admin := &user.User{ID: 2, Roles: []string{"admin"}, Status: "active"}
+	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+		if id == admin.ID {
+			return admin, nil
+		}
+		return nil, nil
+	}
+
+	if _, err := svc.UpdateUserStatus(context.Background(), 2, "active", svc.accessHeader(t, 2)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(m.targeted) != 1 || m.targeted[0] != "status:2=active" {
+		t.Errorf("expected the status write, got %v", m.targeted)
+	}
+}
+
 func TestUpdateUserStatusForbidden(t *testing.T) {
 	m := newMockRepo()
 	svc := newTestService(m)
@@ -1466,6 +1486,7 @@ func TestUpdateUserPasswordValidation(t *testing.T) {
 		{"", "Campo 'password' é obrigatório."},
 		{"12345", "Senha deve ter pelo menos 6 caracteres."},
 		{strings.Repeat("a", 73), "Senha deve ter no máximo 72 bytes."},
+		{strings.Repeat("é", 37), "Senha deve ter no máximo 72 bytes."}, // 37 runes, 74 bytes
 	}
 	for _, tc := range cases {
 		m := newMockRepo()
@@ -1486,6 +1507,27 @@ func TestUpdateUserPasswordValidation(t *testing.T) {
 		if len(m.passwords) != 0 || len(m.updatedUsers) != 0 {
 			t.Errorf("password %q: expected no update", tc.password)
 		}
+	}
+}
+
+// 72 bytes is bcrypt's limit itself, so it is accepted.
+func TestUpdateUserPasswordAcceptsMaxLength(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	admin := &user.User{ID: 2, Roles: []string{"admin"}}
+	m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+		if id == admin.ID {
+			return admin, nil
+		}
+		return &user.User{ID: id}, nil
+	}
+
+	password := strings.Repeat("a", 72)
+	if _, err := svc.UpdateUserPassword(context.Background(), 1, password, svc.accessHeader(t, 2)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(m.passwords) != 1 || bcrypt.CompareHashAndPassword([]byte(m.passwords[0].passwordHash), []byte(password)) != nil {
+		t.Error("expected the 72-byte password to be stored")
 	}
 }
 

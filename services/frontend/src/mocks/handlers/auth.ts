@@ -364,7 +364,7 @@ const password = http.patch(rotaDeAuth('/users/:id/password'), async ({ request,
   if (senha.length < 6) return erro(400, 'Senha deve ter pelo menos 6 caracteres.')
   if (new TextEncoder().encode(senha).length > 72) return erro(400, 'Senha deve ter no máximo 72 bytes.')
 
-  // Como no auth-service: trocar a senha de outro usuário encerra as sessões dele; a do próprio admin fica.
+  // Como no auth-service: trocar a senha de outro usuário revoga o refresh token dele; a do próprio admin fica.
   const id = Number(params.id)
   const usuario = atualizarUsuario(id, { senha }, id !== admin.id)
   if (!usuario) return erro(404, 'Usuário não encontrado.')

@@ -777,7 +777,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Missing password, shorter than 6 characters or longer than 72 bytes",
+                        "description": "Missing password, shorter than 6 or longer than 72 bytes",
                         "schema": {
                             "$ref": "#/definitions/auth.ErrorResponse"
                         }
@@ -931,7 +931,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Missing or invalid status, or an admin deactivating their own account",
+                        "description": "Missing or invalid status, or an admin setting their own account to a non-active status",
                         "schema": {
                             "$ref": "#/definitions/auth.ErrorResponse"
                         }
