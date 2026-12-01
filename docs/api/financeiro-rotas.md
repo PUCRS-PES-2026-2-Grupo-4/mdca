@@ -13,7 +13,7 @@
   (see `services/frontend/vite.config.ts`). Paths in this document are relative to the base.
 - **Reads come in two kinds:**
   - **Page route** — `GET /pages/<page>`, used only where a screen is a fixed dashboard
-    (today: `visao-geral`). One call returns everything the screen renders.
+    (today: `visao-geral`, `parceiros`). One call returns everything the screen renders.
   - **Search route** — `GET /<resource>/search?<filters>`, used where a screen is a filtered list with metrics
     (lançamentos, pendências, orçamentos). One call returns the matching items **and** the metrics computed over
     those same items, so metrics always follow the filters. Search routes are not tied to a page: any screen
@@ -68,7 +68,7 @@ Page route, screen `visao-geral`. This stays a single page route. Replaces `obte
     "planned": "17800.00",          // sum of the month's pending items (any type)
     "projectedBalance30d": "22820.00"
   },
-  "latestTransactions": [ /* TransactionSummary, up to 3, date <= today, not cancelled */ ],
+  "latestTransactions": [ /* TransactionSummary, up to 3 paid items, date <= today */ ],
   "activeRecurringCount": 6,
   "upcomingDue": [ /* TransactionSummary, up to 3 nearest pending items */ ],
   "budgetUsage": [
@@ -263,9 +263,21 @@ arrays and may be cached aggressively by the frontend.
 is **not registered** in the service (see the plan's decisions). The Relatórios export is a write-style
 download route, see 2.5.
 
-`GET /pages/parceiros` is a page route implemented by the mock server while the backend endpoint does
-not exist. It returns every partner with the totals derived from **paid income transactions** linked to
-it (`partnerId`):
+`GET /pages/parceiros` is a page route (screen `parceiros`), implemented by the `financial-service`
+(`internal/page/parceiros.go`) and by the mock server. It returns every partner (id ascending) with the
+totals derived from its **contributions**: the paid income transactions (`type: entrada`,
+`status: pago`) linked to it (`partnerId`). Pending, cancelled, `saida` and `planejado` rows don't count.
+
+- `total`, `contributions`, `history` (newest first: date desc, then id desc) and `lastContribution`
+  (the newest contribution's date) cover every contribution, whatever its date.
+- `recurring`: at least one contribution has a recurrence.
+- `projects`: distinct project names (the account's project, resolved by the `management-service`),
+  in order of the newest contribution; on a `management-service` outage the names are empty and
+  `projects` is `[]`.
+- `contributionsByMonth`: the six months ending at the server's current month, oldest first, each
+  with the sum of the contributions dated in it (`"0.00"` when none).
+- `type`, `email`, `phone`: the `partners` table only stores the name (2.3), so the backend answers
+  `"Outro"`, `""` and `""`, as the mock does for a partner created by `POST /partners`.
 
 ```jsonc
 {
@@ -406,6 +418,10 @@ Rules the backend must enforce (today only the frontend "knows" them):
   status — the backend generates the actual transaction, inheriting amount, type, project, account,
   category, etc. from the pending item. The response must include the created transaction
   (and the updated pending item).
+- **Description** is required and may have at most 200 characters (`transactions.description` is
+  `VARCHAR(200)`), counted in characters (not bytes) after trimming surrounding spaces, on `POST` and
+  `PUT`. It is checked right after "required" and before `type`; a longer one is `400`
+  `description muito longa: máximo 200 caracteres.`, not truncated.
 - Edit/cancel do not apply to `cancelado` items (only Reactivate and Delete appear in the UI).
 - Every transaction mutation changes the aggregates of Visão geral, Pendências, Orçamentos and the metrics in Lançamentos;
   the frontend invalidates the whole `['financeiro', …]` key, so no extra route is needed.
@@ -443,7 +459,13 @@ for when there is a screen (or for initial seeding):
 | `/partners`    | `GET`, `POST` (seeding; `409` on duplicate name)                      | new (no table) |
 
 `POST /partners` takes only `{ "name": "…" }` and answers `201` with the created lookup
-(`{ "id": 6, "name": "Novo Parceiro" }`). A blank name is `400`; a duplicate name is `409`.
+(`{ "id": 6, "name": "Novo Parceiro" }`). A blank name is `400`; a duplicate name is `409`. The name is
+stored trimmed and may have at most 120 characters (`partners.name` is `VARCHAR(120)`), counted in
+characters, not bytes; a longer one is `400` `name muito longo: máximo 120 caracteres.`
+
+Account writes (`POST`/`PATCH /projects/{projectId}/accounts[/{id}]`) store every field trimmed and limit
+it the same way, in characters after trimming: `name` and `bank` up to 120, `number` and `agency` up to 40.
+A longer value is `400` `{field} exceeds maximum length of {n}` (e.g. `name exceeds maximum length of 120`).
 
 ### 2.4 Export `.ics` (Pendências)
 
@@ -559,6 +581,7 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | ----------------------------------------------- | ---------------------------------------- |
 | `visao-geral/obter-resumo.ts`                   | `GET /pages/visao-geral`                 |
 | `lancamentos/listar-lancamentos.ts`             | `GET /transactions/search`               |
+| `lancamentos/obter-lancamento.ts`               | `GET /transactions/{id}`                 |
 | `lancamentos/criar-lancamento.ts`               | `POST /transactions`                     |
 | `lancamentos/atualizar-lancamento.ts`           | `PUT /transactions/{id}`                 |
 | `lancamentos/excluir-lancamento.ts`             | `DELETE /transactions/{id}`              |
@@ -575,6 +598,8 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `relatorios/exportar-relatorio.ts`              | `POST /transactions/export`              |
 | `lancamentos/restaurar-lancamento.ts`           | `POST /transactions/{id}/restoration`    |
 | `auditoria/buscar-auditoria.ts`                 | `GET /audit-log/search`                  |
+| `parceiros/listar-parceiros.ts`                 | `GET /pages/parceiros`                   |
+| `parceiros/criar-parceiro.ts`                   | `POST /partners`                         |
 
 ## 6. Readings assumed by the frontend and the mock server
 
@@ -596,7 +621,8 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | Budgets (1.4, 2.2) | `overLimit` = `realized > amount`; `available` = `amount − realized`; `planned` = pending `saida` + `planejado`; for `Semestral`/`Anual` the window is the semester/calendar year that contains `month`. `BudgetInput` has no `accountId` (4.1). `income` = paid `entrada`, `expenses` = `realized`, `balance` = `income − expenses`, all in the same window; `available` goes negative when over the limit. `POST`/`PUT` answer with the card computed for the current month. `400` malformed amount/period, `422` unknown project, `404` unknown budget. |
 | `budgetUsage` (1.1) | `spent` = paid `saida` of the project inside the budget's window around `month` (same window as 1.4), so it is the same number as `realized` in `GET /budgets/search`; `pct` = `spent / total × 100`, one decimal, not capped at 100. `projectedBalance30d`, `latestTransactions`, `upcomingDue` and `activeRecurringCount` are relative to **today**, not to `month`. |
 | Export `.ics` (2.4) | One all-day `VEVENT` per pending item on its due date, `SUMMARY` = `A pagar`/`A receber` + description + amount. The file name comes from `Content-Disposition` (`<today>-<period>-<projects>.ics`); the frontend falls back to `pendencias.ics`. Same filters and same `400` as 1.3. |
-| Attachments (2.1) | `pdf`, `png`, `jpg` up to 5 MB; anything else is `400`. The type comes from the content (signature at byte 0), not from the part's `Content-Type`; the name's extension must match it (`.pdf`; `.png`; `.jpg`/`.jpeg`; case-insensitive), so a name without extension is `400` too. Messages: `O conteúdo do arquivo não é um PDF, PNG ou JPG válido.`, `A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG.`, `Arquivo maior que 5 MB.` Creating a transaction with files is two steps (`POST /transactions`, then one upload per file), so partial success is possible. |
+| Attachments (2.1) | `pdf`, `png`, `jpg` up to 5 MB; anything else is `400`. The type comes from the content (signature at byte 0), not from the part's `Content-Type`; the name's extension must match it (`.pdf`; `.png`; `.jpg`/`.jpeg`; case-insensitive), so a name without extension is `400` too. The name may have at most 255 characters, counted after cleanup (path removed, surrounding spaces trimmed, control characters dropped, invalid UTF-8 → U+FFFD); it is checked after the extension and before the size, and a longer name is `400`, not truncated. Messages: `O conteúdo do arquivo não é um PDF, PNG ou JPG válido.`, `A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG.`, `Nome do arquivo muito longo (máx. 255 caracteres).`, `Arquivo maior que 5 MB.` Creating a transaction with files is two steps (`POST /transactions`, then one upload per file), so partial success is possible. |
+| Text limits (2.1, 2.3) | Limits follow the `VARCHAR(n)` columns and count characters (Unicode code points, as Postgres does), not bytes, after trimming surrounding spaces; a longer value is `400`, never truncated. Transaction `description` ≤ 200 (`POST`/`PUT /transactions`, checked after "required" and before `type`): `description muito longa: máximo 200 caracteres.` Partner `name` ≤ 120 (`POST /partners`): `name muito longo: máximo 120 caracteres.` The mock counts the same way (`[...s].length`). The form fields use `maxLength` (200 for the description, 120 for the partner name), which counts UTF-16 units, so with characters outside the BMP (emoji) the form is stricter than the API, never looser. |
 | Audit log (1.7) | Proposed by the frontend (#102), not in the `financial-service` yet (#26, #187). It replaces decision 4.2's "validated but not persisted": the delete reason is stored in the entry. Delete becomes soft so "Restaurar" can work. The mock records one entry per write, with the user read from the token (`sub`); with the real auth-service (`npm run dev:auth`) the mock only knows its own seed users, so an unknown `sub` shows as `usuário {sub}`. Paying a pending item records `pago` on the pending item. |
 | "Geral" | Treated as a regular project row (the UI uses it as one), since `projectId` is required. |
 | Left as proposed | `/pages/*` prefix (4.3), recurrences only projected (4.5), Portuguese enum values end to end (4.7). |

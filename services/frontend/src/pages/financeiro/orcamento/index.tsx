@@ -35,6 +35,9 @@ function paraNovoOrcamento(data: BudgetFormData): NovoOrcamento {
 export default function FinanceiroOrcamento() {
   const queryClient = useQueryClient()
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
+  // O modal de criação fica sempre montado: cada abertura muda a `key` do formulário, para
+  // ele não voltar com o que foi digitado da última vez.
+  const [aberturasDaCriacao, setAberturasDaCriacao] = useState(0)
   const [editingBudget, setEditingBudget] = useState<Orcamento | null>(null)
   const [budgetToDelete, setBudgetToDelete] = useState<Orcamento | null>(null)
 
@@ -80,6 +83,7 @@ export default function FinanceiroOrcamento() {
   // Ao abrir um formulário, o erro da tentativa anterior não pode reaparecer.
   const abrirCriacao = () => {
     criar.reset()
+    setAberturasDaCriacao((total) => total + 1)
     setIsAddModalOpen(true)
   }
   const abrirEdicao = (budget: Orcamento) => {
@@ -176,14 +180,17 @@ export default function FinanceiroOrcamento() {
         </div>
       )}
 
+      {/* Os modais não fecham enquanto salvam: o fim de um salvamento antigo fecharia o próximo aberto. */}
       {/* Modal de Criação */}
       <Modal 
         isOpen={isAddModalOpen} 
         onClose={() => setIsAddModalOpen(false)} 
+        travado={criar.isPending}
         title="Novo Orçamento"
       >
         {projetos && (
           <BudgetForm 
+            key={aberturasDaCriacao}
             projetos={projetos}
             onSubmit={handleCreateBudget} 
             onCancel={() => setIsAddModalOpen(false)} 
@@ -196,6 +203,7 @@ export default function FinanceiroOrcamento() {
       {/* Modal de Edição */}
       <Modal 
         isOpen={!!editingBudget} 
+        travado={atualizar.isPending}
         onClose={() => setEditingBudget(null)} 
         title="Editar Orçamento"
       >
@@ -219,6 +227,7 @@ export default function FinanceiroOrcamento() {
       <Modal 
         isOpen={!!budgetToDelete} 
         onClose={() => setBudgetToDelete(null)} 
+        travado={remover.isPending}
         title="Excluir Orçamento"
       >
         <div className="space-y-6 mt-4">
@@ -238,6 +247,7 @@ export default function FinanceiroOrcamento() {
             <button 
               className="btn btn-ghost" 
               onClick={() => setBudgetToDelete(null)}
+              disabled={remover.isPending}
             >
               Cancelar
             </button>

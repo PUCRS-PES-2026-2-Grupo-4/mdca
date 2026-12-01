@@ -30,12 +30,14 @@ Camadas (orientadas a domínio):
 - **Educando**: `status` (`ativo`/`inativo`), `data_ingresso` e `observacoes`; condições de saúde ficaram consolidadas em `observacoes` (tabela de doenças removida).
 - **Funcionário**: `tipo` (`clt`/`pj`/`voluntario`).
 - **Transações**: `get_cursor()` gerencia commit/rollback automaticamente.
-- **Autenticação das escritas e da consulta de auditoria**: o Bearer token é validado no auth-service (`GET /api/v1/me`),
-  seguindo o financeiro. Exige usuário `active` com perfil `management` ou `admin`; token inválido
-  retorna 401, usuário sem acesso retorna 403 e falha do auth retorna 503. O usuário validado é
-  registrado como autor na auditoria, na mesma transação da alteração. A consulta de auditoria
-  exige a mesma permissão. As demais leituras e `/health` continuam públicos, incluindo a consulta
-  de projetos usada pelo financeiro.
+- **Autenticação**: o Bearer token é validado no auth-service (`GET /api/v1/me`), seguindo o
+  financeiro. Toda rota, exceto `/health` (sem Bearer após #271), exige usuário `active` com perfil `management`
+  ou `admin`; `GET /projetos/` aceita também `finance` (usada pelo financeiro após #264). Token ausente, malformado (esquema diferente de `Bearer`, vazio ou com espaço interno; espaços nas pontas são removidos e o esquema não diferencia maiúsculas, ao contrário do financeiro e do auth, que exigem `Bearer ` exato) ou recusado pelo auth retorna 401 com `WWW-Authenticate: Bearer`, usuário inativo ou
+  sem perfil retorna 403 e resposta do auth com status diferente de 200 ou 401 retorna 503 (auth fora
+  do ar, tempo esgotado ou corpo inválido em `/me` ainda retornam 500 até #285). Nenhuma rota da API
+  é pública além de `/health` (o `/docs`, o `/redoc` e o `/openapi.json` do FastAPI também respondem
+  sem token); `GET /projetos/` não fica aberta: após #264 o financeiro repassa o Bearer do usuário.
+  O usuário validado é registrado como autor na auditoria, na mesma transação da alteração.
 - **Exceções**: `ManagementServiceError` (400/404/409/422/500) mapeadas no `main.py` para `{ "error": "mensagem" }`, o formato do contrato; erros internos nunca expõem detalhes do banco.
 - **JSON**: camelCase na entrada e na saída (`schemas/base.py`); CPF e CNPJ aceitos com ou sem máscara e guardados só com dígitos.
 - **Migrations**: versionadas em `db/migrations/` com tabela `schema_migrations`, checksum, advisory lock e CLI (`up/down/status/--baseline`).
@@ -77,8 +79,8 @@ cp .env.example .env
 | `APP_PORT` | 8081 | Porta da API |
 | `LOG_LEVEL` | INFO | Nível de log |
 | `APP_ENV` | development | Ambiente; o seed só roda em `development`/`test`/`local` sem `--force` |
-| `AUTH_API_URL` | http://localhost:8082 | auth-service que valida escritas e consulta de auditoria |
-| `AUTH_TIMEOUT_SECONDS` | 3.0 | Tempo limite, em segundos, para validar o token |
+| `AUTH_API_URL` | http://auth-service:8082 | auth-service que valida o token em toda rota, sem `/api/v1` |
+| `AUTH_TIMEOUT_SECONDS` | 3.0 | Tempo limite, em segundos, de cada etapa da validação do token (conexão: no máximo 1 s) |
 
 ## Migrações
 
@@ -134,8 +136,8 @@ docker compose up --build -d db management-migrate management-service
 make migrate-management && docker compose up -d management-service
 ```
 `management-migrate` executa `up` e `management-service` aguarda com `service_completed_successfully`.
-O auth-service deve estar disponível para autorizar escritas e consultas de auditoria; quando
-indisponível, essas operações retornam 503.
+O auth-service deve estar disponível para autorizar toda rota exceto `/health` (após #271),
+leituras inclusive; se ele estiver fora do ar, a gestão ainda responde 500 em vez de 503 (#285).
 
 ### Local
 ```bash
@@ -178,7 +180,7 @@ Base: `http://localhost:8081` | Swagger: `http://localhost:8081/docs` | Contrato
 | Educandos | `GET/POST /educandos/`, `GET/PUT/DELETE /educandos/{cpf}` |
 | Auxiliares | `/responsaveis`, `/responsabilidades`, `/participacoes-projeto`, `/participacoes-atividade` |
 
-`GET /projetos/` também é usada pelo financial-service (lê `id` e `nome`): continua sendo uma lista simples.
+`GET /projetos/` também é usada pelo financial-service (lê `id` e `nome`, perfil `finance`): continua sendo uma lista simples.
 
 ### Motivo obrigatório nas exclusões
 
@@ -200,8 +202,9 @@ não são apagados/recriados; só entram no histórico os vínculos removidos, c
 alterados. Essas remoções fazem parte do PUT do cadastro, sem exigir um motivo de DELETE separado.
 Alterações de presença e de status continuam como `editado`, com valores antes/depois.
 
-As telas atuais da gestão precisam enviar `reason` ao excluir ou desvincular. Este contrato e os
-schemas da consulta em `/docs` permitem adaptar o frontend, que não é alterado por esta implementação.
+As telas da gestão enviam `reason` ao excluir ou desvincular (`remover-*.ts` em
+`services/frontend/src/api/services/gestao`). O contrato está em
+[`docs/api/gestao-rotas.md` §12](../../docs/api/gestao-rotas.md#12-audit-log-audit-log).
 
 ### Consulta de auditoria da gestão
 
@@ -300,10 +303,10 @@ capturadas pelo gatilho, mas não têm autor autenticado sem o contexto da aplic
 
 ### Contrato da listagem e mock de referência
 
-No checkout atual não há mock/tela de auditoria específico da gestão. As referências
-existentes são `services/frontend/src/mocks/handlers/auditoria.ts`,
-`services/frontend/src/mocks/semente.ts` e o contrato financeiro
-`services/frontend/src/api/services/financeiro/contrato.ts`, consultados sem alterações.
+A tela de auditoria da gestão (`services/frontend/src/pages/gestao/auditoria`) consome esta rota;
+não há mock MSW específico da gestão. As referências usadas no desenho do contrato foram
+`services/frontend/src/mocks/handlers/auditoria.ts`, `services/frontend/src/mocks/semente.ts` e o
+contrato financeiro `services/frontend/src/api/services/financeiro/contrato.ts`.
 
 | Contrato do mock financeiro | Contrato da gestão |
 | --- | --- |

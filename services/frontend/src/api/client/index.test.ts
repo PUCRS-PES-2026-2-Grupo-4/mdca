@@ -85,6 +85,15 @@ describe('cliente HTTP', () => {
     expect(erro.corpo).toBe('<html>Bad Gateway</html>')
   })
 
+  it.each(['', '   '])('usa a mensagem padrão quando o erro vem em branco (%j)', async (texto) => {
+    servidor.use(http.get(`${BASE}/teste/erro`, () => HttpResponse.json({ error: texto }, { status: 400 })))
+
+    const erro = await erroDe(api.get('/teste/erro'))
+
+    expect(erro.status).toBe(400)
+    expect(erro.message).toBe('Algo deu errado. Tente de novo.')
+  })
+
   it('falha de rede vira ApiError com status 0', async () => {
     servidor.use(http.get(`${BASE}/teste/fora`, () => HttpResponse.error()))
 

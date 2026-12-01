@@ -14,8 +14,14 @@
   service answers with a redirect that does not survive the proxy.
 - **Reads:** `GET /<resource>/` returns a **plain JSON array**. List items have the same shape as
   `GET /<resource>/{key}`. There is no pagination and no metrics; filters exist only where listed below.
+  The exception is the audit log, `GET /audit-log/search`, which returns an object (§12).
 - **Writes:** `POST /<resource>/` creates (`201` + the item), `PUT /<resource>/{key}` **replaces the whole
-  item** (`200` + the item), `DELETE /<resource>/{key}` removes (`204`).
+  item** (`200` + the item), `DELETE /<resource>/{key}?reason=…` removes (`204`).
+  - `DELETE` **requires a reason**: exactly one `reason` query parameter that is not blank after trimming
+    (`DELETE /educandos/01234567890?reason=Cadastro%20duplicado`). It applies to all nine `DELETE` routes,
+    unlinks included. A `reason` in the body is ignored. See [§12.1](#121-reason-on-delete).
+  - Every write is recorded in the audit log, with the user and the before/after values; it is read with
+    `GET /audit-log/search` ([§12](#12-audit-log-audit-log)).
   - `PUT`: send every field. An omitted optional field becomes `null` and an omitted list becomes `[]`.
   - The key (`id`, `cpf`, `cnpj`) comes from the path; a key in the `PUT` body is ignored.
   - Lists that belong to an item travel **inside its input**: `projetoIds` for people, `responsaveis` for
@@ -34,18 +40,22 @@
 
   | Status | When |
   | ------ | ---- |
-  | 400 | invalid body or query (missing field, wrong type, `dataFim` before `dataInicio`, CPF with the wrong length…) |
+  | 400 | invalid body or query (missing field, wrong type, `dataFim` before `dataInicio`, CPF with the wrong length, a `DELETE` without exactly one non-blank `reason`…) |
+  | 401 | no `Authorization` header, a scheme other than `Bearer`, or an empty token or one with an inner space (refused before the auth-service); or the auth-service rejects the bearer token. Carries `WWW-Authenticate: Bearer`. Spaces at the ends of the token are dropped; the scheme is case-insensitive (`bearer` passes), unlike the financial-service and auth-service, which require `Bearer ` exactly |
+  | 403 | user not `active`, or without the role the route requires (see §9.1) |
   | 404 | item or route not found |
   | 409 | duplicate (CPF already in that role, CNPJ already registered) or conflict (funder with projects) |
   | 422 | the body points to something that does not exist (funder, project), or a rule does not allow it (only educandos of the activity's project take part in it) |
   | 500 | unexpected error; the message is generic and never carries database details |
+  | 503 | the auth-service answers `/me` with a status other than 200 or 401 (auth-service down or an invalid `/me` body is still 500 until #285) |
 
 - **Enum values:**
   project `situacao`: `nao_iniciado | em_andamento | encerrado` (computed, see 1.1);
   funcionário `tipo`: `clt | pj | voluntario`;
   educando `status`: `ativo | inativo`.
 - **Filters** with several values are comma-separated (`tipo=Projeto,Programa`): values of the same filter
-  combine with OR, different filters with AND. Empty filters are ignored.
+  combine with OR, different filters with AND. Empty filters are ignored (except `domain` on
+  `GET /audit-log/search`, see §12.2).
 - **Today** is the server date (used by `situacao`).
 
 ### Vocabulary (frontend ⇄ backend)
@@ -149,7 +159,7 @@ plain array with `id` and `nome`.
 | ----------------- | ------------------------ | --------------------------------------- |
 | "+ Novo projeto"  | `POST /projetos/`        | `ProjetoInput` → `201` + `Projeto`      |
 | Edit              | `PUT /projetos/{id}`     | `ProjetoInput` → `200` + `Projeto`      |
-| Delete            | `DELETE /projetos/{id}`  | → `204`                                 |
+| Delete            | `DELETE /projetos/{id}?reason=…` | → `204`                                 |
 
 ```jsonc
 // ProjetoInput
@@ -197,7 +207,7 @@ No screen of their own yet: the Projetos screen uses the list for its filter and
 | `GET /financiadores/{cnpj}`   | → `Financiador`                                                  |
 | `POST /financiadores/`        | `FinanciadorInput` + `cnpj` → `201`; `409` if the CNPJ exists    |
 | `PUT /financiadores/{cnpj}`   | `FinanciadorInput` → `200`                                       |
-| `DELETE /financiadores/{cnpj}`| → `204`; `409` if projects are linked                            |
+| `DELETE /financiadores/{cnpj}?reason=…`| → `204`; `409` if projects are linked                            |
 
 `FinanciadorInput`: `{ nome, representante, telefone, enderecoCep, enderecoBairro, enderecoNumero }`
 (`nome` required).
@@ -227,7 +237,7 @@ Screen: `atividades`.
 | —                    | `GET /atividades/{id}`       | → `Atividade`                              |
 | "+ Nova atividade"   | `POST /atividades/`          | `AtividadeInput` → `201` + `Atividade`     |
 | Edit                 | `PUT /atividades/{id}`       | `AtividadeInput` → `200` + `Atividade`     |
-| Delete               | `DELETE /atividades/{id}`    | → `204`                                    |
+| Delete               | `DELETE /atividades/{id}?reason=…` | → `204`                                    |
 
 ```jsonc
 // AtividadeInput
@@ -265,7 +275,7 @@ Rules:
 | —                     | `GET /funcionarios/{cpf}`      | → `Funcionario`                                      |
 | "+ Novo funcionário"  | `POST /funcionarios/`          | `FuncionarioInput` + `cpf` → `201` + `Funcionario`   |
 | Edit                  | `PUT /funcionarios/{cpf}`      | `FuncionarioInput` → `200` + `Funcionario`           |
-| Delete                | `DELETE /funcionarios/{cpf}`   | → `204`                                              |
+| Delete                | `DELETE /funcionarios/{cpf}?reason=…` | → `204`                                              |
 
 ```jsonc
 // FuncionarioInput (cpf goes in the POST body or in the PUT path)
@@ -319,7 +329,7 @@ Screen: `educandos`.
 | —                  | `GET /educandos/{cpf}`      | → `Educando`                                     |
 | "+ Novo educando"  | `POST /educandos/`          | `EducandoInput` + `cpf` → `201` + `Educando`     |
 | Edit               | `PUT /educandos/{cpf}`      | `EducandoInput` → `200` + `Educando`             |
-| Delete             | `DELETE /educandos/{cpf}`   | → `204`                                          |
+| Delete             | `DELETE /educandos/{cpf}?reason=…` | → `204`                                          |
 
 ```jsonc
 // EducandoInput (cpf goes in the POST body or in the PUT path)
@@ -380,17 +390,18 @@ with `presenca = false` (absent).
 
 | Resource                    | Routes                                                                                     |
 | --------------------------- | ------------------------------------------------------------------------------------------ |
-| `/responsaveis`             | `GET /`, `GET /{cpf}`, `POST /` (`409` if duplicate), `PATCH /{cpf}` (only the fields sent), `DELETE /{cpf}` |
-| `/responsabilidades`        | `POST /` `{ educandoCpf, responsavelCpf, vinculo }`, `GET /educando/{cpf}`, `DELETE /{educandoCpf}/{responsavelCpf}` |
-| `/participacoes-projeto`    | `POST /` `{ pessoaCpf, projetoId }`, `GET /projeto/{id}`, `DELETE /{cpf}/{projetoId}`       |
-| `/participacoes-atividade`  | `POST /` `{ pessoaCpf, atividadeId, presenca }` (`presenca` default `false`; only educandos of the activity's project, see above), `GET /atividade/{id}`, `PATCH /{cpf}/{atividadeId}?presenca=true`, `DELETE /{cpf}/{atividadeId}` |
+| `/responsaveis`             | `GET /`, `GET /{cpf}`, `POST /` (`409` if duplicate), `PATCH /{cpf}` (only the fields sent), `DELETE /{cpf}?reason=…` |
+| `/responsabilidades`        | `POST /` `{ educandoCpf, responsavelCpf, vinculo }`, `GET /educando/{cpf}`, `DELETE /{educandoCpf}/{responsavelCpf}?reason=…` |
+| `/participacoes-projeto`    | `POST /` `{ pessoaCpf, projetoId }`, `GET /projeto/{id}`, `DELETE /{cpf}/{projetoId}?reason=…` |
+| `/participacoes-atividade`  | `POST /` `{ pessoaCpf, atividadeId, presenca }` (`presenca` default `false`; only educandos of the activity's project, see above), `GET /atividade/{id}`, `PATCH /{cpf}/{atividadeId}?presenca=true`, `DELETE /{cpf}/{atividadeId}?reason=…` |
 
 ---
 
 ## 7. Integration with the financial-service
 
-The `financial-service` shows project names by calling **`GET /projetos/`** (service to service, no
-authentication) and reading `id` and `nome` from each item. That route must keep returning a plain array
+The `financial-service` shows project names by calling **`GET /projetos/`** with the user's bearer token (after #264)
+(an active `management`, `admin` or `finance` user; every other route except `/health` rejects `finance`
+with `403`) and reading `id` and `nome` from each item. That route must keep returning a plain array
 with those two fields; adding fields is safe. The financial side is owned by another team: changes there are
 theirs.
 
@@ -408,19 +419,31 @@ updating this contract first.
 - Lookup routes (`/projetos/lookup?ids=`, `/pessoas/lookup`).
 - Activity participants inside `AtividadeInput` and bulk attendance (`PUT /atividades/{id}/presencas`).
 - Chronic conditions as a list (`doencasCronicas`): the table was dropped; health notes go in `observacoes`.
-- `GET /opcoes` with the valid values of free-text fields; accent-insensitive search.
+- `GET /opcoes` with the valid values of free-text fields; accent-insensitive search on the lists
+  (the audit log's `search` already ignores accents, §12.2).
 
 ## 9. Open decisions
 
-1. **Authentication.** The service has no authentication yet and CORS is open (`*`). Plan: validate the
-   bearer token with the auth-service (as the financial-service does), require the `management` or `admin`
-   role, keep `/health` and `GET /projetos/` open for the financial-service, and restrict CORS. The frontend
-   already sends the token through the shared client.
+1. **Authentication (decided in #272).** No API route is open except `/health` (no bearer after
+   #271); FastAPI's `/docs`, `/redoc` and `/openapi.json` are also served without a token. Every other
+   route, `GET /projetos/` included, validates the bearer token with the auth-service
+   (`GET /api/v1/me`, as the financial-service does) and requires an active `management` or `admin`
+   user; `GET /projetos/` also accepts `finance`. `GET /projetos/` is not left open for the
+   financial-service: after #264 it forwards the user's bearer token (see §7). Errors: see the `401`,
+   `403` and `503` rows in Conventions; with the auth-service down it is still `500` until #285.
+   Still open: CORS is `*`.
 2. **Sensitive data (LGPD).** Educandos are usually minors with health and income data; no field-level
    access control.
 3. **Value domains.** `sexo`, `raca`, `estadoCivil`, `tipo` (project), `vinculo`, `escolaridadeNivel`,
    `tipoMoradia`, `programaTransferencia` are free text; closed lists or `GET /opcoes` are open.
-4. **Soft delete / audit.** Deletes are hard; no `deleted_at` and no audit log.
+4. **Deletes and audit (decided).** Deletes are hard: rows are removed, there is no `deleted_at` and no
+   restore. Every write is audited in the shared `audit_log` table (`domain = 'gestao'`) by database
+   triggers on the ten management tables, in the same transaction as the change, with the user, the
+   action and the before/after values. Every `DELETE` requires a `reason` (missing, blank or repeated →
+   `400`, before anything is deleted), stored on the deleted item's event. The log is read with
+   `GET /audit-log/search`. See [§12](#12-audit-log-audit-log). The log keeps the before values of deleted
+   rows (educando fields such as `observacoes` and `rendaFamiliar` included), so a delete does not erase
+   that data from the database (see item 2). Still open: soft delete / restore.
 5. **Guardian in `pessoa`.** `responsavel` has its own `nome` and `rg`; a guardian who is also staff is
    duplicated.
 
@@ -456,26 +479,138 @@ Files under `src/api/services/gestao/`. Every write invalidates the whole `['ges
 | `projetos/listar-projetos.ts`          | `GET /projetos/`                  |
 | `projetos/criar-projetos.ts`           | `POST /projetos/`                 |
 | `projetos/atualizar-projetos.ts`       | `PUT /projetos/{id}`              |
-| `projetos/remover-projetos.ts`         | `DELETE /projetos/{id}`           |
+| `projetos/remover-projetos.ts`         | `DELETE /projetos/{id}?reason=`   |
 | `projetos/listar-financiadores.ts`     | `GET /financiadores/`             |
 | `atividades/listar-atividades.ts`      | `GET /atividades/`                |
 | `atividades/criar-atividades.ts`       | `POST /atividades/`               |
 | `atividades/atualizar-atividades.ts`   | `PUT /atividades/{id}`            |
-| `atividades/remover-atividades.ts`     | `DELETE /atividades/{id}`         |
+| `atividades/remover-atividades.ts`     | `DELETE /atividades/{id}?reason=` |
 | `equipe/listar-equipe.ts`              | `GET /funcionarios/`              |
 | `equipe/criar-equipe.ts`               | `POST /funcionarios/`             |
 | `equipe/atualizar-equipe.ts`           | `PUT /funcionarios/{cpf}`         |
-| `equipe/remover-equipe.ts`             | `DELETE /funcionarios/{cpf}`      |
+| `equipe/remover-equipe.ts`             | `DELETE /funcionarios/{cpf}?reason=` |
 | `educandos/listar-educandos.ts`        | `GET /educandos/`                 |
 | `educandos/criar-educandos.ts`         | `POST /educandos/`                |
 | `educandos/atualizar-educandos.ts`     | `PUT /educandos/{cpf}`            |
-| `educandos/remover-educandos.ts`       | `DELETE /educandos/{cpf}`         |
+| `educandos/remover-educandos.ts`       | `DELETE /educandos/{cpf}?reason=` |
 | `atividades/listar-participantes.ts`   | `GET /participacoes-atividade/atividade/{id}` |
 | `atividades/adicionar-participante.ts` | `POST /participacoes-atividade/`  |
 | `atividades/marcar-presenca.ts`        | `PATCH /participacoes-atividade/{cpf}/{id}?presenca=` |
-| `atividades/remover-participante.ts`   | `DELETE /participacoes-atividade/{cpf}/{id}` |
+| `atividades/remover-participante.ts`   | `DELETE /participacoes-atividade/{cpf}/{id}?reason=` |
+| `auditoria/buscar-auditoria.tsx`       | `GET /audit-log/search`           |
 
 All gestão screens use these. Visão geral reads the `projetos`, `educandos` and `funcionarios` lists and
 computes its numbers from them (§10). The Educandos and Equipe forms edit only some fields, so the PUT body
 starts from the item as read (`paraEntrada` in `atualizar-educandos.ts` / `atualizar-equipe.ts`) and the
 fields the screen does not show keep their values.
+
+---
+
+## 12. Audit log (`/audit-log`)
+
+Screen: `auditoria` (`/gestao/auditoria`). The log is written by the database, not by a route: the ten
+management tables (`pessoa`, `funcionario`, `educando`, `responsavel`, `financiador`, `projeto`,
+`atividade`, `participacao_pessoa_projeto`, `participacao_pessoa_atividade`, `responsabilidade`) have
+triggers that write one row to the shared `audit_log` table (`domain = 'gestao'`) for each row inserted,
+updated or deleted, in the same transaction as the change: if the write fails, neither the data nor the
+event is kept. The API passes the user (from the bearer token), the target item and, on a `DELETE`, the
+reason to the transaction; the trigger stores them with the before/after values of the audited columns.
+
+- Actions written by the gestão: `criado` (insert), `editado` (update) and `excluido` (delete). The other
+  values of the enum (`cancelado`, `reativado`, `restaurado`, `pago`) come from the financial side and
+  are never written by the gestão; they are accepted in filters and appear in `totals` with `0`.
+- **One event per table row.** Creating an educando writes events for `pessoa`, `educando` and each link;
+  a `DELETE` also writes events for the rows removed or changed with it (participations, guardian links,
+  the `pessoa` when it has no role left, activities left with `projetoId = null`). Those dependent events
+  keep their own plain action and have `reason = null`: only the target item's event carries the reason.
+- The audited columns are listed per table in `models/audit_policy.py`. Today that is every column of
+  the ten tables; a column added later is not audited until a new migration adds it to the triggers.
+  An update that changes no audited column writes no event.
+- Writes made outside the API (SQL, seed) are still logged, without a user (`user.id = null`,
+  `user.name` and `user.email` `""`).
+
+### 12.1 `reason` on `DELETE`
+
+All nine `DELETE` routes (`/projetos/{id}`, `/financiadores/{cnpj}`, `/atividades/{id}`,
+`/funcionarios/{cpf}`, `/educandos/{cpf}`, `/responsaveis/{cpf}`,
+`/responsabilidades/{educandoCpf}/{responsavelCpf}`, `/participacoes-projeto/{cpf}/{projetoId}`,
+`/participacoes-atividade/{cpf}/{atividadeId}`) require the reason as a **query parameter**:
+
+```http
+DELETE /educandos/01234567890?reason=Cadastro%20duplicado
+Authorization: Bearer <accessToken>
+```
+
+- Exactly one `reason`, not blank after trimming; the trimmed text is stored. There is no length limit.
+- Missing, empty, blank (only spaces) or repeated (`?reason=a&reason=b`, even with equal values) → `400`
+  with a message naming `reason`, and nothing is deleted (the check runs before the item is looked up,
+  so it also comes before a `404` or `409`). A `reason` in the JSON body does not count.
+- The token and role are checked first: without a valid token the answer is `401`/`403`/`503`, not `400`
+  (`500` while the auth-service is down, until #285).
+- The frontend sends it as `{ query: { reason: motivo } }` (`remover-*.ts`, §11).
+- Unlinking inside a `PUT` (projects or guardians removed from an item's lists) needs no reason; those
+  events are `excluido` with `reason = null`.
+
+### 12.2 `GET /audit-log/search`
+
+Active `management` or `admin` user (a `finance`-only user gets `403`; see §9.1). Returns only gestão events
+(`domain = 'gestao'`), newest first (by time, then by the log's sequence). It returns an **object**, not a
+plain array, with the same top-level keys as the financial-service's `GET /audit-log/search` (`entries`,
+`count`, `totals`), the same `action` values and the same `totals` rule. The entries differ: there is no
+`transaction`; `entity` carries `label`, `description` and `deleted`; each `changes[]` item carries
+`label`. **No pagination:** all matching events come back in one response. Reading never writes to the log.
+
+| Param        | Example                     | Notes |
+| ------------ | --------------------------- | ----- |
+| `action`     | `criado,excluido`           | comma-separated; any of `criado`, `editado`, `cancelado`, `reativado`, `excluido`, `restaurado`, `pago`; another value → `400` |
+| `from`, `to` | `2026-11-01`                | `yyyy-mm-dd`, inclusive, compared with the event's date in `America/Sao_Paulo`; another format, an invalid date or `from` after `to` → `400` |
+| `search`     | `ana`                       | part of the item's description, type, label or id, or of the user's name or e-mail; case- and accent-insensitive |
+| `entityType` | `educando`                  | **one** exact table name from the list above; another value, including a comma-separated list → `400` (see #319) |
+| `entityId`   | `01234567890`, `01234567890:3` | exact text as stored: digits-only CPF/CNPJ, numeric id, or the key parts joined with `:` for links (`educandoCpf:responsavelCpf`, `pessoaCpf:projetoId`, `pessoaCpf:atividadeId`). A masked CPF does not match |
+| `domain`     | `gestao`                    | optional; any other value or an empty one (`?domain=`) → `400`, even repeated alongside `gestao` |
+
+Filters combine with AND; empty filters are ignored, except `domain` (`?domain=` → `400`). A repeated key
+is not refused: for `action`, `from`, `to`, `search`, `entityType` and `entityId` only the **last** value
+counts (`?action=criado&action=excluido` filters `excluido` only); list several actions with commas.
+`domain` checks every occurrence (and `reason` on `DELETE` refuses repeats, §12.1).
+
+```jsonc
+// AuditSearchResponse
+{
+  "entries": [
+    {
+      "id": 14,                                  // the log's sequence number
+      "at": "2026-11-22T10:30:00-03:00",         // America/Sao_Paulo, whole seconds
+      "user": { "id": 7, "name": "gestao", "email": "gestao@mdca.org" },  // without a user: id null, name and email ""
+      "action": "excluido",
+      "entity": {
+        "domain": "gestao",
+        "type": "educando",                      // table name
+        "label": "Educando",                     // type in Portuguese
+        "id": "01234567890",                     // text; links use "a:b"
+        "description": "Ana Souza",              // name/title recorded with the event
+        "deleted": true                          // the item's latest event, in any period, is a delete
+      },
+      "reason": "Cadastro duplicado",            // null except on the deleted item's event
+      "changes": [
+        { "field": "cpf", "label": "CPF", "from": "01234567890", "to": null },
+        { "field": "status", "label": "Situação", "from": "ativo", "to": null }
+        // … one item per filled field
+      ]
+    }
+  ],
+  "count": 1,                                     // entries.length
+  "totals": { "criado": 0, "editado": 0, "cancelado": 0, "reativado": 0, "excluido": 1, "restaurado": 0, "pago": 0 }
+}
+```
+
+- `changes` lists the audited fields whose value differs between before and after, sorted by field name:
+  on `criado` each filled field goes from `null`, on `excluido` each filled field goes to `null`. `field` is the column
+  name (snake_case, not camelCase), `label` is its Portuguese name, and `from`/`to` are the stored values
+  as text, or `null` for an empty value: numbers and money as written (`"1850.50"`), booleans `"true"` /
+  `"false"`, dates `yyyy-mm-dd`, and `data_hora` as `yyyy-mm-ddThh:mm:ss` in UTC **without** `Z` (unlike
+  `dataHora` in Conventions). `editado` events with no visible change are left out of `entries` and `totals`.
+- `totals` has every action, with the counts after all filters **except** `action`, so the screen can
+  show the count of each action next to its filter.
+- Errors: `400` (filters above), `401`/`403`/`503` (token and role, see Conventions; `500` while the
+  auth-service is down, until #285), `500` (the message never carries database details).

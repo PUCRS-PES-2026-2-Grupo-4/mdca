@@ -122,9 +122,9 @@ type exportRequest struct {
 // @Produce application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
 // @Param body body ExportInput true "Filtros, colunas e formato"
 // @Success 200 {file} file "Arquivo do relatório (Content-Disposition: attachment)"
-// @Failure 400 {object} ErrorResponse
-// @Failure 422 {object} ErrorResponse
-// @Failure 500 {object} ErrorResponse
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 422 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
 // @Router /api/v1/transactions/export [post]
 func (h *Handler) export(c *gin.Context) {
 	req, ok := readExportInput(c)

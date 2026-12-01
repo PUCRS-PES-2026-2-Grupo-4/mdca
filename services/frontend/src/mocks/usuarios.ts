@@ -12,15 +12,22 @@ export const SENHA_DO_MOCK = 'mdca1234'
 
 const CRIADO_EM = '2026-08-01T12:00:00Z'
 
+/** Mensagem do auth-service para login ou refresh de quem não está `active`. */
+export const MENSAGEM_USUARIO_INATIVO = 'Usuário inativo ou bloqueado.'
+
 function semente(): UsuarioDoMock[] {
-  return [
-    { id: 1, username: 'admin', email: 'admin@mdca.org', roles: ['admin'] },
-    { id: 2, username: 'financeiro', email: 'financeiro@mdca.org', roles: ['finance'] },
-    { id: 3, username: 'projetos', email: 'projetos@mdca.org', roles: ['management'] },
-  ].map((usuario) => ({
-    ...usuario,
-    roles: usuario.roles as UserDto['roles'],
+  return (
+    [
+      { id: 1, username: 'admin', email: 'admin@mdca.org', roles: ['admin'] },
+      { id: 2, username: 'financeiro', email: 'financeiro@mdca.org', roles: ['finance'] },
+      { id: 3, username: 'projetos', email: 'projetos@mdca.org', roles: ['management'] },
+      // Não conseguem entrar nem renovar a sessão: o auth-service responde 401.
+      { id: 4, username: 'inativo', email: 'inativo@mdca.org', roles: ['finance'], status: 'inactive' },
+      { id: 5, username: 'banido', email: 'banido@mdca.org', roles: ['management'], status: 'banned' },
+    ] satisfies (Pick<UserDto, 'id' | 'username' | 'email' | 'roles'> & { status?: UserDto['status'] })[]
+  ).map((usuario) => ({
     status: 'active',
+    ...usuario,
     created_at: CRIADO_EM,
     updated_at: CRIADO_EM,
     senha: SENHA_DO_MOCK,
@@ -37,6 +44,8 @@ export type ConteudoDoToken = {
   type: TipoDeToken
   /** Vencimento, em segundos desde 1970 (como no JWT). */
   exp: number
+  /** Número de série dos tokens do mock (crescente); tokens de fora não têm. */
+  jti?: number
 }
 
 const VALIDADE_EM_SEGUNDOS: Record<TipoDeToken, number> = {
@@ -46,6 +55,9 @@ const VALIDADE_EM_SEGUNDOS: Record<TipoDeToken, number> = {
 
 /** Refresh tokens que passaram pelo logout. */
 const revogados = new Set<string>()
+
+/** Por usuário: refresh tokens com `jti` até este valor não valem (a senha foi redefinida). */
+const sessoesEncerradasAte = new Map<number, number>()
 
 let sequencia = 0
 
@@ -77,11 +89,11 @@ export function lerToken(token: string): ConteudoDoToken | null {
     const conteudo: unknown = JSON.parse(deBase64Url(token.split('.')[1] ?? ''))
     if (typeof conteudo !== 'object' || conteudo === null) return null
 
-    const { sub, type, exp } = conteudo as Record<string, unknown>
+    const { sub, type, exp, jti } = conteudo as Record<string, unknown>
     if (typeof sub !== 'string' || typeof exp !== 'number') return null
     if (type !== 'access' && type !== 'refresh') return null
 
-    return { sub, type, exp }
+    return { sub, type, exp, ...(typeof jti === 'number' && { jti }) }
   } catch {
     return null
   }
@@ -93,6 +105,7 @@ export function tokenValido(token: string, tipo: TipoDeToken): ConteudoDoToken |
   if (!conteudo || conteudo.type !== tipo) return null
   if (conteudo.exp <= agoraEmSegundos()) return null
   if (tipo === 'refresh' && revogados.has(token)) return null
+  if (tipo === 'refresh' && (conteudo.jti ?? 0) <= (sessoesEncerradasAte.get(Number(conteudo.sub)) ?? 0)) return null
 
   return conteudo
 }
@@ -112,6 +125,26 @@ export function buscarUsuarioPorCredenciais(email: string, senha: string): UserD
   const usuario = USUARIOS.find((item) => item.email === email.trim().toLowerCase() && item.senha === senha)
 
   return usuario ? semSenha(usuario) : null
+}
+
+/** Usuário pelo e-mail, sem olhar a senha (recuperação de senha). */
+export function buscarUsuarioPorEmail(email: string): UserDto | null {
+  const usuario = USUARIOS.find((item) => item.email === email.trim().toLowerCase())
+
+  return usuario ? semSenha(usuario) : null
+}
+
+/**
+ * Troca a senha de um usuário (fim da recuperação de senha) e, como o auth-service, encerra as
+ * sessões dele: os refresh tokens já emitidos deixam de valer. Volta à da semente em `reiniciarSessoes`.
+ */
+export function definirSenha(email: string, senha: string): boolean {
+  const usuario = USUARIOS.find((item) => item.email === email.trim().toLowerCase())
+  if (!usuario) return false
+
+  usuario.senha = senha
+  sessoesEncerradasAte.set(usuario.id, sequencia)
+  return true
 }
 
 export function buscarUsuarioPorId(id: number): UserDto | null {
@@ -153,20 +186,28 @@ export function cadastrarUsuario(dados: Pick<UserDto, 'username' | 'email' | 'ro
   return semSenha(usuario)
 }
 
-/** Troca status ou senha; devolve o usuário atualizado ou `null` se o id não existe. */
+/**
+ * Troca status ou senha; devolve o usuário atualizado ou `null` se o id não existe. Com
+ * `encerrarSessoes`, os refresh tokens já emitidos para ele deixam de valer (senha trocada
+ * pelo admin para outro usuário, como no auth-service).
+ */
 export function atualizarUsuario(
   id: number,
   mudancas: Partial<Pick<UsuarioDoMock, 'status' | 'senha'>>,
+  encerrarSessoes = false,
 ): UserDto | null {
   const usuario = USUARIOS.find((item) => item.id === id)
   if (!usuario) return null
 
   Object.assign(usuario, mudancas, { updated_at: new Date().toISOString() })
+  if (encerrarSessoes) sessoesEncerradasAte.set(usuario.id, sequencia)
 
   return semSenha(usuario)
 }
 
+/** Esquece os logouts e as sessões encerradas e volta à semente (senhas, status e cadastros). */
 export function reiniciarSessoes(): void {
   revogados.clear()
+  sessoesEncerradasAte.clear()
   USUARIOS = semente()
 }

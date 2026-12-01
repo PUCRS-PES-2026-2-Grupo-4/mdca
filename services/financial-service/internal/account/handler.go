@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -224,6 +225,12 @@ func (handler *Handler) delete(context *gin.Context) {
 }
 
 // listLookups is the flat {id, name} lookup of every account (form selects).
+// @Summary Lista todas as contas (id e nome)
+// @Tags accounts
+// @Produce json
+// @Success 200 {array} finance.LookupDTO
+// @Failure 500 {object} ErrorResponse
+// @Router /api/v1/accounts [get]
 func (handler *Handler) listLookups(context *gin.Context) {
 	accounts, err := handler.store.ListAll(context.Request.Context())
 	if err != nil {
@@ -265,10 +272,12 @@ func validateOptionalFields(values []string, present ...bool) error {
 		if !present[index] {
 			continue
 		}
-		if strings.TrimSpace(value) == "" {
+		// The value is stored trimmed in a VARCHAR(n), which counts characters.
+		value = strings.TrimSpace(value)
+		if value == "" {
 			return fmt.Errorf("%s is required", names[index])
 		}
-		if len(value) > limits[index] {
+		if utf8.RuneCountInString(value) > limits[index] {
 			return fmt.Errorf("%s exceeds maximum length of %d", names[index], limits[index])
 		}
 	}

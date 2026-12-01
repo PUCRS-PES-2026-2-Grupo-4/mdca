@@ -1,11 +1,13 @@
 """Real PostgreSQL checks in disposable schemas; opt in with MANAGEMENT_TEST_DATABASE_URL."""
 
+import asyncio
 import os
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import psycopg
@@ -15,7 +17,7 @@ from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from management_service.core import auth
+from management_service.api.autenticacao import auth_service
 from management_service.db import connection
 from management_service.main import app
 from management_service.models.audit_policy import AUDIT_POLICIES
@@ -28,11 +30,11 @@ GUARDIAN = "00987654321"
 DatabaseAPI = tuple[TestClient, psycopg.Connection[dict[str, Any]]]
 
 
-def _user(identifier: int = 7) -> auth.User:
-    return auth.User(
-        id=identifier, username=f"gestao-{identifier}", email=f"gestao-{identifier}@mdca.org",
-        roles=["management"], status="active",
-    )
+def _user(identifier: int = 7) -> dict[str, Any]:
+    return {
+        "id": identifier, "username": f"gestao-{identifier}", "email": f"gestao-{identifier}@mdca.org",
+        "roles": ["management"], "status": "active",
+    }
 
 
 @pytest.fixture
@@ -58,7 +60,7 @@ def database_api(monkeypatch: pytest.MonkeyPatch) -> Generator[DatabaseAPI, None
             )
             pool.wait(timeout=10)
             monkeypatch.setattr(connection, "_pool", pool)
-            monkeypatch.setattr(auth, "verify", lambda _: _user())
+            monkeypatch.setattr(auth_service, "validate_token", AsyncMock(return_value=_user()))
             with TestClient(app, headers={"Authorization": "Bearer integration"}) as client:
                 yield client, conn
         finally:
@@ -244,11 +246,12 @@ def test_requisicoes_concorrentes_e_pool_nao_misturam_autores(
     client, conn = database_api
     barrier = Barrier(2)
 
-    def verify(header: str) -> auth.User:
-        barrier.wait(timeout=10)
-        return _user(int(header.removeprefix("Bearer ")))
+    async def validate(token: str) -> dict[str, Any]:
+        # Both requests share the TestClient event loop: wait off it.
+        await asyncio.to_thread(barrier.wait, 10)
+        return _user(int(token))
 
-    monkeypatch.setattr(auth, "verify", verify)
+    monkeypatch.setattr(auth_service, "validate_token", validate)
 
     def create(identifier: int, cpf: str) -> None:
         result = client.post("/funcionarios/", json={"cpf": cpf, "nome": f"Pessoa {identifier}"},

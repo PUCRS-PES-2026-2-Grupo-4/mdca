@@ -22,6 +22,17 @@ const TIPOS = ['entrada', 'saida', 'planejado']
 const FREQUENCIAS = ['mensal', 'quinzenal', 'semanal']
 const VALOR = /^\d{1,12}(\.\d{1,2})?$/
 const DATA = /^\d{4}-\d{2}-\d{2}$/
+/** Tamanhos das colunas `VARCHAR(n)` do financial-service (`description`, `partners.name`). */
+const MAXIMO_DESCRICAO = 200
+const MAXIMO_NOME_DE_PARCEIRO = 120
+
+/**
+ * Conta caracteres como o Postgres conta num `VARCHAR(n)`: por code point. `.length` conta
+ * unidades UTF-16, e um emoji fora do BMP valeria 2.
+ */
+function caracteres(texto: string): number {
+  return [...texto].length
+}
 
 function dataValida(valor: unknown): valor is string {
   return typeof valor === 'string' && DATA.test(valor) && !Number.isNaN(new Date(`${valor}T00:00:00Z`).getTime())
@@ -74,6 +85,9 @@ export function validarTransactionInput(entrada: unknown): Omit<LinhaTransacao, 
 
   if (typeof corpo.description !== 'string' || !corpo.description.trim()) {
     throw new EntradaInvalida(400, 'description é obrigatória.')
+  }
+  if (caracteres(corpo.description.trim()) > MAXIMO_DESCRICAO) {
+    throw new EntradaInvalida(400, `description muito longa: máximo ${MAXIMO_DESCRICAO} caracteres.`)
   }
   if (typeof corpo.type !== 'string' || !TIPOS.includes(corpo.type)) {
     throw new EntradaInvalida(400, `type inválido. Use ${TIPOS.join(', ')}.`)
@@ -161,6 +175,9 @@ export function validarPartnerInput(entrada: unknown): { name: string } {
 
   const name = typeof corpo.name === 'string' ? corpo.name.trim() : ''
   if (!name) throw new EntradaInvalida(400, 'o nome do parceiro é obrigatório')
+  if (caracteres(name) > MAXIMO_NOME_DE_PARCEIRO) {
+    throw new EntradaInvalida(400, `name muito longo: máximo ${MAXIMO_NOME_DE_PARCEIRO} caracteres.`)
+  }
 
   return { name }
 }
