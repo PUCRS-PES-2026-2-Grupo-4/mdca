@@ -290,7 +290,7 @@ Os serviços sobem públicos (`--allow-unauthenticated`), porque a aplicação f
    npx wrangler login
    npx wrangler pages project create mdca --production-branch main
    ```
-2. URLs dos serviços: são as variables `AUTH_API_URL`, `GESTAO_API_URL` e `FINANCEIRO_API_URL` do GitHub (etapa 3.6). O CI/CD grava as três em `dist/config.js` antes do `wrangler pages deploy`. Use a URL determinística do Cloud Run, `https://<serviço>-<PROJECT_NUMBER>.<REGION>.run.app`:
+2. URLs dos serviços: são as variables `AUTH_API_URL`, `GESTAO_API_URL` e `FINANCEIRO_API_URL` do GitHub (etapa 3.6). O CI/CD grava as URLs em `dist/config.js` antes do `wrangler pages deploy`. Quando o job `deploy-backend` roda na mesma execução, as URLs dele valem; quando não roda, valem as três variables. Use a URL determinística do Cloud Run, `https://<serviço>-<PROJECT_NUMBER>.<REGION>.run.app`:
 
    | Variable | Valor |
    |---|---|

@@ -199,18 +199,15 @@ jobs:
       - name: Build
         run: npm run build
         working-directory: services/frontend
-        env:
-          FINANCEIRO_API_URL: ${{ needs.deploy-backend.outputs.financial-url || vars.FINANCEIRO_API_URL }}
-          GESTAO_API_URL: ${{ needs.deploy-backend.outputs.management-url || vars.GESTAO_API_URL }}
-          AUTH_API_URL: ${{ needs.deploy-backend.outputs.auth-url || vars.AUTH_API_URL }}
 
       # The browser calls each Cloud Run service directly: the URLs go in dist/config.js.
       - name: Write runtime config
         working-directory: services/frontend
         env:
-          AUTH_API_URL: ${{ vars.AUTH_API_URL }}
-          GESTAO_API_URL: ${{ vars.GESTAO_API_URL }}
-          FINANCEIRO_API_URL: ${{ vars.FINANCEIRO_API_URL }}
+          # URLs from this run's backend deploy; the repository variables cover a skipped deploy.
+          AUTH_API_URL: ${{ needs.deploy-backend.outputs.auth-url || vars.AUTH_API_URL }}
+          GESTAO_API_URL: ${{ needs.deploy-backend.outputs.management-url || vars.GESTAO_API_URL }}
+          FINANCEIRO_API_URL: ${{ needs.deploy-backend.outputs.financial-url || vars.FINANCEIRO_API_URL }}
         run: |
           : "${AUTH_API_URL:?set the AUTH_API_URL repository variable}"
           : "${GESTAO_API_URL:?set the GESTAO_API_URL repository variable}"
