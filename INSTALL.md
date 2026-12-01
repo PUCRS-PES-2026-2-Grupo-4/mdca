@@ -6,7 +6,7 @@ Três formas de rodar o MDCA:
 |---|---|---|---|---|
 | [Local (desenvolvimento)](#1-ambiente-local-de-desenvolvimento) | `vite preview` (Docker) | Docker Compose | Postgres no Compose | RustFS no Compose |
 | [Servidor único](#2-produção-em-servidor-único) | `vite preview` atrás do Caddy | Docker Compose | Postgres no Compose | RustFS no Compose |
-| [Nuvem](#3-produção-em-nuvem-cloudflare--cloud-run--neon) | Cloudflare Pages + Pages Function | Google Cloud Run (imagens no Artifact Registry) | Neon, um banco por serviço | Cloudflare R2 (ou outro S3) |
+| [Nuvem](#3-produção-em-nuvem-cloudflare--cloud-run--neon) | Cloudflare Pages (estáticos + `config.js`) | Google Cloud Run (imagens no Artifact Registry) | Neon, um banco por serviço | Cloudflare R2 (ou outro S3) |
 
 | Serviço | Porta | Stack | Comando de migração |
 |---|---|---|---|
@@ -15,7 +15,7 @@ Três formas de rodar o MDCA:
 | `financial-service` | 8080 | Go | `/app/financial-migrate up` |
 | `frontend` | 3000 | React/Vite | — |
 
-O front chama `/api/auth/*`, `/api/gestao/*` e `/api/financeiro/*`. Um proxy repassa cada prefixo ao serviço certo: o Vite no Compose, a Pages Function (`services/frontend/functions/api/[[path]].ts`) na nuvem.
+No Compose, o front chama `/api/auth/*`, `/api/gestao/*` e `/api/financeiro/*`, e o proxy do Vite repassa cada prefixo ao serviço certo. Na nuvem, o navegador chama cada serviço do Cloud Run direto, nas URLs de `config.js` (etapa 3.5), e os serviços respondem com CORS.
 
 ---
 
@@ -290,15 +290,15 @@ Os serviços sobem públicos (`--allow-unauthenticated`), porque a aplicação f
    npx wrangler login
    npx wrangler pages project create mdca --production-branch main
    ```
-2. **Workers & Pages → mdca → Settings → Variables and Secrets** (ambiente *Production*). Use a URL determinística do Cloud Run, `https://<serviço>-<PROJECT_NUMBER>.<REGION>.run.app`:
+2. URLs dos serviços: são as variables `AUTH_API_URL`, `GESTAO_API_URL` e `FINANCEIRO_API_URL` do GitHub (etapa 3.6). O CI/CD grava as URLs em `dist/config.js` antes do `wrangler pages deploy`. Quando o job `deploy-backend` roda na mesma execução, as URLs dele valem; quando não roda, valem as três variables. Use a URL determinística do Cloud Run, `https://<serviço>-<PROJECT_NUMBER>.<REGION>.run.app`:
 
-   | Variável | Valor |
+   | Variable | Valor |
    |---|---|
    | `AUTH_API_URL` | `https://auth-service-<PROJECT_NUMBER>.southamerica-east1.run.app` |
    | `GESTAO_API_URL` | `https://management-service-<PROJECT_NUMBER>.southamerica-east1.run.app` |
    | `FINANCEIRO_API_URL` | `https://financial-service-<PROJECT_NUMBER>.southamerica-east1.run.app` |
 
-   Depois do primeiro deploy do back, confira com `gcloud run services list --format='value(URL)'`. Uma mudança nessas variáveis só vale a partir do próximo deploy do Pages (**Deployments → Retry deployment**).
+   Depois do primeiro deploy do back, confira com `gcloud run services list --format='value(URL)'`. Uma mudança nessas variables só vale a partir do próximo deploy do front: rode de novo o job `deploy-frontend` (**Actions → CI/CD → Re-run jobs**).
 3. **My Profile → API Tokens → Create Token → Custom token**: permissão *Account → Cloudflare Pages → Edit*.
 
 | Secret 🔑 | Valor |
@@ -307,7 +307,7 @@ Os serviços sobem públicos (`--allow-unauthenticated`), porque a aplicação f
 | `CLOUDFLARE_ACCOUNT_ID` | Account ID (lateral direita do dashboard) |
 | `CLOUDFLARE_PROJECT_NAME` | `mdca` |
 
-O build do front não precisa de variável. `services/frontend/.env.production` já desliga o mock, e o padrão `VITE_API_URL=/api` aponta para a Pages Function.
+O build do front não precisa de variável. `services/frontend/.env.production` já desliga o mock, e o mesmo `dist` serve qualquer ambiente: só o `config.js` muda.
 
 ### 3.6 Secrets e variables do GitHub
 
@@ -353,6 +353,9 @@ gh variable set GCP_REGION --body southamerica-east1
 |---|---|
 | `GCP_PROJECT_ID` | `mdca-prod` |
 | `GCP_REGION` | `southamerica-east1` |
+| `AUTH_API_URL` | `https://auth-service-<PROJECT_NUMBER>.southamerica-east1.run.app` (3.5) |
+| `GESTAO_API_URL` | `https://management-service-<PROJECT_NUMBER>.southamerica-east1.run.app` (3.5) |
+| `FINANCEIRO_API_URL` | `https://financial-service-<PROJECT_NUMBER>.southamerica-east1.run.app` (3.5) |
 
 ### 3.7 Primeiro deploy
 
@@ -407,7 +410,7 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 | financial | `S3_PUBLIC_ENDPOINT` | Não | host dos links de download, quando diferente de `S3_ENDPOINT` |
 | financial | `ATTACHMENT_CLEANUP_INTERVAL` | Não | `5m` |
 | financial | `GIN_MODE` | Não | `debug`; use `release` |
-| Pages Function | `AUTH_API_URL` / `GESTAO_API_URL` / `FINANCEIRO_API_URL` | Sim | URLs do Cloud Run, sem caminho |
+| front (`config.js`, via variables do GitHub) | `AUTH_API_URL` / `GESTAO_API_URL` / `FINANCEIRO_API_URL` | Sim | URLs do Cloud Run, sem caminho |
 
 ---
 
@@ -417,8 +420,8 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 |---|---|---|
 | auth ou financial não sobe; o log cita `channel_binding` | Parâmetro da string do Neon que o driver Go não trata | Remova `&channel_binding=require` do secret |
 | financial: `prepare attachments bucket: ... AccessDenied` | Token do R2 sem acesso ao bucket | Recrie o token restrito ao bucket certo; se persistir, use *Admin Read & Write* |
-| Front responde `500` com `{"error": ...}` em `/api/*` | Variável da Pages Function ausente | Etapa 3.5, passo 2, e *Retry deployment* |
-| Front carrega, mas o login falha com `404` | URL do Cloud Run errada na Pages Function | Compare com `gcloud run services list` |
+| `deploy-frontend` falha em *Write runtime config* | Variable `*_API_URL` ausente no GitHub | Etapa 3.6 |
+| Front carrega, mas o login falha (`404` ou erro de CORS no console) | URL do Cloud Run errada em `config.js` | Compare `https://<front>/config.js` com `gcloud run services list` |
 | Deploy Backend: `denied` no `docker push` | Repositório `mdca` ausente, ou falta `roles/artifactregistry.writer` | Etapa 3.4 |
 | `wrangler pages deploy`: projeto não encontrado | Projeto do Pages não criado | Etapa 3.5, passo 1 |
 | PR de release sem checks | Secret `RELEASE_PLEASE_TOKEN` ausente | Etapa 3.6 |

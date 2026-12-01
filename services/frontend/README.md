@@ -133,8 +133,9 @@ diretamente**: eles usam as funções de `api/services` (normalmente via TanStac
 
 Implementação do **serviço HTTP compartilhado**. É o único lugar que conhece:
 
-- a URL base da API (`import.meta.env.VITE_API_URL`; sem ela usa `/api`, que em
-  desenvolvimento é o proxy do Vite para os serviços);
+- a URL de cada serviço (`window.__MDCA_CONFIG__`, de `public/config.js`, que o deploy do
+  Pages preenche); sem ela usa `import.meta.env.VITE_API_URL` ou `/api`, que em
+  desenvolvimento é o proxy do Vite para os serviços;
 - headers padrão (`Content-Type`, token de autenticação);
 - tratamento de erros HTTP e parse das respostas.
 

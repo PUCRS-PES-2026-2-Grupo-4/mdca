@@ -2,9 +2,10 @@
  * Cliente HTTP compartilhado: o único lugar que conhece a URL base, os headers
  * padrão e o tratamento de erro. Os services de `api/services` só chamam `api.*`.
  *
- * A base padrão é `/api`: em desenvolvimento o Vite encaminha `/api/financeiro` e
- * `/api/gestao` para os serviços (veja `vite.config.ts`). Para apontar para outro
- * endereço, defina `VITE_API_URL`.
+ * Em produção, o navegador chama cada serviço direto, na URL que o CI grava em `config.js`
+ * (veja `public/config.js`). Sem a URL do serviço, a base é `/api`: em desenvolvimento o Vite
+ * encaminha `/api/<serviço>` para os serviços (veja `vite.config.ts`). Para trocar essa base,
+ * defina `VITE_API_URL`.
  *
  * Com sessão aberta (`sessao.ts`), toda requisição leva o access token. Se o servidor
  * responder 401, o cliente troca o refresh token por um access token novo e repete a
@@ -14,6 +15,23 @@
 import { encerrarSessao, gravarSessao, lerSessao } from './sessao.ts'
 
 const URL_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
+
+/** Primeiro segmento do caminho → variável de `config.js` e prefixo das rotas no serviço (como no `vite.config.ts`). */
+const SERVICOS = {
+  auth: { variavel: 'AUTH_API_URL', prefixo: '/api/v1' },
+  financeiro: { variavel: 'FINANCEIRO_API_URL', prefixo: '/api/v1' },
+  gestao: { variavel: 'GESTAO_API_URL', prefixo: '' },
+} as const
+
+/** `/auth/login` → `<AUTH_API_URL>/api/v1/login`; sem a URL do serviço, `<URL_BASE>/auth/login`. */
+function urlDoCaminho(caminho: string): string {
+  const [, servico = '', resto = ''] = /^\/([^/]+)(.*)$/.exec(caminho) ?? []
+  // hasOwn: `/constructor` não pode casar com o protótipo de SERVICOS.
+  const rota = Object.hasOwn(SERVICOS, servico) ? SERVICOS[servico as keyof typeof SERVICOS] : undefined
+  const base = rota && globalThis.__MDCA_CONFIG__?.[rota.variavel]?.replace(/\/+$/, '')
+
+  return base ? `${base}${rota.prefixo}${resto}` : `${URL_BASE}${caminho}`
+}
 
 const MENSAGEM_PADRAO = 'Algo deu errado. Tente de novo.'
 const MENSAGEM_SEM_CONEXAO = 'Não foi possível falar com o servidor.'
@@ -80,7 +98,7 @@ function montarUrl(caminho: string, query?: Query): string {
 
   const texto = parametros.toString()
 
-  return `${URL_BASE}${caminho}${texto ? `?${texto}` : ''}`
+  return `${urlDoCaminho(caminho)}${texto ? `?${texto}` : ''}`
 }
 
 /** O backend responde erro como `{ "error": "mensagem" }`. */

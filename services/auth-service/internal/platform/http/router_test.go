@@ -47,3 +47,39 @@ func TestNewRouterWiresPasswordResetAndSettings(t *testing.T) {
 	// Nothing is being sent: waiting returns at once.
 	waitBackground()
 }
+
+// The front on Cloudflare Pages calls this service from another origin: the
+// preflight of an authenticated route must pass without a token.
+func TestNewRouterAllowsCrossOrigin(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := database.Open("postgres://nobody@127.0.0.1:1/none?sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	handler, _, err := NewRouter(config.Config{JWTSecret: "secret", MailDriver: config.MailDriverLog}, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	preflight := httptest.NewRequest(http.MethodOptions, "/api/v1/settings/smtp", nil)
+	preflight.Header.Set("Origin", "https://mdca.pages.dev")
+	preflight.Header.Set("Access-Control-Request-Method", http.MethodPut)
+	preflight.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, preflight)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("preflight: got %d, want %d", rec.Code, http.StatusNoContent)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Headers"); got != "Authorization, Content-Type" {
+		t.Errorf("Access-Control-Allow-Headers: got %q", got)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/health", nil)
+	request.Header.Set("Origin", "https://mdca.pages.dev")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, request)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("Access-Control-Allow-Origin: got %q, want *", got)
+	}
+}

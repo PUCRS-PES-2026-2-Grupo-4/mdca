@@ -1,8 +1,9 @@
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { armarFalha } from '../../mocks/falhas.ts'
 import { servidor } from '../../mocks/node.ts'
-import { api, ApiError, mensagemDeErro } from './index.ts'
+import { api, ApiError, mensagemDeErro, urlDaApi } from './index.ts'
+import { gravarSessao, lerSessao } from './sessao.ts'
 
 const BASE = 'http://localhost/api'
 
@@ -165,5 +166,49 @@ describe('cliente HTTP', () => {
   it('mensagemDeErro cai no padrão para o que não é ApiError', () => {
     expect(mensagemDeErro(new Error('detalhe interno'))).toBe('Algo deu errado. Tente de novo.')
     expect(mensagemDeErro(undefined, 'Não foi possível salvar.')).toBe('Não foi possível salvar.')
+  })
+})
+
+describe('URLs dos serviços em config.js', () => {
+  afterEach(() => {
+    delete globalThis.__MDCA_CONFIG__
+  })
+
+  it('manda cada serviço à sua URL, com o prefixo de rotas dele', () => {
+    globalThis.__MDCA_CONFIG__ = {
+      AUTH_API_URL: 'https://auth.exemplo',
+      FINANCEIRO_API_URL: 'https://financeiro.exemplo/',
+      GESTAO_API_URL: 'https://gestao.exemplo',
+    }
+
+    expect(urlDaApi('/auth/login')).toBe('https://auth.exemplo/api/v1/login')
+    expect(urlDaApi('/financeiro/transactions/search', { page: 2 })).toBe(
+      'https://financeiro.exemplo/api/v1/transactions/search?page=2',
+    )
+    expect(urlDaApi('/gestao/projetos/')).toBe('https://gestao.exemplo/projetos/')
+  })
+
+  it('sem a URL do serviço, usa a base padrão (o proxy)', () => {
+    globalThis.__MDCA_CONFIG__ = { AUTH_API_URL: 'https://auth.exemplo', GESTAO_API_URL: '' }
+
+    expect(urlDaApi('/gestao/projetos/')).toBe(`${BASE}/gestao/projetos/`)
+    expect(urlDaApi('/financeiro/categories')).toBe(`${BASE}/financeiro/categories`)
+    // `constructor` não pode casar com o protótipo do mapa de serviços.
+    expect(urlDaApi('/constructor/x')).toBe(`${BASE}/constructor/x`)
+  })
+
+  it('a renovação da sessão também vai à URL do auth-service', async () => {
+    globalThis.__MDCA_CONFIG__ = { AUTH_API_URL: 'https://auth.exemplo' }
+    gravarSessao({ accessToken: 'velho', refreshToken: 'r1' })
+    let tentativas = 0
+    servidor.use(
+      http.get(`${BASE}/teste/protegido`, () =>
+        ++tentativas === 1 ? new HttpResponse(null, { status: 401 }) : HttpResponse.json({ ok: true }),
+      ),
+      http.post('https://auth.exemplo/api/v1/refresh', () => HttpResponse.json({ access_token: 'novo' })),
+    )
+
+    await expect(api.get('/teste/protegido')).resolves.toEqual({ ok: true })
+    expect(lerSessao()?.accessToken).toBe('novo')
   })
 })

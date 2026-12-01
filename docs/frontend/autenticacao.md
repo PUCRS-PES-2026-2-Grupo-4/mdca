@@ -97,8 +97,8 @@ seção 8.
 
 ## 3. Configuração do proxy (obrigatória em dev)
 
-O `auth-service` **não tem CORS configurado**. Assim como nos outros serviços, o navegador
-fala só com o Vite, que repassa a chamada. Adicione em `services/frontend/vite.config.ts`,
+Em dev, assim como nos outros serviços, o navegador fala só com o Vite, que repassa a chamada.
+Em produção, o navegador chama o serviço direto, na URL de `config.js` (`INSTALL.md`, etapa 3.5). Adicione em `services/frontend/vite.config.ts`,
 seguindo o padrão de `/api/financeiro`:
 
 ```ts

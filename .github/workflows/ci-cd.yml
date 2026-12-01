@@ -169,8 +169,17 @@ jobs:
   # 5. Deploy frontend to Cloudflare Pages
   # ─────────────────────────────────────────────
   deploy-frontend:
-    needs: release-please
-    if: needs.release-please.outputs.frontend--release_created == 'true'
+    needs: 
+      -  release-please
+      -  deploy-backend
+    if: >-
+      always() &&
+      needs.release-please.result == 'success' &&
+      needs.release-please.outputs.frontend--release_created == 'true' &&
+      (
+        needs.deploy-backend.result == 'success' ||
+        needs.deploy-backend.result == 'skipped'
+      )
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -190,6 +199,24 @@ jobs:
       - name: Build
         run: npm run build
         working-directory: services/frontend
+
+      # The browser calls each Cloud Run service directly: the URLs go in dist/config.js.
+      - name: Write runtime config
+        working-directory: services/frontend
+        env:
+          # URLs from this run's backend deploy; the repository variables cover a skipped deploy.
+          AUTH_API_URL: ${{ needs.deploy-backend.outputs.auth-url || vars.AUTH_API_URL }}
+          GESTAO_API_URL: ${{ needs.deploy-backend.outputs.management-url || vars.GESTAO_API_URL }}
+          FINANCEIRO_API_URL: ${{ needs.deploy-backend.outputs.financial-url || vars.FINANCEIRO_API_URL }}
+        run: |
+          : "${AUTH_API_URL:?set the AUTH_API_URL repository variable}"
+          : "${GESTAO_API_URL:?set the GESTAO_API_URL repository variable}"
+          : "${FINANCEIRO_API_URL:?set the FINANCEIRO_API_URL repository variable}"
+          node -e '
+            const { AUTH_API_URL, GESTAO_API_URL, FINANCEIRO_API_URL } = process.env
+            const config = { AUTH_API_URL, GESTAO_API_URL, FINANCEIRO_API_URL }
+            require("fs").writeFileSync("dist/config.js", `window.__MDCA_CONFIG__ = ${JSON.stringify(config)}\n`)
+          '
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4
