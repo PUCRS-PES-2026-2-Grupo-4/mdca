@@ -45,6 +45,8 @@ O primeiro comando apaga todos os dados e recria as tabelas. O segundo carrega o
 
 O `make seed-management` roda uma vez por banco. Rodado de novo sem o `make reset-database`, ele falha com `duplicate key`, porque os dados já estão lá.
 
+Não rode o `make seed-financial` antes deste roteiro: os valores esperados partem do financeiro sem dados.
+
 ### 0.3 Dados de teste
 
 | Item | Valor |

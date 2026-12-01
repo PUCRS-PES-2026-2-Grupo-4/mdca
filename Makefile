@@ -22,6 +22,7 @@
 #   make migrate-management-down   Roll back the last management-service migration
 #   make migrate-management-status Show management-service migration status
 #   make seed-management  Populate management-service with example data (dev/test only)
+#   make seed-financial   Populate financial-service with example data (after seed-management)
 #   make db-shell         Open psql in the Compose PostgreSQL container
 #   make reset-database   Drop all tables, then run every service's migrations
 #   make swagger-auth     Regenerate the auth-service OpenAPI/Swagger spec
@@ -30,7 +31,7 @@
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up up\:prod prod-compose-args down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management db-shell reset-database swagger-auth clean
+        up up\:prod prod-compose-args down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management seed-financial db-shell reset-database swagger-auth clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -139,6 +140,12 @@ migrate-management-status:
 seed-management:
 	$(GUARDA_DEV)
 	docker compose --profile seed run --rm management-seed
+
+## Populate financial-service with example data (development only; needs seed-management first)
+seed-financial:
+	$(GUARDA_DEV)
+	docker compose up -d --wait db
+	docker compose exec -T db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -q' < services/financial-service/seeds/demo_data.sql
 
 ## Open a PostgreSQL shell using the configured Compose credentials
 db-shell:
