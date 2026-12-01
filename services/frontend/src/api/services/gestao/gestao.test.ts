@@ -20,6 +20,9 @@ import { criarProjeto } from './projetos/criar-projetos.ts'
 import { atualizarProjeto } from './projetos/atualizar-projetos.ts'
 import { lerProjetos, projetosQueryOptions } from './projetos/listar-projetos.ts'
 import { removerProjeto } from './projetos/remover-projetos.ts'
+import { criarFinanciador } from './projetos/criar-financiadores.ts'
+import { atualizarFinanciador } from './projetos/atualizar-financiadores.ts'
+import { removerFinanciador } from './projetos/remover-financiadores.ts'
 import type { PessoaFields } from './pessoa.ts'
 
 /** Pessoa lida com todos os campos preenchidos, para ver que o PUT não perde nenhum. */
@@ -128,6 +131,48 @@ describe('projetos', () => {
       'projetos',
       { nome: 'a', tipo: undefined, financiadorCnpj: undefined, periodo: undefined },
     ])
+  })
+})
+
+describe('financiadores', () => {
+  it('cria com o CNPJ no corpo e opcionais vazios como null', async () => {
+    const recebidas = responder('post', '/financiadores/', { cnpj: '12345678000199' }, 201)
+
+    await criarFinanciador({ cnpj: '12.345.678/0001-99', nome: 'Fundação', representante: '', telefone: '5133331000' })
+
+    expect(recebidas[0]).toMatchObject({
+      metodo: 'POST',
+      corpo: {
+        cnpj: '12.345.678/0001-99',
+        nome: 'Fundação',
+        representante: null,
+        telefone: '5133331000',
+        enderecoCep: null,
+        enderecoBairro: null,
+        enderecoNumero: null,
+      },
+    })
+  })
+
+  it('atualiza com PUT pelo CNPJ, sem o CNPJ no corpo', async () => {
+    const recebidas = responder('put', '/financiadores/12345678000199', { cnpj: '12345678000199' })
+
+    await atualizarFinanciador('12345678000199', { nome: 'Fundação', enderecoBairro: 'Centro' })
+
+    expect(recebidas[0]).toMatchObject({ metodo: 'PUT', corpo: { nome: 'Fundação', enderecoBairro: 'Centro', telefone: null } })
+    expect(recebidas[0].corpo).not.toHaveProperty('cnpj')
+  })
+
+  it('remove com DELETE, levando o motivo na query, e propaga o 409 de projetos vinculados', async () => {
+    const recebidas = responder('delete', '/financiadores/12345678000199', null, 204)
+    await removerFinanciador('12345678000199', 'encerrado')
+    expect(recebidas[0]).toMatchObject({ metodo: 'DELETE', query: '?reason=encerrado' })
+
+    responder('delete', '/financiadores/12345678000199', { error: 'Há projetos vinculados a este financiador.' }, 409)
+    await expect(removerFinanciador('12345678000199', 'x')).rejects.toMatchObject({
+      status: 409,
+      message: 'Há projetos vinculados a este financiador.',
+    })
   })
 })
 

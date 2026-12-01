@@ -42,3 +42,6 @@ export type Financiador = {
   enderecoBairro: string | null
   enderecoNumero: string | null
 }
+
+/** Corpo do POST (com `cnpj`) e do PUT. Só `nome` é obrigatório. */
+export type NovoFinanciador = Pick<Financiador, 'nome'> & Partial<Omit<Financiador, 'cnpj' | 'nome'>>

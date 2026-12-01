@@ -186,7 +186,7 @@ The project form takes dates as `DD/MM/AAAA`; `criar-projetos.ts` converts them 
 
 ## 2. Financiadores (`/financiadores`)
 
-No screen of their own yet: the Projetos screen uses the list for its filter and form select.
+Screen: `financiadores`. The Projetos screen also uses the list for its filter and form select.
 
 ```jsonc
 // Financiador

@@ -6,6 +6,7 @@ import { useSessao } from '../usar-sessao.ts'
 const gestaoItems = [
   { label: 'Visão Geral', to: '/gestao/visao-geral' },
   { label: 'Projetos', to: '/gestao/projetos' },
+  { label: 'Financiadores', to: '/gestao/financiadores' },
   { label: 'Educandos', to: '/gestao/educandos' },
   { label: 'Equipe', to: '/gestao/equipe' },
   { label: 'Atividades', to: '/gestao/atividades'},

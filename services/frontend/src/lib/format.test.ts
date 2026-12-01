@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dataHoraBrParaIso, formatarCpf, isoParaDataHoraBr, periodoDoMes } from './format.ts'
+import { dataHoraBrParaIso, formatarCnpj, formatarCpf, isoParaDataHoraBr, periodoDoMes } from './format.ts'
 
 describe('dataHoraBrParaIso / isoParaDataHoraBr', () => {
   it('converte a hora local para UTC e volta', () => {
@@ -21,6 +21,13 @@ describe('formatarCpf', () => {
   it('põe a máscara em 11 dígitos e deixa o resto como veio', () => {
     expect(formatarCpf('11122233344')).toBe('111.222.333-44')
     expect(formatarCpf('123')).toBe('123')
+  })
+})
+
+describe('formatarCnpj', () => {
+  it('põe a máscara em 14 dígitos e deixa o resto como veio', () => {
+    expect(formatarCnpj('12345678000199')).toBe('12.345.678/0001-99')
+    expect(formatarCnpj('123')).toBe('123')
   })
 })
 
