@@ -214,6 +214,12 @@ export type AuditEntryDto = {
 }
 
 /** Resposta de `GET /audit-log/search`; `totals` ignora o filtro de ação. */
+export type AuditSearchResponseDto = {
+  entries: AuditEntryDto[]
+  count: number
+  totals: Record<AuditActionDto, number>
+}
+
 export type ReportFormatDto = 'csv' | 'xlsx'
 
 export type ReportColumnDto =
@@ -240,10 +246,4 @@ export type ReportExportInputDto = {
   statuses?: TransactionStatusDto[]
   columns?: ReportColumnDto[]
   includeTotals?: boolean
-}
-
-export type AuditSearchResponseDto = {
-  entries: AuditEntryDto[]
-  count: number
-  totals: Record<AuditActionDto, number>
 }

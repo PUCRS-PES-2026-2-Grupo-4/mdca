@@ -11,6 +11,10 @@ function formularioCom(arquivo?: File): FormData {
 }
 
 const pdf = (nome = 'nota.pdf') => new File(['%PDF-1.4 conteúdo'], nome, { type: 'application/pdf' })
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])
+const grande = new Uint8Array(5 * 1024 * 1024 + 1)
+grande.set(new TextEncoder().encode('%PDF-1.4'))
 
 async function anexar(transactionId: number, formulario: FormData) {
   const resposta = await fetch(`${BASE}/transactions/${transactionId}/attachments`, { method: 'POST', body: formulario })
@@ -38,15 +42,51 @@ describe('mock server: anexos (contrato 2.1)', () => {
     expect(lancamento.attachments).toEqual([{ id: 7, name: 'recibo.pdf', url: expect.stringMatching(/^blob:/) }])
   })
 
-  it('aceita PNG e JPG', async () => {
-    expect((await anexar(87, formularioCom(new File(['x'], 'foto.png', { type: 'image/png' })))).status).toBe(201)
-    expect((await anexar(87, formularioCom(new File(['x'], 'foto.jpg', { type: 'image/jpeg' })))).status).toBe(201)
+  it('aceita PNG e JPG, e a extensão vale sem diferenciar maiúsculas', async () => {
+    expect((await anexar(87, formularioCom(new File([PNG], 'foto.png', { type: 'image/png' })))).status).toBe(201)
+    expect((await anexar(87, formularioCom(new File([JPEG], 'foto.jpg', { type: 'image/jpeg' })))).status).toBe(201)
+    expect((await anexar(87, formularioCom(new File([JPEG], 'foto.jpeg', { type: 'image/jpeg' })))).status).toBe(201)
+    expect((await anexar(87, formularioCom(pdf('doc.PDF')))).status).toBe(201)
+  })
+
+  it('aceita nome de exatamente 255 caracteres, contando pontos de código', async () => {
+    // 251 emojis são 502 unidades UTF-16, mas 251 caracteres, como o financial-service conta.
+    for (const nome of [`${'a'.repeat(251)}.pdf`, `${'ç'.repeat(251)}.pdf`, `${'😀'.repeat(251)}.pdf`]) {
+      const { status, corpo } = await anexar(87, formularioCom(pdf(nome)))
+
+      expect(status).toBe(201)
+      expect(corpo.name).toBe(nome)
+    }
+  })
+
+  it('conta o nome sem os espaços das pontas e os caracteres de controle, como o backend', async () => {
+    const nome = `${'a'.repeat(251)}.pdf`
+    const enviados = [`  ${nome}`, `\u00a0${nome}\t`, `${'a'.repeat(125)}\u0000\u0007${'a'.repeat(126)}.pdf`]
+
+    for (const enviado of enviados) {
+      const { status, corpo } = await anexar(87, formularioCom(pdf(enviado)))
+
+      expect(status).toBe(201)
+      expect(corpo.name).toBe(nome)
+    }
+  })
+
+  it('o tipo vem do conteúdo, não do File.type', async () => {
+    const pngComoJpeg = new File([PNG], 'foto.png', { type: 'image/jpeg' })
+
+    expect((await anexar(87, formularioCom(pngComoJpeg))).status).toBe(201)
   })
 
   it.each([
     ['sem o campo file', formularioCom(), 'Envie o arquivo no campo "file".'],
-    ['tipo não aceito', formularioCom(new File(['a,b'], 'planilha.csv', { type: 'text/csv' })), 'Tipo de arquivo não aceito. Envie PDF, PNG ou JPG.'],
-    ['maior que 5 MB', formularioCom(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'grande.pdf', { type: 'application/pdf' })), 'Arquivo maior que 5 MB.'],
+    ['conteúdo não aceito', formularioCom(new File(['a,b'], 'planilha.csv', { type: 'text/csv' })), 'O conteúdo do arquivo não é um PDF, PNG ou JPG válido.'],
+    ['conteúdo inválido com File.type de PDF', formularioCom(new File(['oi'], 'nota.pdf', { type: 'application/pdf' })), 'O conteúdo do arquivo não é um PDF, PNG ou JPG válido.'],
+    ['PDF com extensão .zip', formularioCom(pdf('nota.zip')), 'A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG.'],
+    ['JPEG com extensão .png', formularioCom(new File([JPEG], 'foto.png', { type: 'image/png' })), 'A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG.'],
+    ['nome sem extensão', formularioCom(pdf('nota')), 'A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG.'],
+    ['maior que 5 MB', formularioCom(new File([grande], 'grande.pdf', { type: 'application/pdf' })), 'Arquivo maior que 5 MB.'],
+    ['nome com 256 caracteres', formularioCom(pdf(`${'a'.repeat(252)}.pdf`)), 'Nome do arquivo muito longo (máx. 255 caracteres).'],
+    ['nome com 256 caracteres fora do BMP', formularioCom(pdf(`${'😀'.repeat(252)}.pdf`)), 'Nome do arquivo muito longo (máx. 255 caracteres).'],
   ])('POST responde 400: %s', async (_caso, formulario, mensagem) => {
     const { status, corpo } = await anexar(87, formulario)
 

@@ -24,8 +24,8 @@ describe('mock server: GET /pages/visao-geral (contrato 1.1)', () => {
       projectedBalance30d: '4520.00',
     })
     expect(corpo.activeRecurringCount).toBe(7)
-    expect(corpo.latestTransactions).toHaveLength(3)
-    expect(corpo.latestTransactions[1]).toMatchObject({
+    expect(corpo.latestTransactions.map((item: { id: number }) => item.id)).toEqual([91, 90, 89])
+    expect(corpo.latestTransactions[0]).toMatchObject({
       id: 91,
       description: 'Contrato Dev — Sprint 14',
       amount: '28500.00',

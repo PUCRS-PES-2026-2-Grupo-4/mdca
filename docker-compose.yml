@@ -23,6 +23,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
 
   # Armazenamento de anexos compatível com S3 (substituto do MinIO, cuja imagem
   # saiu do Docker Hub). Console web em http://localhost:9001.
@@ -38,6 +39,7 @@ services:
       - "${STORAGE_CONSOLE_PORT:-9001}:9001"
     volumes:
       - storage_data:/data
+    restart: unless-stopped
 
   financial-service:
     build:
@@ -157,6 +159,11 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me}
       ACCESS_TOKEN_EXPIRES: ${ACCESS_TOKEN_EXPIRES:-900}
       REFRESH_TOKEN_EXPIRES: ${REFRESH_TOKEN_EXPIRES:-86400}
+      # "smtp" sends with the settings saved by an admin (PUT /api/v1/settings/smtp);
+      # "log" prints the e-mails (e.g. password reset codes) to the container log.
+      MAIL_DRIVER: ${MAIL_DRIVER:-smtp}
+      # Encrypts the stored SMTP password. Empty: derived from JWT_SECRET.
+      SMTP_ENCRYPTION_KEY: ${SMTP_ENCRYPTION_KEY:-}
     depends_on:
       db:
         condition: service_healthy
@@ -196,8 +203,9 @@ services:
       AUTH_API_URL: http://auth-service:8082
     ports:
       - "3000:3000"
-    depends_on:
-      <<: *service-dependencies
+    # No depends_on: the proxy resolves the APIs per request, and waiting on any backend
+    # would wait on the db healthcheck through the backend's own depends_on.
+    restart: unless-stopped
 
 volumes:
   db_data:

@@ -72,6 +72,77 @@ definitions:
       status:
         type: string
     type: object
+  page.MonthlyContributionDTO:
+    properties:
+      amount:
+        example: "15000.00"
+        type: string
+      month:
+        example: 2026-08
+        type: string
+    type: object
+  page.PartnerContributionDTO:
+    properties:
+      amount:
+        example: "15000.00"
+        type: string
+      date:
+        example: "2026-08-20"
+        type: string
+      description:
+        example: Doação mensal — Parceiro A
+        type: string
+      id:
+        example: 90
+        type: integer
+    type: object
+  page.PartnerPageItemDTO:
+    properties:
+      contributions:
+        example: 1
+        type: integer
+      contributionsByMonth:
+        items:
+          $ref: '#/definitions/page.MonthlyContributionDTO'
+        type: array
+      email:
+        type: string
+      history:
+        items:
+          $ref: '#/definitions/page.PartnerContributionDTO'
+        type: array
+      id:
+        example: 1
+        type: integer
+      lastContribution:
+        example: "2026-08-20"
+        type: string
+        x-nullable: true
+      name:
+        example: Parceiro A
+        type: string
+      phone:
+        type: string
+      projects:
+        items:
+          type: string
+        type: array
+      recurring:
+        type: boolean
+      total:
+        example: "15000.00"
+        type: string
+      type:
+        example: Outro
+        type: string
+    type: object
+  page.PartnerPageResponseDTO:
+    properties:
+      partners:
+        items:
+          $ref: '#/definitions/page.PartnerPageItemDTO'
+        type: array
+    type: object
   transaction.ErrorResponse:
     properties:
       error:
@@ -297,6 +368,28 @@ paths:
       summary: Atualiza uma categoria
       tags:
       - categories
+  /api/v1/pages/parceiros:
+    get:
+      description: |-
+        Cada parceiro com total, contribuições, última contribuição, projetos,
+        contribuições dos últimos seis meses e histórico, calculados sobre as
+        entradas pagas ligadas a ele.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/page.PartnerPageResponseDTO'
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Dados da tela Parceiros
+      tags:
+      - pages
   /api/v1/projects/{projectId}/accounts:
     get:
       parameters:
