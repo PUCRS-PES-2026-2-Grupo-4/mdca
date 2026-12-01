@@ -169,8 +169,17 @@ jobs:
   # 5. Deploy frontend to Cloudflare Pages
   # ─────────────────────────────────────────────
   deploy-frontend:
-    needs: release-please
-    if: needs.release-please.outputs.frontend--release_created == 'true'
+    needs: 
+      -  release-please
+      -  deploy-backend
+    if: >-
+      always() &&
+      needs.release-please.result == 'success' &&
+      needs.release-please.outputs.frontend--release_created == 'true' &&
+      (
+        needs.deploy-backend.result == 'success' ||
+        needs.deploy-backend.result == 'skipped'
+      )
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -190,6 +199,10 @@ jobs:
       - name: Build
         run: npm run build
         working-directory: services/frontend
+        env:
+          FINANCEIRO_API_URL: ${{ needs.deploy-backend.outputs.financial-url || vars.FINANCEIRO_API_URL }}
+          GESTAO_API_URL: ${{ needs.deploy-backend.outputs.management-url || vars.GESTAO_API_URL }}
+          AUTH_API_URL: ${{ needs.deploy-backend.outputs.auth-url || vars.AUTH_API_URL }}
 
       # The browser calls each Cloud Run service directly: the URLs go in dist/config.js.
       - name: Write runtime config
