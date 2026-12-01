@@ -1,5 +1,6 @@
 import { PencilIcon } from '../../../../../components/icons/pencil-icon'
 import { TrashIcon } from '../../../../../components/icons/trash-icon'
+import { formatarMoeda } from '../../../../../lib/format.ts'
 interface BudgetCardProps {
   title: string
   budgetAmount: number
@@ -14,9 +15,6 @@ interface BudgetCardProps {
   onEdit?: () => void
   onDelete?: () => void
 }
-
-const formatCurrency = (val: number) => 
-  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0 }).format(val)
 
 export function BudgetCard({
   title,
@@ -51,7 +49,7 @@ export function BudgetCard({
               )}
             </div>
             <p className="text-sm text-base-content/60 mt-1">
-              Orçamento fixo: {formatCurrency(budgetAmount)} · {period}
+              Orçamento fixo: {formatarMoeda(budgetAmount)} · {period}
             </p>
           </div>
          {/* Grupo de botões de ação */}
@@ -85,19 +83,19 @@ export function BudgetCard({
             <div>
               <div className="flex items-center gap-1.5 text-base-content">
                 <div className="w-2 h-2 rounded-full bg-secondary"></div>
-                <span className="font-medium">{formatCurrency(realizedAmount)}</span>
+                <span className="font-medium">{formatarMoeda(realizedAmount)}</span>
               </div>
               <div className="text-xs text-base-content/50 ml-3.5">Realizado</div>
             </div>
             <div>
               <div className="flex items-center gap-1.5 text-base-content">
                 <div className="w-2 h-2 rounded-full bg-accent"></div>
-                <span className="font-medium">{formatCurrency(plannedAmount)}</span>
+                <span className="font-medium">{formatarMoeda(plannedAmount)}</span>
               </div>
               <div className="text-xs text-base-content/50 ml-3.5">Planejado</div>
             </div>
             <div className="text-right">
-              <div className="font-medium text-base-content">{formatCurrency(availableAmount)}</div>
+              <div className="font-medium text-base-content">{formatarMoeda(availableAmount)}</div>
               <div className="text-xs text-base-content/50">Disponível</div>
             </div>
           </div>
@@ -109,16 +107,16 @@ export function BudgetCard({
         <div className="grid grid-cols-3 gap-4 text-sm">
           <div>
             <p className="text-base-content/60 text-xs mb-1">Receitas</p>
-            <p className="text-secondary font-medium">+{formatCurrency(revenues)}</p>
+            <p className="text-secondary font-medium">+{formatarMoeda(revenues)}</p>
           </div>
           <div>
             <p className="text-base-content/60 text-xs mb-1">Despesas</p>
-            <p className="text-error font-medium">-{formatCurrency(expenses)}</p>
+            <p className="text-error font-medium">-{formatarMoeda(expenses)}</p>
           </div>
           <div>
             <p className="text-base-content/60 text-xs mb-1">Saldo</p>
             <p className={`font-medium ${balance >= 0 ? "text-secondary" : "text-error"}`}>
-              {balance >= 0 ? '+' : ''}{formatCurrency(balance)}
+              {balance >= 0 ? '+' : ''}{formatarMoeda(balance)}
             </p>
           </div>
         </div>

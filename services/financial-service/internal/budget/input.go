@@ -24,7 +24,7 @@ type budgetInput struct {
 
 // badAmountMessage is the mock's exact wording (period, not colon — note it
 // differs from the transaction amount message).
-const badAmountMessage = `amount inválido. Use um valor maior que zero, como "1500.50".`
+const badAmountMessage = "Valor total inválido. Use um valor maior que zero, como 1500.50."
 
 // readInput decodes the body and applies the validation order the mock pins:
 // projectId → project existence → amount → period → one budget per project
@@ -41,7 +41,7 @@ func (h *Handler) readInput(c *gin.Context, selfID int64) (budgetInput, bool) {
 
 	projectID, ok := body["projectId"].(float64)
 	if !ok || projectID != math.Trunc(projectID) || projectID <= 0 || projectID >= float64(math.MaxInt64) {
-		writeBadRequest(c, "projectId é obrigatório.")
+		writeBadRequest(c, "O campo Projeto é obrigatório.")
 		return in, false
 	}
 	in.projectID = int64(projectID)
@@ -72,7 +72,7 @@ func (h *Handler) readInput(c *gin.Context, selfID int64) (budgetInput, bool) {
 
 	period, ok := body["period"].(string)
 	if !ok || !validPeriods[period] {
-		writeBadRequest(c, "period inválido. Use Mensal, Semestral, Anual.")
+		writeBadRequest(c, "Período inválido. Use Mensal, Semestral, Anual.")
 		return in, false
 	}
 	in.period = period

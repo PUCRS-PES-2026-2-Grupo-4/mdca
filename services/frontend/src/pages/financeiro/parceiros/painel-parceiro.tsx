@@ -54,14 +54,17 @@ export function PainelParceiro({ parceiro, onFechar, onNovaContribuicao }: Props
 
         <div className="space-y-3">
           <h3 className={rotulo}>Contribuições por mês</h3>
-          <div className="flex h-24 items-end gap-3">
+          <div className="flex items-end gap-3">
             {meses.map((m) => (
               <div key={m.mes} className="flex flex-1 flex-col items-center gap-1">
-                <div
-                  className="w-full rounded-t bg-secondary"
-                  style={{ height: `${(m.valor / maior) * 100}%`, minHeight: 2 }}
-                  title={`${m.mes}: R$ ${m.valor.toLocaleString('pt-BR')}`}
-                />
+                {/* Trilha de altura fixa: sem ela o % da barra vira auto e só o minHeight vale. */}
+                <div className="flex h-20 w-full items-end">
+                  <div
+                    className="w-full rounded-t bg-secondary"
+                    style={{ height: `${(m.valor / maior) * 100}%`, minHeight: 2 }}
+                    title={`${m.mes}: R$ ${m.valor.toLocaleString('pt-BR')}`}
+                  />
+                </div>
                 <span className="text-[10px] text-base-content/50">{m.mes}</span>
               </div>
             ))}

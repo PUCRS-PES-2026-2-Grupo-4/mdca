@@ -181,7 +181,7 @@ func bindInput(c *gin.Context) (Input, bool) {
 	if in.Kind != nil {
 		kind := strings.TrimSpace(*in.Kind)
 		if kind != "receita" && kind != "despesa" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "kind inválido. Use receita, despesa."})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Tipo inválido. Use receita, despesa."})
 			return in, false
 		}
 		in.Kind = &kind
