@@ -56,10 +56,11 @@ type TransactionDetailDTO struct {
 
 // SearchMetricsDTO are the four Lançamentos cards over the filtered set.
 type SearchMetricsDTO struct {
-	Income   string `json:"income"`
-	Expenses string `json:"expenses"`
-	Balance  string `json:"balance"`
-	Pending  string `json:"pending"`
+	Income     string `json:"income"`
+	Expenses   string `json:"expenses"`
+	Balance    string `json:"balance"`
+	Receivable string `json:"receivable"` // pending entradas
+	Payable    string `json:"payable"`    // pending saídas and planejados
 }
 
 // TransactionSearchResponseDTO is GET /transactions/search.
@@ -152,15 +153,17 @@ type ProjectResultDTO struct {
 	Income      string `json:"income"`
 	Expenses    string `json:"expenses"`
 	Balance     string `json:"balance"`
-	Planned     string `json:"planned"`
+	Receivable  string `json:"receivable"`
+	Payable     string `json:"payable"`
 }
 
 // ProjectTotalsDTO is the Visão geral total-by-project block.
 type ProjectTotalsDTO struct {
-	Income   string `json:"income"`
-	Expenses string `json:"expenses"`
-	Balance  string `json:"balance"`
-	Planned  string `json:"planned"`
+	Income     string `json:"income"`
+	Expenses   string `json:"expenses"`
+	Balance    string `json:"balance"`
+	Receivable string `json:"receivable"`
+	Payable    string `json:"payable"`
 }
 
 // VisaoGeralResultDTO is the top-cards block of the Visão geral.
@@ -168,7 +171,8 @@ type VisaoGeralResultDTO struct {
 	Income              string `json:"income"`
 	Expenses            string `json:"expenses"`
 	Balance             string `json:"balance"`
-	Planned             string `json:"planned"`
+	Receivable          string `json:"receivable"` // pending entradas of the month
+	Payable             string `json:"payable"`    // pending saídas and planejados of the month
 	ProjectedBalance30d string `json:"projectedBalance30d"`
 }
 

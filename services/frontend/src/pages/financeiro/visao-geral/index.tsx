@@ -111,10 +111,16 @@ export function VisaoGeral({ hoje }: VisaoGeralProps) {
       ),
     },
     {
-      key: 'planejado',
-      header: 'Planejado',
+      key: 'aReceber',
+      header: 'A receber',
       align: 'right',
-      render: (linha) => <span className="tabular-nums text-warning">{formatarMoeda(linha.planejado)}</span>,
+      render: (linha) => <span className="tabular-nums text-success">{formatarMoeda(linha.aReceber)}</span>,
+    },
+    {
+      key: 'aPagar',
+      header: 'A pagar',
+      align: 'right',
+      render: (linha) => <span className="tabular-nums text-warning">{formatarMoeda(linha.aPagar)}</span>,
     },
   ]
 
@@ -179,16 +185,22 @@ export function VisaoGeral({ hoje }: VisaoGeralProps) {
                 sub="Pagas no mês"
                 tone="error"
               />
+              {/* A receber e a pagar não se somam: o card mostra o a pagar e o a receber à parte. */}
               <StatCard
-                label="Planejado"
-                value={resumo ? formatarMoeda(resumo.resultado.planejado) : '—'}
-                sub="Pendentes no mês"
+                label="A pagar"
+                value={resumo ? formatarMoeda(resumo.resultado.aPagar) : '—'}
+                sub={
+                  resumo
+                    ? `Pendentes no mês · a receber ${formatarMoeda(resumo.resultado.aReceber)}`
+                    : 'Pendentes no mês'
+                }
                 tone="warning"
               />
+              {/* A projeção parte de hoje, não do mês selecionado. */}
               <StatCard
                 label="Saldo projetado (30d)"
                 value={resumo ? formatarMoeda(resumo.resultado.saldoProjetado30d) : '—'}
-                sub={`A partir de ${isoParaBR(hoje)}`}
+                sub={`A partir de hoje (${isoParaBR(hoje)})`}
                 tone={resumo && resumo.resultado.saldoProjetado30d < 0 ? 'error' : 'secondary'}
               />
             </div>
@@ -213,7 +225,7 @@ export function VisaoGeral({ hoje }: VisaoGeralProps) {
               ) : (
                 <>
                   {resumo.ultimos.length === 0 && (
-                    <p className="text-sm text-base-content/60">Nenhum lançamento pago até hoje.</p>
+                    <p className="text-sm text-base-content/60">Nenhum lançamento pago no mês até hoje.</p>
                   )}
                   <List ariaLabel="Últimos lançamentos" className={resumo.ultimos.length === 0 ? 'hidden' : ''}>
                     {resumo.ultimos.map((lancamento) => (
@@ -237,6 +249,8 @@ export function VisaoGeral({ hoje }: VisaoGeralProps) {
                     <h3 className="text-lg text-warning">Próximos vencimentos</h3>
                     <Link className={CLASSE_DO_LINK} to="/financeiro/pendencias">Ver pendências →</Link>
                   </div>
+                  {/* Os vencimentos não seguem o mês selecionado: são as pendências em aberto hoje. */}
+                  <p className="text-sm text-base-content/60">Em aberto hoje ({isoParaBR(hoje)}), de qualquer mês</p>
                   {resumo.proximosVencimentos.length === 0 ? (
                     <p className="text-sm text-base-content/60">Nenhum lançamento pendente.</p>
                   ) : (

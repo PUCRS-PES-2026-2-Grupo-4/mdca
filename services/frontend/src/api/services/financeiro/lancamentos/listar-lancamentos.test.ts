@@ -8,7 +8,7 @@ describe('busca de lançamentos (GET /transactions/search)', () => {
 
     expect(busca.total).toBe(15)
     expect(busca.lancamentos).toHaveLength(15)
-    expect(busca.metricas).toEqual({ entradas: 91200, saidas: 45890, saldo: 45310, pendentes: 50600 })
+    expect(busca.metricas).toEqual({ entradas: 91200, saidas: 45890, saldo: 45310, aReceber: 8000, aPagar: 42600 })
     expect(busca.lancamentos[4]).toMatchObject({
       id: 91,
       descricao: 'Contrato Dev — Sprint 14',
@@ -33,11 +33,11 @@ describe('busca de lançamentos (GET /transactions/search)', () => {
       'Licenças SaaS Ferramentas',
       'Servidores AWS — Agosto',
     ])
-    expect(infra.metricas).toEqual({ entradas: 0, saidas: 14190, saldo: -14190, pendentes: 0 })
+    expect(infra.metricas).toEqual({ entradas: 0, saidas: 14190, saldo: -14190, aReceber: 0, aPagar: 0 })
 
     const reforco = await listarLancamentos({ mes: '2026-08', projetoIds: [1] })
     expect(reforco.total).toBe(4)
-    expect(reforco.metricas).toMatchObject({ entradas: 48000, pendentes: 5600 })
+    expect(reforco.metricas).toMatchObject({ entradas: 48000, aReceber: 0, aPagar: 5600 })
   })
 
   it('combina tipo, categorias e busca sem acento', async () => {

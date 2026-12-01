@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/date"
@@ -49,10 +50,11 @@ type overview struct {
 	degraded     bool
 	projectNames map[int64]string
 
-	income   []finance.TxRow // paid entradas of the month
-	expenses []finance.TxRow // paid saídas of the month
-	pending  []finance.TxRow // every pending row
-	planned  []finance.TxRow // pending rows of the month
+	income     []finance.TxRow // paid entradas of the month
+	expenses   []finance.TxRow // paid saídas of the month
+	pending    []finance.TxRow // every pending row
+	receivable []finance.TxRow // pending entradas of the month
+	payable    []finance.TxRow // pending saídas and planejados of the month
 }
 
 // visaoGeral godoc
@@ -118,8 +120,11 @@ func newOverview(month, today string, dbRows []Row, budgets []BudgetRow, project
 			o.expenses = append(o.expenses, row)
 		case row.Status == finance.StatusPendente:
 			o.pending = append(o.pending, row)
-			if inMonth {
-				o.planned = append(o.planned, row)
+			switch {
+			case inMonth && row.Type == finance.TypeEntrada:
+				o.receivable = append(o.receivable, row)
+			case inMonth:
+				o.payable = append(o.payable, row)
 			}
 		}
 	}
@@ -135,7 +140,8 @@ func (o *overview) response() finance.VisaoGeralResponseDTO {
 			Income:              finance.FormatCents(income),
 			Expenses:            finance.FormatCents(expenses),
 			Balance:             finance.FormatCents(income - expenses),
-			Planned:             finance.FormatCents(sumRows(o.planned)),
+			Receivable:          finance.FormatCents(sumRows(o.receivable)),
+			Payable:             finance.FormatCents(sumRows(o.payable)),
 			ProjectedBalance30d: finance.FormatCents(finance.SaldoProjetado(o.rows, o.today, 30)),
 		},
 		LatestTransactions:   o.summaries(o.latest()),
@@ -149,12 +155,12 @@ func (o *overview) response() finance.VisaoGeralResponseDTO {
 	}
 }
 
-// latest is the newest paid rows dated up to today (date desc, id desc).
-// Pending rows, overdue or not, are listed by upcoming instead (#293).
+// latest is the newest paid rows of the month dated up to today (date desc,
+// id desc). Pending rows, overdue or not, are listed by upcoming instead (#293).
 func (o *overview) latest() []finance.TxRow {
 	rows := make([]finance.TxRow, 0, len(o.rows))
 	for _, row := range o.rows {
-		if row.Status == finance.StatusPago && row.Date <= o.today {
+		if row.Status == finance.StatusPago && strings.HasPrefix(row.Date, o.month) && row.Date <= o.today {
 			rows = append(rows, row)
 		}
 	}
@@ -252,31 +258,35 @@ func (o *overview) byCategory(rows []finance.TxRow, total int64) []finance.Categ
 // then budgets). Projects with nothing in the month are left out; the total
 // is the sum of the listed rows.
 func (o *overview) byProject() ([]finance.ProjectResultDTO, finance.ProjectTotalsDTO) {
-	income, expenses, planned := sumByProject(o.income), sumByProject(o.expenses), sumByProject(o.planned)
-	var totalIncome, totalExpenses, totalPlanned int64
+	income, expenses := sumByProject(o.income), sumByProject(o.expenses)
+	receivable, payable := sumByProject(o.receivable), sumByProject(o.payable)
+	var totalIncome, totalExpenses, totalReceivable, totalPayable int64
 	results := make([]finance.ProjectResultDTO, 0)
 	for _, id := range o.projectOrder() {
-		inc, exp, pln := income[id], expenses[id], planned[id]
-		if inc == 0 && exp == 0 && pln == 0 {
+		inc, exp, rec, pay := income[id], expenses[id], receivable[id], payable[id]
+		if inc == 0 && exp == 0 && rec == 0 && pay == 0 {
 			continue
 		}
 		totalIncome += inc
 		totalExpenses += exp
-		totalPlanned += pln
+		totalReceivable += rec
+		totalPayable += pay
 		results = append(results, finance.ProjectResultDTO{
 			ProjectID:   id,
 			ProjectName: o.projectNames[id],
 			Income:      finance.FormatCents(inc),
 			Expenses:    finance.FormatCents(exp),
 			Balance:     finance.FormatCents(inc - exp),
-			Planned:     finance.FormatCents(pln),
+			Receivable:  finance.FormatCents(rec),
+			Payable:     finance.FormatCents(pay),
 		})
 	}
 	return results, finance.ProjectTotalsDTO{
-		Income:   finance.FormatCents(totalIncome),
-		Expenses: finance.FormatCents(totalExpenses),
-		Balance:  finance.FormatCents(totalIncome - totalExpenses),
-		Planned:  finance.FormatCents(totalPlanned),
+		Income:     finance.FormatCents(totalIncome),
+		Expenses:   finance.FormatCents(totalExpenses),
+		Balance:    finance.FormatCents(totalIncome - totalExpenses),
+		Receivable: finance.FormatCents(totalReceivable),
+		Payable:    finance.FormatCents(totalPayable),
 	}
 }
 

@@ -69,10 +69,11 @@ func (row TxRow) Recurring() bool {
 // Metrics are the four cards of the Lançamentos screen, computed over one
 // filtered set (docs/api/financeiro-rotas.md §1.2).
 type Metrics struct {
-	Income   int64 // paid income
-	Expenses int64 // paid expenses
-	Balance  int64 // income - expenses
-	Pending  int64 // sum of pending items, both directions
+	Income     int64 // paid income
+	Expenses   int64 // paid expenses
+	Balance    int64 // income - expenses
+	Receivable int64 // pending entradas
+	Payable    int64 // pending saídas and planejados
 }
 
 // CalcMetrics computes the search metrics over the given rows. Cancelled rows
@@ -85,8 +86,10 @@ func CalcMetrics(rows []TxRow) Metrics {
 			metrics.Income += row.AmountCents
 		case row.Status == StatusPago && row.Type == TypeSaida:
 			metrics.Expenses += row.AmountCents
+		case row.Status == StatusPendente && row.Type == TypeEntrada:
+			metrics.Receivable += row.AmountCents
 		case row.Status == StatusPendente:
-			metrics.Pending += row.AmountCents
+			metrics.Payable += row.AmountCents
 		}
 	}
 	metrics.Balance = metrics.Income - metrics.Expenses

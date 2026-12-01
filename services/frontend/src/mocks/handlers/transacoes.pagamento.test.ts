@@ -44,10 +44,11 @@ describe('mock server: POST /transactions/{id}/payment (contrato 2.1)', () => {
     const visaoGeral = await pegar('/pages/visao-geral?month=2026-08')
 
     expect(lancamentos.count).toBe(15)
-    expect(lancamentos.metrics).toMatchObject({ expenses: '47690.00', pending: '48800.00' })
+    expect(lancamentos.metrics).toMatchObject({ expenses: '47690.00', receivable: '8000.00', payable: '40800.00' })
     expect(visaoGeral.byProject.find((linha: { projectId: number }) => linha.projectId === 4)).toMatchObject({
       expenses: '1800.00',
-      planned: '0.00',
+      receivable: '0.00',
+      payable: '0.00',
     })
     expect(visaoGeral.budgetUsage.find((uso: { projectId: number }) => uso.projectId === 4)).toMatchObject({ spent: '1800.00' })
   })

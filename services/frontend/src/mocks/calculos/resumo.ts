@@ -7,13 +7,21 @@ const DIAS_DA_PROJECAO = 30
 const ITENS_NAS_LISTAS_CURTAS = 3
 
 export type FatiaDaCategoria = { categoryId: number; amountCents: number }
-export type ResultadoDoProjeto = { projectId: number; incomeCents: number; expensesCents: number; plannedCents: number }
+export type ResultadoDoProjeto = {
+  projectId: number
+  incomeCents: number
+  expensesCents: number
+  receivableCents: number
+  payableCents: number
+}
 
 export type Resumo = {
   incomeCents: number
   expensesCents: number
-  /** Pendentes do mês, de qualquer tipo. */
-  plannedCents: number
+  /** Entradas pendentes do mês. */
+  receivableCents: number
+  /** Saídas e planejados pendentes do mês. */
+  payableCents: number
   projectedBalance30dCents: number
   latest: LinhaTransacao[]
   activeRecurringCount: number
@@ -44,7 +52,8 @@ export function calcularResumo({ transacoes, orcamentos, projetos }: Dados, mes:
   const doMes = (linha: LinhaTransacao) => linha.date.startsWith(mes)
   const entradasDoMes = pagas.filter((linha) => doMes(linha) && linha.type === 'entrada')
   const saidasDoMes = pagas.filter((linha) => doMes(linha) && linha.type === 'saida')
-  const pendentesDoMes = pendentes.filter(doMes)
+  const aReceberDoMes = pendentes.filter((linha) => doMes(linha) && linha.type === 'entrada')
+  const aPagarDoMes = pendentes.filter((linha) => doMes(linha) && linha.type !== 'entrada')
 
   const byProject = projetos
     .map((projeto) => {
@@ -54,19 +63,21 @@ export function calcularResumo({ transacoes, orcamentos, projetos }: Dados, mes:
         projectId: projeto.id,
         incomeCents: somar(entradasDoMes.filter(doProjeto)),
         expensesCents: somar(saidasDoMes.filter(doProjeto)),
-        plannedCents: somar(pendentesDoMes.filter(doProjeto)),
+        receivableCents: somar(aReceberDoMes.filter(doProjeto)),
+        payableCents: somar(aPagarDoMes.filter(doProjeto)),
       }
     })
-    .filter((linha) => linha.incomeCents || linha.expensesCents || linha.plannedCents)
+    .filter((linha) => linha.incomeCents || linha.expensesCents || linha.receivableCents || linha.payableCents)
 
   return {
     incomeCents: somar(entradasDoMes),
     expensesCents: somar(saidasDoMes),
-    plannedCents: somar(pendentesDoMes),
+    receivableCents: somar(aReceberDoMes),
+    payableCents: somar(aPagarDoMes),
     projectedBalance30dCents: saldoProjetado(transacoes, hoje, DIAS_DA_PROJECAO),
-    // Só o que já foi pago até hoje (#293): pendentes, atrasados ou não, ficam em "próximos vencimentos".
+    // Só o que já foi pago no mês até hoje (#293): pendentes, atrasados ou não, ficam em "próximos vencimentos".
     latest: pagas
-      .filter((linha) => linha.date <= hoje)
+      .filter((linha) => doMes(linha) && linha.date <= hoje)
       .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
       .slice(0, ITENS_NAS_LISTAS_CURTAS),
     activeRecurringCount: ultimaDeCadaSerie(ativas).length,

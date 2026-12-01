@@ -70,7 +70,7 @@ describe('services de escrita de lançamentos', () => {
     const editado = await atualizarLancamento(84, { ...NOVO, tipo: 'planejado', status: 'pendente', valor: 4000, categoriaId: 9, projetoId: 2, contaId: 5 })
 
     expect(editado).toMatchObject({ id: 84, valor: 4000, projeto: 'Futsal Comunitário' })
-    expect((await agosto()).metricas.pendentes).toBe(51400)
+    expect((await agosto()).metricas.aPagar).toBe(43400)
   })
 
   it('cancela com motivo e reativa', async () => {

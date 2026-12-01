@@ -23,18 +23,19 @@ describe('resumo da Visão geral', () => {
     expect(resumo).toMatchObject({
       incomeCents: 9_120_000,
       expensesCents: 4_589_000,
-      plannedCents: 5_060_000,
+      receivableCents: 800_000,
+      payableCents: 4_260_000,
       projectedBalance30dCents: 452_000,
       activeRecurringCount: 7,
     })
   })
 
-  it('a projeção e as listas curtas não dependem do mês consultado', () => {
+  it('a projeção e os próximos vencimentos não dependem do mês consultado; os últimos são do mês', () => {
     const agosto = resumoDe('2026-08')
     const julho = resumoDe('2026-07')
 
     expect(julho.projectedBalance30dCents).toBe(agosto.projectedBalance30dCents)
-    expect(julho.latest.map((linha) => linha.id)).toEqual([91, 90, 89])
+    expect(julho.latest.map((linha) => linha.id)).toEqual([74, 75, 76])
     expect(julho.upcoming.map((linha) => linha.id)).toEqual([79, 77, 78])
   })
 
@@ -75,8 +76,8 @@ describe('resumo da Visão geral', () => {
   it('por projeto: só quem movimentou no mês, na ordem dos projetos', () => {
     expect(resumoDe('2026-08').byProject.map((linha) => linha.projectId)).toEqual([5, 1, 2, 3, 4])
     expect(resumoDe('2026-07').byProject).toEqual([
-      { projectId: 5, incomeCents: 0, expensesCents: 3_480_000, plannedCents: 0 },
-      { projectId: 1, incomeCents: 2_500_000, expensesCents: 0, plannedCents: 0 },
+      { projectId: 5, incomeCents: 0, expensesCents: 3_480_000, receivableCents: 0, payableCents: 0 },
+      { projectId: 1, incomeCents: 2_500_000, expensesCents: 0, receivableCents: 0, payableCents: 0 },
     ])
   })
 
@@ -90,7 +91,7 @@ describe('resumo da Visão geral', () => {
   it('mês sem movimento devolve zeros e listas vazias', () => {
     const resumo = resumoDe('2025-01')
 
-    expect(resumo).toMatchObject({ incomeCents: 0, expensesCents: 0, plannedCents: 0 })
+    expect(resumo).toMatchObject({ incomeCents: 0, expensesCents: 0, receivableCents: 0, payableCents: 0 })
     expect(resumo.byProject).toEqual([])
     expect(resumo.expensesByCategory).toEqual([])
   })

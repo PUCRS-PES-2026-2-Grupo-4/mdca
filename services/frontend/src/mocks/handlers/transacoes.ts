@@ -76,7 +76,8 @@ export const transacoes = [
         income: dinheiro(metricas.incomeCents),
         expenses: dinheiro(metricas.expensesCents),
         balance: dinheiro(metricas.balanceCents),
-        pending: dinheiro(metricas.pendingCents),
+        receivable: dinheiro(metricas.receivableCents),
+        payable: dinheiro(metricas.payableCents),
       },
     }
 
