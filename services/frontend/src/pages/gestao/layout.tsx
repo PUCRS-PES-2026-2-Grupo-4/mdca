@@ -13,7 +13,10 @@ const gestaoItems = [
 ]
 
 /** Telas que só o admin vê no menu (a rota também confere: `exigirPapel`). */
-const itensDoAdmin = [{ label: 'Configurações de e-mail', to: '/gestao/configuracoes/email' }]
+const itensDoAdmin = [
+  { label: 'Usuários', to: '/gestao/usuarios' },
+  { label: 'Configurações de e-mail', to: '/gestao/configuracoes/email' },
+]
 
 export function GestaoLayout() {
   const { usuario, podeTrocarDeModulo, encerrar } = useSessao()

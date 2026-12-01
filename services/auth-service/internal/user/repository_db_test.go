@@ -214,3 +214,36 @@ func TestRepositorySetStatusAndAddRoleKeepRefreshToken(t *testing.T) {
 		t.Errorf("expected nil for an unknown user, got %+v %v", got, err)
 	}
 }
+
+func TestRepositoryReplacePassword(t *testing.T) {
+	repo := NewRepository(testDB(t))
+	ctx := context.Background()
+	u := createUser(t, repo, nil)
+	if ok, err := repo.StoreRefreshToken(ctx, u.ID, "hash", "fresh"); err != nil || !ok {
+		t.Fatalf("store: %v %v", ok, err)
+	}
+	if _, err := repo.SetStatus(ctx, u.ID, "inactive"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Own password: the session is kept. Works for any status.
+	got, err := repo.ReplacePassword(ctx, u.ID, "hash2", false)
+	if err != nil || got == nil {
+		t.Fatalf("replace: %v %v", got, err)
+	}
+	if got.PasswordHash != "hash2" || tokenOf(got) != "fresh" || got.Status != "inactive" || got.Email != u.Email {
+		t.Errorf("unexpected row returned by ReplacePassword: %+v", got)
+	}
+
+	// Another user's password: the session ends too.
+	if got, err = repo.ReplacePassword(ctx, u.ID, "hash3", true); err != nil || got == nil {
+		t.Fatalf("replace: %v %v", got, err)
+	}
+	if stored := reload(t, repo, u.ID); stored.PasswordHash != "hash3" || stored.RefreshToken != nil || stored.Status != "inactive" {
+		t.Errorf("unexpected stored row %+v", stored)
+	}
+
+	if got, err := repo.ReplacePassword(ctx, unknownID, "hash", true); err != nil || got != nil {
+		t.Errorf("expected nil for an unknown user, got %+v %v", got, err)
+	}
+}

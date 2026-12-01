@@ -30,6 +30,30 @@ export type UserDto = {
   updated_at: string
 }
 
+export type RegisterRequestDto = {
+  username: string
+  email: string
+  password: string
+  role: UserRoleDto
+}
+
+export type ListUsersDto = {
+  users: UserDto[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export type UpdateUserResultDto = {
+  message: string
+  user: UserDto
+}
+
+export type RegisterResultDto = {
+  message: string
+  user: UserDto
+}
+
 /** Resposta de sucesso que só traz um texto (`{ "message": "..." }`). */
 export type MessageDto = {
   message: string

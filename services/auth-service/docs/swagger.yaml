@@ -49,6 +49,14 @@ definitions:
         example: Logout realizado com sucesso.
         type: string
     type: object
+  auth.PasswordRequest:
+    properties:
+      password:
+        example: novasenha
+        maxLength: 72
+        minLength: 6
+        type: string
+    type: object
   auth.RegisterRequest:
     properties:
       email:
@@ -56,6 +64,7 @@ definitions:
         type: string
       password:
         example: supersecret
+        maxLength: 72
         minLength: 6
         type: string
       role:
@@ -71,14 +80,8 @@ definitions:
     type: object
   auth.RegisterResult:
     properties:
-      access_token:
-        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
-        type: string
       message:
         example: Usuário registrado com sucesso.
-        type: string
-      refresh_token:
-        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
         type: string
       user:
         $ref: '#/definitions/user.DTO'
@@ -578,8 +581,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a user account and returns a token pair. Username, email
-        and password are required; role is optional and defaults to "finance".
+      description: 'Creates a user account. Requires the admin role. Username, email
+        and password are required; role is optional and defaults to "finance". No
+        tokens are returned: the new user signs in through /login.'
       parameters:
       - description: New user payload
         in: body
@@ -598,6 +602,14 @@ paths:
           description: Missing or invalid fields
           schema:
             $ref: '#/definitions/auth.ErrorResponse'
+        "401":
+          description: Missing, invalid or expired access token
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "403":
+          description: Admin role required
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
         "409":
           description: Username or email already registered
           schema:
@@ -606,6 +618,8 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/auth.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Register a new user
       tags:
       - auth
@@ -796,6 +810,58 @@ paths:
       summary: Get a user by ID
       tags:
       - users
+  /api/v1/users/{id}/password:
+    patch:
+      consumes:
+      - application/json
+      description: Replaces the user password without exposing the current one. Admins
+        may set any user's password, including their own. Setting another user's password
+        also revokes that user's refresh token. Requires the admin role.
+      parameters:
+      - description: User ID
+        format: int64
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: New password
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/auth.PasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.UpdateResult'
+        "400":
+          description: Missing password, shorter than 6 or longer than 72 bytes
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "401":
+          description: Missing, invalid or expired access token
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "403":
+          description: Admin role required
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "404":
+          description: User not found
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/auth.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Set the password of a user
+      tags:
+      - users
   /api/v1/users/{id}/role:
     patch:
       consumes:
@@ -874,7 +940,8 @@ paths:
           schema:
             $ref: '#/definitions/auth.UpdateResult'
         "400":
-          description: Missing or invalid status
+          description: Missing or invalid status, or an admin setting their own account
+            to a non-active status
           schema:
             $ref: '#/definitions/auth.ErrorResponse'
         "401":

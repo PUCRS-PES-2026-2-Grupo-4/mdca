@@ -88,7 +88,7 @@ describe('mock do auth-service', () => {
   })
 
   it('rota de auth que o mock não cobre responde 501', async () => {
-    const resposta = await post('/register', {})
+    const resposta = await fetch(`${AUTH}/users/1/role`, { method: 'PATCH', body: '{}' })
 
     expect(resposta.status).toBe(501)
   })

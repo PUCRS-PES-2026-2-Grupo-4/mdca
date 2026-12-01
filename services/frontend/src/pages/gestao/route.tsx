@@ -10,6 +10,7 @@ import GestaoVisaoGeral from './visao-geral/index.tsx'
 import { GestaoLayout } from './layout.tsx'
 import GestaoAtividades from './atividades/index.tsx'
 import GestaoAuditoria from './auditoria/index.tsx'
+import GestaoUsuarios from './usuarios/index.tsx'
 import ConfiguracoesEmail from './configuracoes-email/index.tsx'
 
 const gestaoLayoutRoute = createRoute({
@@ -64,6 +65,14 @@ const auditoriaRoute = createRoute({
   component: GestaoAuditoria,
 })
 
+// Só administrador: cadastro, senha e status das contas do auth-service.
+const usuariosRoute = createRoute({
+  getParentRoute: () => gestaoLayoutRoute,
+  path: 'usuarios',
+  beforeLoad: exigirPapel('admin'),
+  component: GestaoUsuarios,
+})
+
 // Só admin: o layout já exigiu sessão e o módulo; aqui, o papel.
 const configuracoesEmailRoute = createRoute({
   getParentRoute: () => gestaoLayoutRoute,
@@ -80,5 +89,6 @@ export const gestaoRoute = gestaoLayoutRoute.addChildren([
   equipeRoute,
   atividadesRoute,
   auditoriaRoute,
+  usuariosRoute,
   configuracoesEmailRoute,
 ])

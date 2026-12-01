@@ -18,15 +18,15 @@ type TokenPair struct {
 type RegisterRequest struct {
 	Username string `json:"username" example:"johndoe"`
 	Email    string `json:"email" example:"john.doe@example.com"`
-	Password string `json:"password" minLength:"6" example:"supersecret"`
+	Password string `json:"password" minLength:"6" maxLength:"72" example:"supersecret"`
 	Role     string `json:"role" enums:"finance,management,admin" example:"finance"`
 }
 
+// RegisterResult carries no tokens: the caller is the admin creating the account,
+// and the new user signs in on their own through /login.
 type RegisterResult struct {
-	Message      string   `json:"message" example:"Usuário registrado com sucesso."`
-	AccessToken  string   `json:"access_token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"`
-	RefreshToken string   `json:"refresh_token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"`
-	User         user.DTO `json:"user"`
+	Message string   `json:"message" example:"Usuário registrado com sucesso."`
+	User    user.DTO `json:"user"`
 }
 
 type UpdateResult struct {
@@ -63,7 +63,24 @@ func NewService(users user.Repository, secret string, accessExpires, refreshExpi
 	}
 }
 
-func (s *Service) Register(ctx context.Context, req RegisterRequest) (RegisterResult, error) {
+// bcrypt rejects longer passwords; same limit as passwordreset.MaxPasswordLen,
+// which this package cannot import (passwordreset tests import auth).
+const (
+	maxPasswordLen  = 72
+	msgLongPassword = "Senha deve ter no máximo 72 bytes."
+)
+
+// Register creates a user account. Only admins may create accounts; the first
+// admin is created by the migrate command (cmd/migrate).
+func (s *Service) Register(ctx context.Context, req RegisterRequest, authHeader string) (RegisterResult, error) {
+	current, err := s.CurrentUser(ctx, authHeader)
+	if err != nil {
+		return RegisterResult{}, err
+	}
+	if !user.HasRole(current.Roles, "admin") {
+		return RegisterResult{}, errForbidden("Acesso negado. Apenas administradores podem cadastrar usuários.")
+	}
+
 	username := strings.TrimSpace(req.Username)
 	email := strings.TrimSpace(req.Email)
 	password := req.Password
@@ -74,6 +91,9 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest) (RegisterRe
 	}
 	if len(password) < 6 {
 		return RegisterResult{}, errInvalidInput("Senha deve ter pelo menos 6 caracteres.")
+	}
+	if len(password) > maxPasswordLen {
+		return RegisterResult{}, errInvalidInput(msgLongPassword)
 	}
 	if role == "" {
 		role = user.DefaultRole
@@ -106,17 +126,7 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest) (RegisterRe
 		return RegisterResult{}, err
 	}
 
-	login, err := s.Login(ctx, email, password)
-	if err != nil {
-		return RegisterResult{}, err
-	}
-
-	return RegisterResult{
-		Message:      "Usuário registrado com sucesso.",
-		AccessToken:  login.AccessToken,
-		RefreshToken: login.RefreshToken,
-		User:         newUser.ToDTO(),
-	}, nil
+	return RegisterResult{Message: "Usuário registrado com sucesso.", User: newUser.ToDTO()}, nil
 }
 
 func (s *Service) Login(ctx context.Context, email, password string) (TokenPair, error) {
@@ -365,6 +375,11 @@ func (s *Service) UpdateUserStatus(ctx context.Context, id int64, status string,
 	if !user.IsValidStatus(status) {
 		return UpdateResult{}, errInvalidInput("Status inválido. Valores permitidos: %s", strings.Join(user.ValidStatuses, ", "))
 	}
+	// Only an admin can reactivate an account, so self-deactivation could lock
+	// out the last admin.
+	if id == current.ID && status != user.StatusActive {
+		return UpdateResult{}, errInvalidInput("Você não pode desativar a própria conta.")
+	}
 
 	// Only status is written, so a login landing meanwhile keeps its refresh
 	// token (it is refused on the next refresh if the user is no longer active).
@@ -377,6 +392,46 @@ func (s *Service) UpdateUserStatus(ctx context.Context, id int64, status string,
 	}
 
 	return UpdateResult{Message: "Status do usuário atualizado com sucesso.", User: u.ToDTO()}, nil
+}
+
+// UpdateUserPassword lets an admin set a new password for any user, including
+// themselves. Setting another user's password also revokes that user's refresh
+// token, so their open sessions end when the current access token expires.
+func (s *Service) UpdateUserPassword(ctx context.Context, id int64, password string, authHeader string) (UpdateResult, error) {
+	current, err := s.CurrentUser(ctx, authHeader)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	if !user.HasRole(current.Roles, "admin") {
+		return UpdateResult{}, errForbidden("Acesso negado. Apenas administradores podem alterar senhas.")
+	}
+
+	if password == "" {
+		return UpdateResult{}, errInvalidInput("Campo 'password' é obrigatório.")
+	}
+	if len(password) < 6 {
+		return UpdateResult{}, errInvalidInput("Senha deve ter pelo menos 6 caracteres.")
+	}
+	if len(password) > maxPasswordLen {
+		return UpdateResult{}, errInvalidInput(msgLongPassword)
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	// Only the password (and, for another user, the refresh token) is written:
+	// the repository's whole-row Update leaves password_hash out, and a stale
+	// copy would undo a status or role change made meanwhile.
+	u, err := s.users.ReplacePassword(ctx, id, string(hash), id != current.ID)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	if u == nil {
+		return UpdateResult{}, errNotFound("Usuário não encontrado.")
+	}
+
+	return UpdateResult{Message: "Senha do usuário atualizada com sucesso.", User: u.ToDTO()}, nil
 }
 
 func bearerToken(authHeader string) (string, error) {

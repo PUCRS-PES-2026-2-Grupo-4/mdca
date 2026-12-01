@@ -43,6 +43,12 @@ type Repository interface {
 	// SetStatus changes only the status and returns the resulting row, or nil
 	// when the user does not exist.
 	SetStatus(ctx context.Context, id int64, status string) (*User, error)
+	// ReplacePassword sets a new password hash whatever the user's status (the
+	// admin flow; the reset flow uses SetPassword). With endSession the refresh
+	// token is cleared too. It returns the resulting row, or nil when the user
+	// does not exist. Only password_hash, refresh_token and updated_at are
+	// written.
+	ReplacePassword(ctx context.Context, id int64, passwordHash string, endSession bool) (*User, error)
 	ListAll(ctx context.Context, limit, offset int) ([]User, error)
 	CountAll(ctx context.Context) (int, error)
 }
@@ -195,6 +201,20 @@ func (r *repository) SetStatus(ctx context.Context, id int64, status string) (*U
 		Where("id = ?", id).
 		Returning("*").
 		Scan(ctx)
+	return scannedUser(u, err)
+}
+
+func (r *repository) ReplacePassword(ctx context.Context, id int64, passwordHash string, endSession bool) (*User, error) {
+	u := new(User)
+	q := r.db.NewUpdate().
+		Model(u).
+		Set("password_hash = ?", passwordHash).
+		Set("updated_at = ?", time.Now()).
+		Where("id = ?", id)
+	if endSession {
+		q = q.Set("refresh_token = NULL")
+	}
+	err := q.Returning("*").Scan(ctx)
 	return scannedUser(u, err)
 }
 

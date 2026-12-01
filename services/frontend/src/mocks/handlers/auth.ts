@@ -1,5 +1,11 @@
 import { http, HttpResponse, type RequestHandler } from 'msw'
-import type { SmtpSecurityDto, SmtpSettingsDto, UserDto } from '../../api/services/auth/contrato.ts'
+import type {
+  SmtpSecurityDto,
+  SmtpSettingsDto,
+  UserDto,
+  UserRoleDto,
+  UserStatusDto,
+} from '../../api/services/auth/contrato.ts'
 import {
   CODIGO_DO_MOCK,
   conferirCaptcha,
@@ -13,15 +19,20 @@ import {
   VALIDADE_DO_TOKEN_EM_SEGUNDOS,
 } from '../recuperacao-de-senha.ts'
 import {
+  atualizarUsuario,
   buscarUsuarioPorCredenciais,
   buscarUsuarioPorEmail,
   buscarUsuarioPorId,
-  definirSenha,
+  cadastrarUsuario,
   criarToken,
+  definirSenha,
+  ehAdmin,
+  listarUsuarios,
   MENSAGEM_USUARIO_INATIVO,
   revogarRefreshToken,
   tokenDoCabecalho,
   tokenValido,
+  usuarioJaExiste,
 } from '../usuarios.ts'
 import { erro, rotaDeAuth } from './rota.ts'
 
@@ -46,13 +57,14 @@ function usuarioDaRequisicao(request: Request): UserDto | Response {
   return usuario ?? erro(401, 'Token inválido.')
 }
 
-/** Só admin passa: devolve o usuário, ou a resposta de erro (401 sem sessão, 403 sem o papel). */
-function exigirAdmin(request: Request): UserDto | Response {
+/**
+ * Só admin passa: devolve o usuário, ou a resposta de erro (401 sem sessão, 403 sem o papel).
+ * `acao` completa a mensagem do 403, como no auth-service.
+ */
+function exigirAdmin(request: Request, acao = 'gerenciar as configurações de e-mail'): UserDto | Response {
   const usuario = usuarioDaRequisicao(request)
   if (usuario instanceof Response) return usuario
-  if (!usuario.roles.includes('admin')) {
-    return erro(403, 'Acesso negado. Apenas administradores podem gerenciar as configurações de e-mail.')
-  }
+  if (!ehAdmin(usuario)) return erro(403, `Acesso negado. Apenas administradores podem ${acao}.`)
 
   return usuario
 }
@@ -276,7 +288,91 @@ const testarSmtp = http.post(rotaDeAuth('/settings/smtp/test'), ({ request }) =>
   return HttpResponse.json({ message: `E-mail de teste enviado para ${admin.email}.` })
 })
 
-/** Último das rotas de auth: o que o mock ainda não implementa (cadastro e gestão de usuários). */
+const PAPEIS: readonly UserRoleDto[] = ['finance', 'management', 'admin']
+const STATUS: readonly UserStatusDto[] = ['active', 'inactive', 'banned']
+
+function inteiro(valor: string | null, padrao: number): number {
+  const numero = Number(valor)
+
+  return valor !== null && Number.isInteger(numero) ? numero : padrao
+}
+
+/** POST /register — só administrador, como no auth-service. Não devolve tokens. */
+const register = http.post(rotaDeAuth('/register'), async ({ request }) => {
+  const admin = exigirAdmin(request, 'cadastrar usuários')
+  if (admin instanceof Response) return admin
+
+  const corpo = await corpoDe(request)
+  if (!corpo) return erro(400, 'Corpo da requisição inválido.')
+
+  const username = texto(corpo.username).trim()
+  const email = texto(corpo.email).trim()
+  const senha = texto(corpo.password)
+  const papel = (texto(corpo.role).trim().toLowerCase() || 'finance') as UserRoleDto
+  if (!username || !email || !senha) return erro(400, 'Username, email e senha são obrigatórios.')
+  if (senha.length < 6) return erro(400, 'Senha deve ter pelo menos 6 caracteres.')
+  if (new TextEncoder().encode(senha).length > 72) return erro(400, 'Senha deve ter no máximo 72 bytes.')
+  if (!PAPEIS.includes(papel)) return erro(400, `Role inválido. Valores permitidos: ${PAPEIS.join(', ')}`)
+  if (usuarioJaExiste(username, email)) return erro(409, 'Username ou email já cadastrado.')
+
+  const usuario = cadastrarUsuario({ username, email, roles: [papel], senha })
+
+  return HttpResponse.json({ message: 'Usuário registrado com sucesso.', user: usuario }, { status: 201 })
+})
+
+/** GET /users */
+const users = http.get(rotaDeAuth('/users'), ({ request }) => {
+  const admin = exigirAdmin(request, 'listar usuários')
+  if (admin instanceof Response) return admin
+
+  const parametros = new URL(request.url).searchParams
+  const limit = inteiro(parametros.get('limit'), 10)
+  const offset = inteiro(parametros.get('offset'), 0)
+
+  return HttpResponse.json({ ...listarUsuarios(limit, offset), limit, offset })
+})
+
+/** PATCH /users/:id/status */
+const status = http.patch(rotaDeAuth('/users/:id/status'), async ({ request, params }) => {
+  const admin = exigirAdmin(request, 'atualizar status')
+  if (admin instanceof Response) return admin
+
+  const corpo = await corpoDe(request)
+  if (!corpo) return erro(400, 'Corpo da requisição inválido.')
+  const novo = texto(corpo.status).trim().toLowerCase() as UserStatusDto
+  if (!novo) return erro(400, "Campo 'status' é obrigatório.")
+  if (!STATUS.includes(novo)) return erro(400, `Status inválido. Valores permitidos: ${STATUS.join(', ')}`)
+  if (Number(params.id) === admin.id && novo !== 'active') {
+    return erro(400, 'Você não pode desativar a própria conta.')
+  }
+
+  const usuario = atualizarUsuario(Number(params.id), { status: novo })
+  if (!usuario) return erro(404, 'Usuário não encontrado.')
+
+  return HttpResponse.json({ message: 'Status do usuário atualizado com sucesso.', user: usuario })
+})
+
+/** PATCH /users/:id/password */
+const password = http.patch(rotaDeAuth('/users/:id/password'), async ({ request, params }) => {
+  const admin = exigirAdmin(request, 'alterar senhas')
+  if (admin instanceof Response) return admin
+
+  const corpo = await corpoDe(request)
+  if (!corpo) return erro(400, 'Corpo da requisição inválido.')
+  const senha = texto(corpo.password)
+  if (!senha) return erro(400, "Campo 'password' é obrigatório.")
+  if (senha.length < 6) return erro(400, 'Senha deve ter pelo menos 6 caracteres.')
+  if (new TextEncoder().encode(senha).length > 72) return erro(400, 'Senha deve ter no máximo 72 bytes.')
+
+  // Como no auth-service: trocar a senha de outro usuário revoga o refresh token dele; a do próprio admin fica.
+  const id = Number(params.id)
+  const usuario = atualizarUsuario(id, { senha }, id !== admin.id)
+  if (!usuario) return erro(404, 'Usuário não encontrado.')
+
+  return HttpResponse.json({ message: 'Senha do usuário atualizada com sucesso.', user: usuario })
+})
+
+/** Último das rotas de auth: o que o mock ainda não implementa. */
 const naoImplementada = http.all(rotaDeAuth('/*'), ({ request }) =>
   erro(501, `Rota não implementada no mock: ${request.method} ${new URL(request.url).pathname}`),
 )
@@ -293,5 +389,9 @@ export const auth: RequestHandler[] = [
   obterSmtp,
   salvarSmtp,
   testarSmtp,
+  register,
+  users,
+  status,
+  password,
   naoImplementada,
 ]

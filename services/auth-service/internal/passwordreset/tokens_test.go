@@ -85,6 +85,10 @@ func (f *fakeUsers) AddRole(context.Context, int64, string) (*user.User, error) 
 
 func (f *fakeUsers) SetStatus(context.Context, int64, string) (*user.User, error) { return nil, nil }
 
+func (f *fakeUsers) ReplacePassword(context.Context, int64, string, bool) (*user.User, error) {
+	return nil, nil
+}
+
 var _ user.Repository = (*fakeUsers)(nil)
 
 // withAuth mounts the real auth routes (same JWT secret) next to the password

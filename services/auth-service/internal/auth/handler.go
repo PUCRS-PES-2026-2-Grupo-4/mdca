@@ -26,6 +26,7 @@ func (h *Handler) Routes(r *gin.RouterGroup) {
 	r.GET("/users/:id", h.getUser)
 	r.PATCH("/users/:id/role", h.updateUserRole)
 	r.PATCH("/users/:id/status", h.updateUserStatus)
+	r.PATCH("/users/:id/password", h.updateUserPassword)
 }
 
 type LoginRequest struct {
@@ -45,6 +46,10 @@ type StatusRequest struct {
 	Status string `json:"status" enums:"active,inactive,banned" example:"inactive"`
 }
 
+type PasswordRequest struct {
+	Password string `json:"password" minLength:"6" maxLength:"72" example:"novasenha"`
+}
+
 type ErrorResponse struct {
 	Error string `json:"error" example:"Credenciais inválidas."`
 }
@@ -59,13 +64,16 @@ type AccessTokenResponse struct {
 
 // register godoc
 // @Summary		Register a new user
-// @Description	Creates a user account and returns a token pair. Username, email and password are required; role is optional and defaults to "finance".
+// @Description	Creates a user account. Requires the admin role. Username, email and password are required; role is optional and defaults to "finance". No tokens are returned: the new user signs in through /login.
 // @Tags			auth
 // @Accept			json
 // @Produce		json
+// @Security		BearerAuth
 // @Param			payload	body		RegisterRequest	true	"New user payload"
 // @Success		201		{object}	RegisterResult
 // @Failure		400		{object}	ErrorResponse	"Missing or invalid fields"
+// @Failure		401		{object}	ErrorResponse	"Missing, invalid or expired access token"
+// @Failure		403		{object}	ErrorResponse	"Admin role required"
 // @Failure		409		{object}	ErrorResponse	"Username or email already registered"
 // @Failure		500		{object}	ErrorResponse
 // @Router			/api/v1/register [post]
@@ -75,7 +83,7 @@ func (h *Handler) register(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Corpo da requisição inválido."})
 		return
 	}
-	result, err := h.svc.Register(c.Request.Context(), req)
+	result, err := h.svc.Register(c.Request.Context(), req, authHeader(c))
 	if err != nil {
 		h.writeError(c, err)
 		return
@@ -284,7 +292,7 @@ func (h *Handler) updateUserRole(c *gin.Context) {
 // @Param			id		path		int64				true	"User ID"
 // @Param			payload	body		StatusRequest	true	"New user status"
 // @Success		200		{object}	UpdateResult
-// @Failure		400		{object}	ErrorResponse	"Missing or invalid status"
+// @Failure		400		{object}	ErrorResponse	"Missing or invalid status, or an admin setting their own account to a non-active status"
 // @Failure		401		{object}	ErrorResponse	"Missing, invalid or expired access token"
 // @Failure		403		{object}	ErrorResponse	"Admin role required"
 // @Failure		404		{object}	ErrorResponse	"User not found"
@@ -302,6 +310,41 @@ func (h *Handler) updateUserStatus(c *gin.Context) {
 		return
 	}
 	result, err := h.svc.UpdateUserStatus(c.Request.Context(), id, req.Status, authHeader(c))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+// updateUserPassword godoc
+// @Summary		Set the password of a user
+// @Description	Replaces the user password without exposing the current one. Admins may set any user's password, including their own. Setting another user's password also revokes that user's refresh token. Requires the admin role.
+// @Tags			users
+// @Accept			json
+// @Produce		json
+// @Security		BearerAuth
+// @Param			id		path		int64			true	"User ID"
+// @Param			payload	body		PasswordRequest	true	"New password"
+// @Success		200		{object}	UpdateResult
+// @Failure		400		{object}	ErrorResponse	"Missing password, shorter than 6 or longer than 72 bytes"
+// @Failure		401		{object}	ErrorResponse	"Missing, invalid or expired access token"
+// @Failure		403		{object}	ErrorResponse	"Admin role required"
+// @Failure		404		{object}	ErrorResponse	"User not found"
+// @Failure		500		{object}	ErrorResponse
+// @Router			/api/v1/users/{id}/password [patch]
+func (h *Handler) updateUserPassword(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Usuário não encontrado."})
+		return
+	}
+	var req PasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Corpo da requisição inválido."})
+		return
+	}
+	result, err := h.svc.UpdateUserPassword(c.Request.Context(), id, req.Password, authHeader(c))
 	if err != nil {
 		h.writeError(c, err)
 		return

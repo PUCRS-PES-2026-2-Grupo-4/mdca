@@ -382,7 +382,12 @@ const docTemplate = `{
         },
         "/api/v1/register": {
             "post": {
-                "description": "Creates a user account and returns a token pair. Username, email and password are required; role is optional and defaults to \"finance\".",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Creates a user account. Requires the admin role. Username, email and password are required; role is optional and defaults to \"finance\". No tokens are returned: the new user signs in through /login.",
                 "consumes": [
                     "application/json"
                 ],
@@ -413,6 +418,18 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Missing or invalid fields",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Admin role required",
                         "schema": {
                             "$ref": "#/definitions/auth.ErrorResponse"
                         }
@@ -715,6 +732,83 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/users/{id}/password": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces the user password without exposing the current one. Admins may set any user's password, including their own. Setting another user's password also revokes that user's refresh token. Requires the admin role.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Set the password of a user",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "User ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New password",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/auth.PasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/auth.UpdateResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Missing password, shorter than 6 or longer than 72 bytes",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Admin role required",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "User not found",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/users/{id}/role": {
             "patch": {
                 "security": [
@@ -837,7 +931,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Missing or invalid status",
+                        "description": "Missing or invalid status, or an admin setting their own account to a non-active status",
                         "schema": {
                             "$ref": "#/definitions/auth.ErrorResponse"
                         }
@@ -963,6 +1057,17 @@ const docTemplate = `{
                 }
             }
         },
+        "auth.PasswordRequest": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "maxLength": 72,
+                    "minLength": 6,
+                    "example": "novasenha"
+                }
+            }
+        },
         "auth.RegisterRequest": {
             "type": "object",
             "properties": {
@@ -972,6 +1077,7 @@ const docTemplate = `{
                 },
                 "password": {
                     "type": "string",
+                    "maxLength": 72,
                     "minLength": 6,
                     "example": "supersecret"
                 },
@@ -993,17 +1099,9 @@ const docTemplate = `{
         "auth.RegisterResult": {
             "type": "object",
             "properties": {
-                "access_token": {
-                    "type": "string",
-                    "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
-                },
                 "message": {
                     "type": "string",
                     "example": "Usuário registrado com sucesso."
-                },
-                "refresh_token": {
-                    "type": "string",
-                    "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
                 },
                 "user": {
                     "$ref": "#/definitions/user.DTO"
