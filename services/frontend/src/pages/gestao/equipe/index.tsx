@@ -9,6 +9,8 @@ import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import ChipGroup from '../../../components/filters/chip-group'
 import Select from '../../../components/inputs/select/index.tsx'
 import TextField from '../../../components/inputs/text-field/index.tsx'
+import FormSection from '../../../components/forms/form-section/index.tsx'
+import DetailList, { type DetailSection } from '../../../components/data-display/detail-list/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
 import StatusBadge, { type StatusBadgeColor } from '../../../components/badges/status-badge/index.tsx'
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
@@ -29,7 +31,19 @@ import type {
 } from '../../../api/services/gestao/equipe/types.ts'
 import { projetosQueryOptions } from '../../../api/services/gestao/projetos/listar-projetos.ts'
 import { invalidarGestao } from '../../../api/services/gestao/invalidar.ts'
-import { formatarCpf } from '../../../lib/format.ts'
+import { formatarCnpj, formatarCpf } from '../../../lib/format.ts'
+import { CamposPessoa } from '../comum/campos-pessoa.tsx'
+import {
+  camposPessoaDe,
+  camposPessoaParaEntrada,
+  camposPessoaVazios,
+  textoOuNulo,
+  type CampoPessoa,
+  type CamposPessoaForm,
+} from '../comum/pessoa-formulario.ts'
+import { secoesPessoa } from '../comum/detalhes-pessoa.ts'
+import { BotaoExpandir } from '../comum/botao-expandir.tsx'
+import { alternarNoConjunto } from '../comum/linhas-abertas.ts'
 
 const tipoConfig: Record<TipoFuncionario, { label: string; color: StatusBadgeColor }> = {
   clt: { label: 'CLT', color: 'info' },
@@ -47,23 +61,44 @@ function celulaOuPlaceholder(valor?: string | null) {
 type MembroFormState = {
   cpf: string
   nome: string
+  nascimento: string
   email: string
   celular: string
   tipo: TipoFuncionario
   cnpj: string
   ctps: string
   projetoIds: string[]
+  pessoa: CamposPessoaForm
 }
+
+type CampoTexto = Exclude<keyof MembroFormState, 'projetoIds' | 'pessoa'>
 
 const formVazio: MembroFormState = {
   cpf: '',
   nome: '',
+  nascimento: '',
   email: '',
   celular: '',
   tipo: 'clt',
   cnpj: '',
   ctps: '',
   projetoIds: [],
+  pessoa: camposPessoaVazios(),
+}
+
+function secoesMembro(membro: Funcionario): DetailSection[] {
+  return [
+    {
+      title: 'Vínculo',
+      items: [
+        { label: 'Tipo', value: membro.tipo ? tipoConfig[membro.tipo].label : null },
+        { label: 'CNPJ', value: membro.cnpj ? formatarCnpj(membro.cnpj) : null },
+        { label: 'CTPS', value: membro.ctps },
+        { label: 'Projetos', value: membro.projetos.map((projeto) => projeto.nome).join(', ') },
+      ],
+    },
+    ...secoesPessoa(membro),
+  ]
 }
 
 function obterMesAnoAtual(): string {
@@ -87,7 +122,10 @@ function GestaoEquipe() {
   // O membro em edição inteiro: o PUT substitui tudo, então os campos fora do formulário saem dele.
   const [membroEmEdicao, setMembroEmEdicao] = useState<Funcionario | null>(null)
   const [form, setForm] = useState<MembroFormState>(formVazio)
-  const [erros, setErros] = useState<Partial<Record<keyof MembroFormState, string>>>({})
+  // Muda a cada abertura do modal: remonta o formulário e fecha de novo as seções opcionais.
+  const [aberturaDoModal, setAberturaDoModal] = useState(0)
+  const [erros, setErros] = useState<Partial<Record<'nome' | 'cpf', string>>>({})
+  const [abertos, setAbertos] = useState<Set<string>>(() => new Set())
   const [membroParaExcluir, setMembroParaExcluir] = useState<Funcionario | null>(null)
 
   const equipeQuery = useQuery(equipeQueryOptions())
@@ -131,6 +169,7 @@ function GestaoEquipe() {
     setMembroEmEdicao(null)
     setForm(formVazio)
     setErros({})
+    setAberturaDoModal((atual) => atual + 1)
     setModalAberto(true)
   }
 
@@ -139,14 +178,17 @@ function GestaoEquipe() {
     setForm({
       cpf: formatarCpf(membro.cpf),
       nome: membro.nome,
+      nascimento: membro.nascimento ?? '',
       email: membro.email ?? '',
       celular: membro.celular ?? '',
       tipo: membro.tipo ?? 'clt',
       cnpj: membro.cnpj ?? '',
       ctps: membro.ctps ?? '',
       projetoIds: membro.projetos.map((projeto) => String(projeto.id)),
+      pessoa: camposPessoaDe(membro),
     })
     setErros({})
+    setAberturaDoModal((atual) => atual + 1)
     setModalAberto(true)
   }
 
@@ -178,7 +220,10 @@ function GestaoEquipe() {
 
   const temFiltroAtivo = filtroTipos.length > 0 || filtroProjetos.length > 0
 
-  function atualizarCampo<K extends keyof MembroFormState>(campo: K) {
+  const atualizarPessoa = (campo: CampoPessoa, valor: string) =>
+    setForm((atual) => ({ ...atual, pessoa: { ...atual.pessoa, [campo]: valor } }))
+
+  function atualizarCampo<K extends CampoTexto>(campo: K) {
     return (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
       const valor = event.target.value as MembroFormState[K]
       setForm((atual) => ({ ...atual, [campo]: valor }))
@@ -199,7 +244,7 @@ function GestaoEquipe() {
 }
 
   const validar = (): boolean => {
-    const novosErros: Partial<Record<keyof MembroFormState, string>> = {}
+    const novosErros: Partial<Record<'nome' | 'cpf', string>> = {}
     if (!form.nome.trim()) novosErros.nome = 'Informe o nome completo.'
     if (!form.cpf.trim()) novosErros.cpf = 'Informe o CPF.'
     else if (form.cpf.replace(/\D/g, '').length !== 11) novosErros.cpf = 'O CPF deve ter 11 dígitos.'
@@ -214,9 +259,11 @@ function GestaoEquipe() {
     const remunerado = form.tipo !== 'voluntario'
     const dadosDoFormulario: AtualizarFuncionario = {
       ...(membroEmEdicao ? paraEntrada(membroEmEdicao) : {}),
+      ...camposPessoaParaEntrada(form.pessoa),
       nome: form.nome.trim(),
-      email: form.email.trim() || null,
-      celular: form.celular.trim() || null,
+      nascimento: form.nascimento || null,
+      email: textoOuNulo(form.email),
+      celular: textoOuNulo(form.celular),
       tipo: form.tipo,
       cnpj: remunerado ? form.cnpj.trim() || null : null,
       ctps: remunerado ? form.ctps.trim() || null : null,
@@ -239,6 +286,18 @@ function GestaoEquipe() {
   })
 
   const columns: DataTableColumn<Funcionario>[] = [
+    {
+      key: 'expandir',
+      header: '',
+      width: '48px',
+      render: (row) => (
+        <BotaoExpandir
+          aberto={abertos.has(row.cpf)}
+          nome={row.nome}
+          onClick={() => setAbertos((atual) => alternarNoConjunto(atual, row.cpf))}
+        />
+      ),
+    },
     {
       key: 'nome',
       header: 'Nome',
@@ -344,6 +403,9 @@ function GestaoEquipe() {
             columns={columns}
             rows={membrosFiltrados}
             getRowId={(row) => row.cpf}
+            renderExpandedRow={(row) =>
+              abertos.has(row.cpf) ? <DetailList className="p-4" sections={secoesMembro(row)} /> : null
+            }
             loading={equipeQuery.isPending}
             emptyMessage={
               temFiltroAtivo
@@ -368,68 +430,82 @@ function GestaoEquipe() {
       <Modal
         isOpen={modalAberto}
         onClose={fecharModal}
+        size="lg"
         title={membroEmEdicao === null ? 'Cadastrar Membro' : 'Editar Membro'}
       >
-        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <TextField
-              label="Nome completo *"
-              placeholder="Nome completo"
-              value={form.nome}
-              onChange={atualizarCampo('nome')}
-              error={erros.nome}
-            />
-            <TextField
-              label="CPF *"
-              placeholder="000.000.000-00"
-              value={form.cpf}
-              onChange={atualizarCampo('cpf')}
-              error={erros.cpf}
-              disabled={membroEmEdicao !== null}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <TextField
-              label="E-mail"
-              type="email"
-              placeholder="email@exemplo.com"
-              value={form.email}
-              onChange={atualizarCampo('email')}
-            />
-            <TextField
-              label="Telefone"
-              placeholder="(00) 00000-0000"
-              value={form.celular}
-              onChange={atualizarCampo('celular')}
-            />
-          </div>
-
-          <Select label="Tipo" options={tipoOptions} value={form.tipo} onChange={atualizarCampo('tipo')} />
-
-          {form.tipo !== 'voluntario' && (
+        <form key={aberturaDoModal} className="flex flex-col gap-5" onSubmit={handleSubmit}>
+          <FormSection title="Identificação e vínculo">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <TextField
-                label="CNPJ"
-                placeholder="00.000.000/0000-00"
-                value={form.cnpj}
-                onChange={atualizarCampo('cnpj')}
+                label="Nome completo *"
+                placeholder="Nome completo"
+                maxLength={100}
+                value={form.nome}
+                onChange={atualizarCampo('nome')}
+                error={erros.nome}
               />
               <TextField
-                label="CTPS"
-                placeholder="Número da CTPS"
-                value={form.ctps}
-                onChange={atualizarCampo('ctps')}
+                label="CPF *"
+                placeholder="000.000.000-00"
+                value={form.cpf}
+                onChange={atualizarCampo('cpf')}
+                error={erros.cpf}
+                disabled={membroEmEdicao !== null}
               />
             </div>
-          )}
 
-          <ChipGroup
-            label="Projetos vinculados"
-            options={projetoOptions}
-            selected={form.projetoIds}
-            onToggle={alternarProjetoVinculado}
-          />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <TextField
+                label="Data de nascimento"
+                type="date"
+                value={form.nascimento}
+                onChange={atualizarCampo('nascimento')}
+              />
+              <TextField
+                label="E-mail"
+                type="email"
+                placeholder="email@exemplo.com"
+                value={form.email}
+                onChange={atualizarCampo('email')}
+              />
+              <TextField
+                label="Telefone"
+                placeholder="(00) 00000-0000"
+                maxLength={20}
+                value={form.celular}
+                onChange={atualizarCampo('celular')}
+              />
+            </div>
+
+            <Select label="Tipo" options={tipoOptions} value={form.tipo} onChange={atualizarCampo('tipo')} />
+
+            {form.tipo !== 'voluntario' && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <TextField
+                  label="CNPJ"
+                  placeholder="00.000.000/0000-00"
+                  value={form.cnpj}
+                  onChange={atualizarCampo('cnpj')}
+                />
+                <TextField
+                  label="CTPS"
+                  placeholder="Número da CTPS"
+                  maxLength={30}
+                  value={form.ctps}
+                  onChange={atualizarCampo('ctps')}
+                />
+              </div>
+            )}
+
+            <ChipGroup
+              label="Projetos vinculados"
+              options={projetoOptions}
+              selected={form.projetoIds}
+              onToggle={alternarProjetoVinculado}
+            />
+          </FormSection>
+
+          <CamposPessoa valores={form.pessoa} onChange={atualizarPessoa} />
 
           <div className="mt-2 flex gap-3">
             <Button

@@ -14,7 +14,7 @@ export function ActionBar({ leftContent, rightContent }: ActionBarProps) {
         </div>
       )}
       {rightContent && (
-        <div className="flex-shrink-0 flex items-center gap-3">
+        <div className="flex-shrink-0 flex items-center gap-3 sm:ml-auto">
           {rightContent}
         </div>
       )}

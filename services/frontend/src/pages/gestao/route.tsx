@@ -6,6 +6,7 @@ import { exigirPapel, exigirSessao } from '../exigir-sessao.ts'
 import GestaoEducandos from './educandos/index.tsx'
 import GestaoEquipe from './equipe/index.tsx'
 import GestaoProjetos from './projetos/index.tsx'
+import GestaoFinanciadores from './financiadores/index.tsx'
 import GestaoVisaoGeral from './visao-geral/index.tsx'
 import { GestaoLayout } from './layout.tsx'
 import GestaoAtividades from './atividades/index.tsx'
@@ -39,6 +40,12 @@ const projetosRoute = createRoute({
   getParentRoute: () => gestaoLayoutRoute,
   path: 'projetos',
   component: GestaoProjetos,
+})
+
+const financiadoresRoute = createRoute({
+  getParentRoute: () => gestaoLayoutRoute,
+  path: 'financiadores',
+  component: GestaoFinanciadores,
 })
 
 const educandosRoute = createRoute({
@@ -85,6 +92,7 @@ export const gestaoRoute = gestaoLayoutRoute.addChildren([
   indexRoute,
   visaoGeralRoute,
   projetosRoute,
+  financiadoresRoute,
   educandosRoute,
   equipeRoute,
   atividadesRoute,

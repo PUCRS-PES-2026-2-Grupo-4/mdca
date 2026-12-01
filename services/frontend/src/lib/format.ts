@@ -64,6 +64,11 @@ export function formatarCpf(cpf: string): string {
   return /^\d{11}$/.test(cpf) ? cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : cpf
 }
 
+/** CNPJ só com dígitos para 00.000.000/0000-00. Outro tamanho volta como veio. */
+export function formatarCnpj(cnpj: string): string {
+  return /^\d{14}$/.test(cnpj) ? cnpj.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : cnpj
+}
+
 /** Nome do mês e ano de uma data ISO. Ex.: "2026-08-25" -> "Agosto 2026". */
 export function mesPorExtenso(iso: string, locale = LOCALE_PADRAO): string {
   const data = new Date(`${iso}T00:00:00`)
