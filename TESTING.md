@@ -6,10 +6,10 @@ A ideia é usar o sistema como uma organização usaria no dia a dia. Primeiro, 
 
 ## O que vai acontecer
 
-0. **[Preparação](#0-preparação):** conferir que os serviços estão no ar, carregar os dados de exemplo e criar os caixas dos projetos.
+0. **[Preparação](#0-preparação):** conferir que os serviços estão no ar e carregar os dados de exemplo.
 1. **[Acesso](#1-acesso):** tentar abrir uma tela sem login, errar a senha, entrar, trocar o tema e alternar entre os dois módulos.
 2. **[Gestão](#2-módulo-de-gestão):** criar o projeto *Horta Comunitária*, cadastrar a educanda Joana e o voluntário Paulo, e marcar a presença da Joana no *Mutirão de plantio*.
-3. **[Financeiro](#3-módulo-financeiro):** cadastrar um parceiro e registrar uma doação de R$ 5.000 com comprovante. Lançar uma despesa mensal de transporte e pagá-la pela tela de pendências. Criar um orçamento, ver tudo no painel e exportar um relatório.
+3. **[Financeiro](#3-módulo-financeiro):** cadastrar o caixa do projeto e um parceiro, e registrar uma doação de R$ 5.000 com comprovante. Lançar uma despesa mensal de transporte e pagá-la pela tela de pendências. Criar um orçamento, ver tudo no painel e exportar um relatório.
 4. **[Auditoria e saída](#4-auditoria-e-saída):** ver o histórico de quem fez o quê e sair do sistema.
 
 No final há os [testes automatizados](#5-testes-automatizados) e uma lista de [problemas comuns](#6-problemas-comuns).
@@ -42,28 +42,7 @@ make seed-management
 
 Esse comando só pode ser rodado **uma vez** por banco. Se rodar de novo, ele falha com `duplicate key`, e está tudo bem: os dados já estão lá.
 
-### 0.3 Cadastrar as contas (caixas) dos projetos
-
-No financeiro, todo dinheiro que entra ou sai fica guardado numa conta (um "caixa"), e cada conta é de um projeto. Ainda não existe tela para criar contas, então vamos criar uma para cada projeto direto no banco de dados:
-
-```bash
-make db-shell
-```
-
-Vai abrir o terminal do banco (`psql`). Cole o bloco abaixo e aperte Enter:
-
-```sql
-INSERT INTO accounts (project_id, name, number, bank, agency) VALUES
-  (1, 'Caixa — Esporte e Cidadania',      '0001', 'Caixa interno', '0000'),
-  (2, 'Caixa — Reforço Escolar',          '0002', 'Caixa interno', '0000'),
-  (3, 'Caixa — Tecnologia para o Futuro', '0003', 'Caixa interno', '0000'),
-  (4, 'Caixa — Arte e Cultura',           '0004', 'Caixa interno', '0000');
-\q
-```
-
-**Esperado:** `INSERT 0 4`.
-
-### 0.4 Ter à mão os dados de teste
+### 0.3 Ter à mão os dados de teste
 
 | Item | Valor |
 |---|---|
@@ -74,7 +53,7 @@ INSERT INTO accounts (project_id, name, number, bank, agency) VALUES
 
 ### Antes de gravar
 
-- Ensaie o roteiro uma vez. Depois, zere o banco para os números do vídeo baterem com os deste guia: `make reset-database`, e repita 0.2 e 0.3.
+- Ensaie o roteiro uma vez. Depois, zere o banco para os números do vídeo baterem com os deste guia: `make reset-database`, e repita a seção 0.2.
 - Navegador com zoom de 125% e terminal com fonte grande, para o texto ficar legível no vídeo.
 - Deixe o arquivo de anexo numa pasta fácil de achar.
 
@@ -167,19 +146,37 @@ Aqui ficam os cadastros da organização: projetos, educandos, equipe e atividad
 
 Clique em **Ir para Financeiro** no rodapé da barra lateral.
 
-O financeiro usa os projetos da gestão: o `Horta Comunitária` da seção 2 já aparece nas listas. Os lançamentos abaixo usam o projeto **Esporte e Cidadania**, que tem conta cadastrada na seção 0.3.
+O financeiro usa os projetos da gestão: o `Horta Comunitária` da seção 2 já aparece nas listas. Os lançamentos abaixo usam o projeto **Esporte e Cidadania**, cujo caixa é cadastrado na seção 3.2.
 
 ### 3.1 Visão geral (antes)
 
-**Esperado:** tudo zerado (**Resultado + R$ 0,00**, *Nenhum orçamento cadastrado.*). Os passos seguintes preenchem esta tela, que é conferida de novo na seção 3.6.
+**Esperado:** tudo zerado (**Resultado + R$ 0,00**, *Nenhum orçamento cadastrado.*). Os passos seguintes preenchem esta tela, que é conferida de novo na seção 3.7.
 
-### 3.2 Parceiros
+### 3.2 Contas
+
+Todo dinheiro que entra ou sai fica numa conta (um banco ou um caixa), e cada conta é de um projeto. Numa instalação nova não há nenhuma, então este é o primeiro cadastro do financeiro.
+
+1. Abra **Contas**. **Esperado:** *Nenhuma conta cadastrada. Cadastre uma para poder registrar lançamentos.*
+2. Clique em **+ Nova conta** e depois em **Salvar** sem preencher nada. **Esperado:** cada campo obrigatório mostra o que falta (ex.: *Escolha o projeto da conta.*); nada é salvo.
+3. Preencha e salve:
+
+   | Campo | Valor |
+   |---|---|
+   | Projeto | `Esporte e Cidadania` |
+   | Nome da conta | `Caixa — Esporte e Cidadania` |
+   | Banco | `Caixa interno` |
+   | Agência | `0000` |
+   | Número | `0001` |
+
+   **Esperado:** aviso **Conta criada.** e a conta na lista, com o projeto, o banco, a agência e o número.
+
+### 3.3 Parceiros
 
 Abra **Parceiros**, clique em **+ Novo Parceiro**, informe o nome `Instituto Bom Futuro` e salve.
 
 **Esperado:** aviso **Parceiro criado.** e o parceiro na lista, com **Total contribuído** de R$ 0,00.
 
-### 3.3 Lançamentos
+### 3.4 Lançamentos
 
 **Entrada paga, com categoria nova e anexo**
 
@@ -197,7 +194,7 @@ Abra **Parceiros**, clique em **+ Novo Parceiro**, informe o nome `Instituto Bom
    | Conta / Caixa | `Caixa — Esporte e Cidadania` |
    | Status | `Pago` |
    | Doador / Parceiro | `Instituto Bom Futuro` |
-   | Anexos | o arquivo da seção 0.4 |
+   | Anexos | o arquivo da seção 0.3 |
 
 3. **Salvar**. **Esperado:** aviso **Lançamento criado.**, o lançamento na lista do mês com o selo **Pago**, e os cards **Saldo do mês** e **Entradas pagas** em R$ 5.000,00.
 4. Clique no lançamento. **Esperado:** **Detalhes do lançamento** com todos os campos e o anexo em **Anexos**. Clique em **Abrir**: o arquivo abre numa aba nova.
@@ -221,7 +218,7 @@ Abra **Parceiros**, clique em **+ Novo Parceiro**, informe o nome `Instituto Bom
 6. **Salvar**. Deixamos o projeto errado de propósito, para ver a validação. **Esperado:** o lançamento **não** é salvo e aparece *Não foi possível salvar: Conta 1 não pertence ao projeto 5.* O sistema não deixa usar o caixa de um projeto em outro.
 7. Troque o **Projeto** para `Esporte e Cidadania` e salve de novo. **Esperado:** aviso **Lançamento criado.**, a saída na lista com o selo **Pendente** e a marca de recorrente, e o card **Pendentes** em R$ 800,00.
 
-### 3.4 Pendências
+### 3.5 Pendências
 
 1. Abra **Pendências** (período padrão: **30 dias**).
 
@@ -230,14 +227,14 @@ Abra **Parceiros**, clique em **+ Novo Parceiro**, informe o nome `Instituto Bom
 2. Clique em **Exportar .ics**. **Esperado:** baixa um arquivo de calendário com os vencimentos, que pode ser importado no Google Agenda ou no Outlook.
 3. Clique em **Marcar como pago** na saída. **Esperado:** **Saldo atual (pago)** cai para + R$ 4.200,00, e a lista passa a mostrar a próxima ocorrência, com vencimento daqui a um mês.
 
-### 3.5 Orçamento
+### 3.6 Orçamento
 
 1. Abra **Orçamento** e clique em **+ Novo orçamento**.
 2. Projeto `Esporte e Cidadania`, valor `500`, período `Mensal`. **Salvar Orçamento**.
 
 **Esperado:** aviso **Orçamento criado.** e o card do projeto com o selo **Atenção**: **Realizado** R$ 800, **Disponível** − R$ 300 (o gasto passou do orçamento fixo de R$ 500), e **Receitas** + R$ 5.000, **Despesas** − R$ 800 e **Saldo** + R$ 4.200.
 
-### 3.6 Visão geral (depois)
+### 3.7 Visão geral (depois)
 
 Abra **Visão Geral**.
 
@@ -253,7 +250,7 @@ Abra **Visão Geral**.
 | Gastos por categoria / Fontes de receita | Transporte 100% / Doações 100% |
 | Resultado por projeto | Esporte e Cidadania: receitas R$ 5.000,00, despesas R$ 800,00 |
 
-### 3.7 Relatórios
+### 3.8 Relatórios
 
 O relatório é um assistente de três etapas.
 
@@ -295,13 +292,13 @@ Além do roteiro manual, cada serviço tem testes automatizados. Eles não preci
 
 | Sintoma | Causa | Correção |
 |---|---|---|
-| **Conta / Caixa** vazia no formulário de lançamento | Contas não cadastradas | Seção 0.3 |
-| *Não foi possível salvar: Conta N não pertence ao projeto M.* | A conta escolhida é de outro projeto | Escolha a conta com o nome do projeto |
+| **Conta / Caixa** vazia no formulário de lançamento | Nenhuma conta cadastrada | Cadastre na tela **Contas** (seção 3.2) |
+| *Não foi possível salvar: Conta N não pertence ao projeto M.* | A conta escolhida é de outro projeto | Escolha a conta do mesmo projeto do lançamento |
 | Nenhum projeto na gestão nem no financeiro | Os dados de exemplo não foram carregados | `make seed-management` |
 | `make seed-management` falha com `duplicate key` | Os dados de exemplo já foram carregados neste banco | Nada a fazer; para recomeçar do zero, `make reset-database` e a seção 0 inteira |
 | Valores diferentes dos deste guia | Banco com dados de um ensaio anterior | `make reset-database` e a seção 0 inteira |
 | Login falha com o admin padrão | O admin só é criado com a tabela de usuários vazia | `make reset-database` |
 | Anexo recusado: *Tipo não aceito* ou *Arquivo maior que 5 MB* | Validação do upload | Use PDF, PNG ou JPG com até 5 MB |
 | Anexo salvo, mas **Abrir** não carrega | Storage fora do ar | `make ps`; o console do storage fica em http://localhost:9001 |
-| Relatório sai vazio | Período padrão da tela | Troque **De** e **Até** para o mês atual (seção 3.7) |
+| Relatório sai vazio | Período padrão da tela | Troque **De** e **Até** para o mês atual (seção 3.8) |
 | Tela com *Não foi possível carregar…* | Um serviço caiu | `make logs` e procure o serviço da tela (gestão → `management-service`, financeiro → `financial-service`) |
