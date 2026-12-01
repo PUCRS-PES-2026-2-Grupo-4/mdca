@@ -68,7 +68,7 @@ func tag(name string) gin.HandlerFunc {
 
 func TestSwaggerDocumentsAllRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router := NewRouter(nil, "").(*gin.Engine)
+	router := NewRouter(nil, nil, "", nil).(*gin.Engine)
 
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/swagger/doc.json", nil))
@@ -92,22 +92,22 @@ func TestSwaggerDocumentsAllRoutes(t *testing.T) {
 	for _, methods := range document.Paths {
 		operations += len(methods)
 	}
-	if operations != 16 {
-		t.Errorf("unexpected number of documented operations: got %d, want 16", operations)
+	if operations != 44 {
+		t.Errorf("unexpected number of documented operations: got %d, want 44", operations)
 	}
 	for _, route := range router.Routes() {
 		if strings.HasPrefix(route.Path, "/swagger/") {
 			continue
 		}
 		path := route.Path
-		for _, name := range []string{"projectId", "id"} {
+		for _, name := range []string{"projectId", "categoryId", "attachmentId", "id"} {
 			path = strings.ReplaceAll(path, ":"+name, "{"+name+"}")
 		}
 		if _, ok := document.Paths[path][strings.ToLower(route.Method)]; !ok {
 			t.Errorf("route %s %s is missing from Swagger", route.Method, route.Path)
 		}
 	}
-	if len(document.Paths) != 7 {
-		t.Errorf("unexpected number of documented paths: got %d, want 7", len(document.Paths))
+	if len(document.Paths) != 27 {
+		t.Errorf("unexpected number of documented paths: got %d, want 27", len(document.Paths))
 	}
 }

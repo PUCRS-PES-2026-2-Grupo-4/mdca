@@ -15,6 +15,24 @@ import (
 // search is GET /transactions/search (contract 1.2): the list and the four
 // metric cards, always computed over the same filtered set (mock:
 // handlers/transacoes.ts filtrar + calcularMetricas).
+// @Summary Busca lançamentos com as métricas da tela
+// @Description Ordenado por data desc, id desc. As métricas são calculadas sobre o mesmo conjunto filtrado.
+// @Tags transactions
+// @Produce json
+// @Param month query string false "Mês (yyyy-mm); from/to têm precedência"
+// @Param from query string false "Data inicial (yyyy-mm-dd), inclusiva"
+// @Param to query string false "Data final (yyyy-mm-dd), inclusiva"
+// @Param type query string false "Tipos separados por vírgula (entrada,saida,planejado)"
+// @Param status query string false "Status separados por vírgula (pago,pendente,cancelado)"
+// @Param categoryId query string false "IDs de categoria separados por vírgula"
+// @Param projectId query string false "IDs de projeto separados por vírgula"
+// @Param accountId query string false "IDs de conta separados por vírgula"
+// @Param budgetId query string false "IDs de orçamento separados por vírgula"
+// @Param search query string false "Texto na descrição, sem diferenciar maiúsculas e acentos"
+// @Success 200 {object} finance.TransactionSearchResponseDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/transactions/search [get]
 func (h *Handler) search(c *gin.Context) {
 	filter, needle, ok := parseFilter(c)
 	if !ok {

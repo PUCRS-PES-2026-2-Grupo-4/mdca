@@ -47,10 +47,146 @@ definitions:
       number:
         type: string
     type: object
+  audit.Change:
+    properties:
+      field:
+        type: string
+      from:
+        type: string
+      to:
+        type: string
+    type: object
+  audit.EntityDTO:
+    properties:
+      domain:
+        type: string
+      id:
+        type: string
+      type:
+        type: string
+    type: object
+  audit.EntryDTO:
+    properties:
+      action:
+        type: string
+      at:
+        type: string
+      changes:
+        items:
+          $ref: '#/definitions/audit.Change'
+        type: array
+      entity:
+        $ref: '#/definitions/audit.EntityDTO'
+      id:
+        type: integer
+      reason:
+        type: string
+      transaction:
+        $ref: '#/definitions/audit.TransactionRefDTO'
+      user:
+        $ref: '#/definitions/audit.UserDTO'
+    type: object
+  audit.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+  audit.SearchResponseDTO:
+    properties:
+      count:
+        type: integer
+      entries:
+        items:
+          $ref: '#/definitions/audit.EntryDTO'
+        type: array
+      totals:
+        additionalProperties:
+          type: integer
+        type: object
+    type: object
+  audit.TransactionRefDTO:
+    properties:
+      deleted:
+        type: boolean
+      description:
+        type: string
+      id:
+        type: integer
+    type: object
+  audit.UserDTO:
+    properties:
+      email:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
+  budget.Budget:
+    properties:
+      accountId:
+        type: integer
+      amount:
+        type: string
+      id:
+        type: integer
+      period:
+        type: string
+      projectId:
+        type: integer
+    type: object
+  budget.BudgetInputDoc:
+    properties:
+      amount:
+        example: "40000.00"
+        type: string
+      period:
+        enum:
+        - Mensal
+        - Semestral
+        - Anual
+        type: string
+      projectId:
+        type: integer
+    type: object
+  budget.Item:
+    properties:
+      amount:
+        type: string
+      budgetId:
+        type: integer
+      categoryId:
+        type: integer
+      notes:
+        type: string
+    type: object
+  budget.ItemInput:
+    properties:
+      amount:
+        type: string
+      categoryId:
+        type: integer
+      notes:
+        type: string
+    required:
+    - amount
+    - categoryId
+    type: object
+  budget.ItemUpdateInput:
+    properties:
+      amount:
+        type: string
+      notes:
+        type: string
+    required:
+    - amount
+    type: object
   category.Category:
     properties:
       id:
         type: integer
+      kind:
+        type: string
       name:
         type: string
     type: object
@@ -61,11 +197,388 @@ definitions:
     type: object
   category.Input:
     properties:
+      kind:
+        type: string
       name:
         maxLength: 120
         type: string
     required:
     - name
+    type: object
+  finance.AttachmentDTO:
+    properties:
+      id:
+        type: integer
+      name:
+        type: string
+      url:
+        type: string
+    type: object
+  finance.BudgetCardDTO:
+    properties:
+      amount:
+        type: string
+      available:
+        type: string
+      balance:
+        type: string
+      expenses:
+        type: string
+      id:
+        type: integer
+      income:
+        type: string
+      overLimit:
+        type: boolean
+      period:
+        type: string
+      planned:
+        type: string
+      projectId:
+        type: integer
+      projectName:
+        type: string
+      realized:
+        type: string
+    type: object
+  finance.BudgetSearchResponseDTO:
+    properties:
+      budgets:
+        items:
+          $ref: '#/definitions/finance.BudgetCardDTO'
+        type: array
+      month:
+        type: string
+    type: object
+  finance.BudgetUsageDTO:
+    properties:
+      pct:
+        type: number
+      projectId:
+        type: integer
+      projectName:
+        type: string
+      spent:
+        type: string
+      total:
+        type: string
+    type: object
+  finance.CancellationInputDTO:
+    properties:
+      reason:
+        example: Lançado em duplicidade
+        type: string
+    type: object
+  finance.CategoryBreakdownDTO:
+    properties:
+      amount:
+        type: string
+      categoryId:
+        type: integer
+      categoryName:
+        type: string
+      pct:
+        type: number
+    type: object
+  finance.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+  finance.LookupDTO:
+    properties:
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
+  finance.MilestoneDTO:
+    properties:
+      balance:
+        type: string
+      milestone:
+        type: string
+    type: object
+  finance.PaymentInputDTO:
+    properties:
+      date:
+        example: "2026-11-04"
+        type: string
+    type: object
+  finance.PaymentResponseDTO:
+    properties:
+      pending:
+        $ref: '#/definitions/finance.TransactionDetailDTO'
+      transaction:
+        $ref: '#/definitions/finance.TransactionDetailDTO'
+    type: object
+  finance.PendingGroupDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/finance.TransactionSummaryDTO'
+        type: array
+      key:
+        type: string
+    type: object
+  finance.PendingMetricsDTO:
+    properties:
+      currentBalance:
+        type: string
+      payable:
+        type: string
+      projectedBalance30d:
+        type: string
+      receivable:
+        type: string
+    type: object
+  finance.PendingSearchResponseDTO:
+    properties:
+      groups:
+        items:
+          $ref: '#/definitions/finance.PendingGroupDTO'
+        type: array
+      metrics:
+        $ref: '#/definitions/finance.PendingMetricsDTO'
+      projection:
+        items:
+          $ref: '#/definitions/finance.MilestoneDTO'
+        type: array
+      today:
+        type: string
+      total:
+        type: integer
+    type: object
+  finance.ProjectResultDTO:
+    properties:
+      balance:
+        type: string
+      expenses:
+        type: string
+      income:
+        type: string
+      planned:
+        type: string
+      projectId:
+        type: integer
+      projectName:
+        type: string
+    type: object
+  finance.ProjectTotalsDTO:
+    properties:
+      balance:
+        type: string
+      expenses:
+        type: string
+      income:
+        type: string
+      planned:
+        type: string
+    type: object
+  finance.RecurrenceDTO:
+    properties:
+      end:
+        $ref: '#/definitions/finance.RecurrenceEndDTO'
+      frequency:
+        description: mensal | quinzenal | semanal
+        type: string
+    type: object
+  finance.RecurrenceEndDTO:
+    properties:
+      mode:
+        description: nunca | ocorrencias | data
+        type: string
+      value:
+        description: count or date; absent for nunca
+        type: string
+    type: object
+  finance.SearchMetricsDTO:
+    properties:
+      balance:
+        type: string
+      expenses:
+        type: string
+      income:
+        type: string
+      pending:
+        type: string
+    type: object
+  finance.TodayResponseDTO:
+    properties:
+      today:
+        type: string
+    type: object
+  finance.TransactionDetailDTO:
+    properties:
+      accountId:
+        type: integer
+      accountName:
+        type: string
+      amount:
+        type: string
+      attachments:
+        items:
+          $ref: '#/definitions/finance.AttachmentDTO'
+        type: array
+      cancelReason:
+        type: string
+      categoryId:
+        type: integer
+      categoryName:
+        type: string
+      date:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      notes:
+        type: string
+      partnerId:
+        type: integer
+      partnerName:
+        type: string
+      projectId:
+        type: integer
+      projectName:
+        type: string
+      recurrence:
+        $ref: '#/definitions/finance.RecurrenceDTO'
+      recurring:
+        type: boolean
+      status:
+        type: string
+      type:
+        type: string
+    type: object
+  finance.TransactionInputDTO:
+    properties:
+      accountId:
+        type: integer
+      amount:
+        example: "1500.50"
+        type: string
+      budgetId:
+        type: integer
+      categoryId:
+        type: integer
+      date:
+        example: "2026-11-04"
+        type: string
+      description:
+        example: Conta de luz
+        type: string
+      notes:
+        type: string
+      pairedTransactionId:
+        type: integer
+      partnerId:
+        type: integer
+      projectId:
+        type: integer
+      recurrence:
+        $ref: '#/definitions/finance.RecurrenceDTO'
+      status:
+        enum:
+        - pago
+        - pendente
+        type: string
+      type:
+        enum:
+        - entrada
+        - saida
+        - planejado
+        type: string
+    type: object
+  finance.TransactionSearchResponseDTO:
+    properties:
+      count:
+        type: integer
+      metrics:
+        $ref: '#/definitions/finance.SearchMetricsDTO'
+      transactions:
+        items:
+          $ref: '#/definitions/finance.TransactionDetailDTO'
+        type: array
+    type: object
+  finance.TransactionSummaryDTO:
+    properties:
+      accountId:
+        type: integer
+      accountName:
+        type: string
+      amount:
+        type: string
+      cancelReason:
+        type: string
+      categoryId:
+        type: integer
+      categoryName:
+        type: string
+      date:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      projectId:
+        type: integer
+      projectName:
+        type: string
+      recurring:
+        type: boolean
+      status:
+        type: string
+      type:
+        type: string
+    type: object
+  finance.VisaoGeralResponseDTO:
+    properties:
+      activeRecurringCount:
+        type: integer
+      budgetUsage:
+        items:
+          $ref: '#/definitions/finance.BudgetUsageDTO'
+        type: array
+      byProject:
+        items:
+          $ref: '#/definitions/finance.ProjectResultDTO'
+        type: array
+      expensesByCategory:
+        items:
+          $ref: '#/definitions/finance.CategoryBreakdownDTO'
+        type: array
+      incomeByCategory:
+        items:
+          $ref: '#/definitions/finance.CategoryBreakdownDTO'
+        type: array
+      latestTransactions:
+        items:
+          $ref: '#/definitions/finance.TransactionSummaryDTO'
+        type: array
+      month:
+        type: string
+      result:
+        $ref: '#/definitions/finance.VisaoGeralResultDTO'
+      totalByProject:
+        $ref: '#/definitions/finance.ProjectTotalsDTO'
+      upcomingDue:
+        items:
+          $ref: '#/definitions/finance.TransactionSummaryDTO'
+        type: array
+    type: object
+  finance.VisaoGeralResultDTO:
+    properties:
+      balance:
+        type: string
+      expenses:
+        type: string
+      income:
+        type: string
+      planned:
+        type: string
+      projectedBalance30d:
+        type: string
     type: object
   http.HealthResponse:
     properties:
@@ -143,69 +656,66 @@ definitions:
           $ref: '#/definitions/page.PartnerPageItemDTO'
         type: array
     type: object
-  transaction.ErrorResponse:
+  partner.CreateRequest:
     properties:
-      error:
+      name:
+        example: Parceiro A
         type: string
     type: object
-  transaction.Input:
+  partner.Partner:
     properties:
-      accountId:
-        type: integer
-      amount:
-        type: string
-      budgetId:
-        type: integer
-      categoryId:
-        type: integer
-      date:
-        type: string
-      notes:
-        type: string
-      pairedTransactionId:
-        type: integer
-      status:
-        enum:
-        - pago
-        - pendente
-        - cancelado
-        type: string
-      type:
-        enum:
-        - entrada
-        - saida
-        - planejado
-        type: string
-    required:
-    - accountId
-    - amount
-    - categoryId
-    - date
-    - status
-    - type
-    type: object
-  transaction.Transaction:
-    properties:
-      accountId:
-        type: integer
-      amount:
-        type: string
-      budgetId:
-        type: integer
-      categoryId:
-        type: integer
-      date:
-        type: string
       id:
         type: integer
-      notes:
+      name:
         type: string
-      pairedTransactionId:
-        type: integer
-      status:
+    type: object
+  transaction.ExportInput:
+    properties:
+      categoryIds:
+        items:
+          type: integer
+        type: array
+      columns:
+        example:
+        - date
+        - description
+        - type
+        - amount
+        items:
+          type: string
+        type: array
+      format:
+        enum:
+        - csv
+        - xlsx
+        example: xlsx
         type: string
-      type:
+      from:
+        example: "2026-08-01"
         type: string
+      includeTotals:
+        description: IncludeTotals defaults to true, like the screen's checkbox.
+        type: boolean
+      projectIds:
+        items:
+          type: integer
+        type: array
+      statuses:
+        example:
+        - pago
+        items:
+          type: string
+        type: array
+      to:
+        example: "2026-08-31"
+        type: string
+      types:
+        example:
+        - entrada
+        - saida
+        items:
+          type: string
+        type: array
     type: object
 info:
   contact: {}
@@ -213,6 +723,479 @@ info:
   title: MDCA Financial Service API
   version: "1.0"
 paths:
+  /api/v1/accounts:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/finance.LookupDTO'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/account.ErrorResponse'
+      summary: Lista todas as contas (id e nome)
+      tags:
+      - accounts
+  /api/v1/audit-log/search:
+    get:
+      description: Mais recente primeiro. totals conta por ação com os outros filtros
+        (ignora action).
+      parameters:
+      - description: Ações separadas por vírgula (criado,editado,cancelado,reativado,excluido,restaurado,pago)
+        in: query
+        name: action
+        type: string
+      - description: yyyy-mm-dd, inclusivo
+        in: query
+        name: from
+        type: string
+      - description: yyyy-mm-dd, inclusivo
+        in: query
+        name: to
+        type: string
+      - description: Na descrição e no usuário, sem diferenciar maiúsculas e acentos
+        in: query
+        name: search
+        type: string
+      - description: financeiro (padrão) ou gestao
+        in: query
+        name: domain
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/audit.SearchResponseDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/audit.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/audit.ErrorResponse'
+      summary: Busca no log de auditoria
+      tags:
+      - audit
+  /api/v1/budgets:
+    get:
+      parameters:
+      - description: Filtrar por projeto
+        in: query
+        minimum: 1
+        name: projectId
+        type: integer
+      - description: Filtrar por conta
+        in: query
+        minimum: 1
+        name: accountId
+        type: integer
+      - description: Período
+        enum:
+        - Mensal
+        - Semestral
+        - Anual
+        in: query
+        name: period
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/budget.Budget'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Lista orçamentos
+      tags:
+      - budgets
+    post:
+      consumes:
+      - application/json
+      description: Responde com o card derivado do orçamento (mesmo formato de /budgets/search).
+      parameters:
+      - description: Dados do orçamento
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/budget.BudgetInputDoc'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/finance.BudgetCardDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "409":
+          description: Projeto já tem orçamento no período
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "422":
+          description: Projeto não existe
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Cria um orçamento
+      tags:
+      - budgets
+  /api/v1/budgets/{id}:
+    delete:
+      parameters:
+      - description: ID do orçamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Sem conteúdo
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Exclui um orçamento
+      tags:
+      - budgets
+    get:
+      parameters:
+      - description: ID do orçamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/budget.Budget'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Busca um orçamento
+      tags:
+      - budgets
+    put:
+      consumes:
+      - application/json
+      description: Responde com o card derivado do orçamento (mesmo formato de /budgets/search).
+      parameters:
+      - description: ID do orçamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Dados do orçamento
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/budget.BudgetInputDoc'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/finance.BudgetCardDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "409":
+          description: Projeto já tem orçamento no período
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "422":
+          description: Projeto não existe
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Atualiza um orçamento
+      tags:
+      - budgets
+  /api/v1/budgets/{id}/items:
+    get:
+      parameters:
+      - description: ID do orçamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/budget.Item'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Lista os itens de um orçamento
+      tags:
+      - budgets
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID do orçamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Dados do item
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/budget.ItemInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/budget.Item'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "409":
+          description: Categoria já está no orçamento
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "422":
+          description: Orçamento ou categoria não existe
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Cria um item (categoria) no orçamento
+      tags:
+      - budgets
+  /api/v1/budgets/{id}/items/{categoryId}:
+    delete:
+      parameters:
+      - description: ID do orçamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: ID da categoria
+        in: path
+        minimum: 1
+        name: categoryId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Sem conteúdo
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Exclui o item de uma categoria do orçamento
+      tags:
+      - budgets
+    get:
+      parameters:
+      - description: ID do orçamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: ID da categoria
+        in: path
+        minimum: 1
+        name: categoryId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/budget.Item'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Busca o item de uma categoria no orçamento
+      tags:
+      - budgets
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID do orçamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: ID da categoria
+        in: path
+        minimum: 1
+        name: categoryId
+        required: true
+        type: integer
+      - description: Dados do item
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/budget.ItemUpdateInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/budget.Item'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Atualiza o item de uma categoria no orçamento
+      tags:
+      - budgets
+  /api/v1/budgets/search:
+    get:
+      description: Cards derivados (realizado, planejado, disponível etc.) na janela
+        do período em torno do mês.
+      parameters:
+      - description: 'Mês de referência (yyyy-mm, padrão: mês atual)'
+        in: query
+        name: month
+        type: string
+      - description: IDs de projeto separados por vírgula
+        in: query
+        name: projectId
+        type: string
+      - description: Períodos separados por vírgula (Mensal,Semestral,Anual)
+        in: query
+        name: period
+        type: string
+      - description: 'true: só os acima do limite'
+        enum:
+        - "true"
+        - "false"
+        in: query
+        name: overLimit
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/finance.BudgetSearchResponseDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Busca os cards de orçamento da tela
+      tags:
+      - budgets
   /api/v1/categories:
     get:
       produces:
@@ -390,6 +1373,99 @@ paths:
       summary: Dados da tela Parceiros
       tags:
       - pages
+  /api/v1/pages/visao-geral:
+    get:
+      parameters:
+      - description: 'Mês (yyyy-mm, padrão: mês atual)'
+        in: query
+        name: month
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/finance.VisaoGeralResponseDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Dados da tela Visão geral
+      tags:
+      - pages
+  /api/v1/partners:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/finance.LookupDTO'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Lista parceiros (id e nome)
+      tags:
+      - partners
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Nome do parceiro
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/partner.CreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/partner.Partner'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "409":
+          description: Nome já existe
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Cria um parceiro
+      tags:
+      - partners
+  /api/v1/projects:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/finance.LookupDTO'
+            type: array
+        "502":
+          description: Serviço de gestão indisponível
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Lista projetos (id e nome) do serviço de gestão
+      tags:
+      - references
   /api/v1/projects/{projectId}/accounts:
     get:
       parameters:
@@ -580,47 +1656,56 @@ paths:
       summary: Atualiza campos de uma conta
       tags:
       - accounts
+  /api/v1/today:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/finance.TodayResponseDTO'
+      summary: Data de hoje no relógio do servidor
+      tags:
+      - references
   /api/v1/transactions:
     get:
       parameters:
-      - description: Filtrar por conta
+      - description: Mês (yyyy-mm); from/to têm precedência
         in: query
-        minimum: 1
-        name: accountId
-        type: integer
-      - description: Filtrar por categoria
-        in: query
-        minimum: 1
-        name: categoryId
-        type: integer
-      - description: Filtrar por orçamento
-        in: query
-        minimum: 1
-        name: budgetId
-        type: integer
-      - description: Tipo
-        enum:
-        - entrada
-        - saida
-        - planejado
-        in: query
-        name: type
+        name: month
         type: string
-      - description: Status
-        enum:
-        - pago
-        - pendente
-        - cancelado
-        in: query
-        name: status
-        type: string
-      - description: Data inicial (AAAA-MM-DD)
+      - description: Data inicial (yyyy-mm-dd), inclusiva
         in: query
         name: from
         type: string
-      - description: Data final (AAAA-MM-DD)
+      - description: Data final (yyyy-mm-dd), inclusiva
         in: query
         name: to
+        type: string
+      - description: Tipos separados por vírgula (entrada,saida,planejado)
+        in: query
+        name: type
+        type: string
+      - description: Status separados por vírgula (pago,pendente,cancelado)
+        in: query
+        name: status
+        type: string
+      - description: IDs de categoria separados por vírgula
+        in: query
+        name: categoryId
+        type: string
+      - description: IDs de projeto separados por vírgula
+        in: query
+        name: projectId
+        type: string
+      - description: IDs de conta separados por vírgula
+        in: query
+        name: accountId
+        type: string
+      - description: IDs de orçamento separados por vírgula
+        in: query
+        name: budgetId
         type: string
       produces:
       - application/json
@@ -629,16 +1714,16 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/transaction.Transaction'
+              $ref: '#/definitions/finance.TransactionDetailDTO'
             type: array
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
       summary: Lista lançamentos
       tags:
       - transactions
@@ -651,26 +1736,26 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/transaction.Input'
+          $ref: '#/definitions/finance.TransactionInputDTO'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/transaction.Transaction'
+            $ref: '#/definitions/finance.TransactionDetailDTO'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
       summary: Cria um lançamento
       tags:
       - transactions
@@ -683,6 +1768,11 @@ paths:
         name: id
         required: true
         type: integer
+      - description: Motivo da exclusão (vai para o log de auditoria)
+        in: query
+        name: reason
+        required: true
+        type: string
       produces:
       - application/json
       responses:
@@ -691,15 +1781,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
       summary: Exclui um lançamento
       tags:
       - transactions
@@ -717,19 +1807,19 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/transaction.Transaction'
+            $ref: '#/definitions/finance.TransactionDetailDTO'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
       summary: Busca um lançamento
       tags:
       - transactions
@@ -748,31 +1838,420 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/transaction.Input'
+          $ref: '#/definitions/finance.TransactionInputDTO'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/transaction.Transaction'
+            $ref: '#/definitions/finance.TransactionDetailDTO'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
+        "409":
+          description: Lançamento cancelado
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/transaction.ErrorResponse'
+            $ref: '#/definitions/finance.ErrorResponse'
       summary: Substitui um lançamento
+      tags:
+      - transactions
+  /api/v1/transactions/{id}/attachments:
+    post:
+      consumes:
+      - multipart/form-data
+      description: multipart/form-data no campo file; PDF, PNG ou JPG de até 5 MB.
+        url é um link de download temporário ("" sem armazenamento configurado).
+      parameters:
+      - description: ID do lançamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Arquivo (PDF, PNG ou JPG, até 5 MB)
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/finance.AttachmentDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Anexa um arquivo a um lançamento
+      tags:
+      - attachments
+  /api/v1/transactions/{id}/attachments/{attachmentId}:
+    delete:
+      parameters:
+      - description: ID do lançamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: ID do anexo
+        in: path
+        minimum: 1
+        name: attachmentId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Sem conteúdo
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Remove um anexo de um lançamento
+      tags:
+      - attachments
+  /api/v1/transactions/{id}/cancellation:
+    delete:
+      parameters:
+      - description: ID do lançamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/finance.TransactionDetailDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "409":
+          description: Não está cancelado
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Reativa um lançamento cancelado
+      tags:
+      - transactions
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID do lançamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Motivo do cancelamento
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/finance.CancellationInputDTO'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/finance.TransactionDetailDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "409":
+          description: Já cancelado
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Cancela um lançamento
+      tags:
+      - transactions
+  /api/v1/transactions/{id}/payment:
+    post:
+      consumes:
+      - application/json
+      description: Cria o lançamento pago; o pendente avança para a próxima ocorrência
+        (pending) ou é consumido (pending null).
+      parameters:
+      - description: ID do lançamento
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: 'Data do pagamento (padrão: hoje)'
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/finance.PaymentInputDTO'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/finance.PaymentResponseDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "409":
+          description: Só pendentes podem ser pagos
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Registra o pagamento de um lançamento pendente
+      tags:
+      - transactions
+  /api/v1/transactions/export:
+    post:
+      consumes:
+      - application/json
+      description: Gera um arquivo CSV ou XLSX com os lançamentos que atendem aos
+        filtros, nas colunas e na ordem pedidas. Com includeTotals (padrão true),
+        acrescenta os totais por categoria e por projeto (lançamentos cancelados não
+        entram nos totais). Limite de 50000 lançamentos por arquivo.
+      parameters:
+      - description: Filtros, colunas e formato
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/transaction.ExportInput'
+      produces:
+      - text/csv
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        "200":
+          description: 'Arquivo do relatório (Content-Disposition: attachment)'
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Exporta lançamentos (relatório)
+      tags:
+      - transactions
+  /api/v1/transactions/pending/export.ics:
+    post:
+      description: 'Corpo vazio; os filtros vão na query, como na busca. Content-Disposition:
+        attachment; filename="<hoje>-<período>-<projetos>.ics".'
+      parameters:
+      - description: Período (padrão 30d)
+        enum:
+        - atrasadas
+        - hoje
+        - 7d
+        - 30d
+        - todas
+        in: query
+        name: period
+        type: string
+      - description: IDs de projeto separados por vírgula
+        in: query
+        name: projectId
+        type: string
+      - description: Tipos separados por vírgula (entrada,saida,planejado)
+        in: query
+        name: type
+        type: string
+      - description: IDs de categoria separados por vírgula
+        in: query
+        name: categoryId
+        type: string
+      produces:
+      - text/calendar
+      responses:
+        "200":
+          description: Arquivo .ics
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Exporta as pendências como calendário (.ics)
+      tags:
+      - transactions
+  /api/v1/transactions/pending/search:
+    get:
+      parameters:
+      - description: Período (padrão 30d)
+        enum:
+        - atrasadas
+        - hoje
+        - 7d
+        - 30d
+        - todas
+        in: query
+        name: period
+        type: string
+      - description: IDs de projeto separados por vírgula
+        in: query
+        name: projectId
+        type: string
+      - description: Tipos separados por vírgula (entrada,saida,planejado)
+        in: query
+        name: type
+        type: string
+      - description: IDs de categoria separados por vírgula
+        in: query
+        name: categoryId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/finance.PendingSearchResponseDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Busca as pendências agrupadas por vencimento
+      tags:
+      - transactions
+  /api/v1/transactions/search:
+    get:
+      description: Ordenado por data desc, id desc. As métricas são calculadas sobre
+        o mesmo conjunto filtrado.
+      parameters:
+      - description: Mês (yyyy-mm); from/to têm precedência
+        in: query
+        name: month
+        type: string
+      - description: Data inicial (yyyy-mm-dd), inclusiva
+        in: query
+        name: from
+        type: string
+      - description: Data final (yyyy-mm-dd), inclusiva
+        in: query
+        name: to
+        type: string
+      - description: Tipos separados por vírgula (entrada,saida,planejado)
+        in: query
+        name: type
+        type: string
+      - description: Status separados por vírgula (pago,pendente,cancelado)
+        in: query
+        name: status
+        type: string
+      - description: IDs de categoria separados por vírgula
+        in: query
+        name: categoryId
+        type: string
+      - description: IDs de projeto separados por vírgula
+        in: query
+        name: projectId
+        type: string
+      - description: IDs de conta separados por vírgula
+        in: query
+        name: accountId
+        type: string
+      - description: IDs de orçamento separados por vírgula
+        in: query
+        name: budgetId
+        type: string
+      - description: Texto na descrição, sem diferenciar maiúsculas e acentos
+        in: query
+        name: search
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/finance.TransactionSearchResponseDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Busca lançamentos com as métricas da tela
       tags:
       - transactions
   /health:
@@ -787,6 +2266,4 @@ paths:
       summary: Verifica a saúde do serviço
       tags:
       - health
-produces:
-- application/json
 swagger: "2.0"

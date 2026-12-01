@@ -55,6 +55,15 @@ type overview struct {
 	planned  []finance.TxRow // pending rows of the month
 }
 
+// visaoGeral godoc
+// @Summary Dados da tela Visão geral
+// @Tags pages
+// @Produce json
+// @Param month query string false "Mês (yyyy-mm, padrão: mês atual)"
+// @Success 200 {object} finance.VisaoGeralResponseDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/pages/visao-geral [get]
 func (h *Handler) visaoGeral(c *gin.Context) {
 	month := c.Query("month")
 	if month == "" {
