@@ -166,12 +166,23 @@ jobs:
     secrets: inherit
 
   # ─────────────────────────────────────────────
-  # 5. Deploy frontend to Cloudflare Pages
+  # 5. Deploy frontend to Vercel
   # ─────────────────────────────────────────────
+  # Waits for deploy-backend (skipped when no backend release) to reuse the service URLs.
   deploy-frontend:
-    needs: release-please
-    if: needs.release-please.outputs.frontend--release_created == 'true'
+    needs: [release-please, deploy-backend]
+    if: >-
+      !cancelled() &&
+      needs.release-please.outputs.frontend--release_created == 'true' &&
+      needs.deploy-backend.result != 'failure'
     runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    defaults:
+      run:
+        working-directory: services/frontend
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -186,15 +197,31 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+        working-directory: .
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@68
+
+      # vercel.json does not read env vars: the /api proxy destinations are filled in here.
+      - name: Fill /api proxy destinations
+        env:
+          AUTH_API_URL: ${{ needs.deploy-backend.outputs.auth-url || vars.AUTH_API_URL }}
+          GESTAO_API_URL: ${{ needs.deploy-backend.outputs.management-url || vars.GESTAO_API_URL }}
+          FINANCEIRO_API_URL: ${{ needs.deploy-backend.outputs.financial-url || vars.FINANCEIRO_API_URL }}
+        run: |
+          : "${AUTH_API_URL:?set the AUTH_API_URL repository variable}"
+          : "${GESTAO_API_URL:?set the GESTAO_API_URL repository variable}"
+          : "${FINANCEIRO_API_URL:?set the FINANCEIRO_API_URL repository variable}"
+          envsubst '$AUTH_API_URL $GESTAO_API_URL $FINANCEIRO_API_URL' < vercel.json > vercel.filled.json
+          mv vercel.filled.json vercel.json
+          node -e 'JSON.parse(require("fs").readFileSync("vercel.json", "utf8"))'
+          grep -E '"destination"' vercel.json
+
+      - name: Pull Vercel project settings
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 
       - name: Build
-        run: npm run build
-        working-directory: services/frontend
+        run: vercel build --prod --token="$VERCEL_TOKEN"
 
-      - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=${{ secrets.CLOUDFLARE_PROJECT_NAME }}
-          workingDirectory: services/frontend
+      - name: Deploy to Vercel
+        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
