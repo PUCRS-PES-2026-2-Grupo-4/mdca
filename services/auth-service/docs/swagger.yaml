@@ -1,5 +1,11 @@
 basePath: /
 definitions:
+  apperr.Response:
+    properties:
+      error:
+        example: Credenciais inválidas.
+        type: string
+    type: object
   auth.AccessTokenResponse:
     properties:
       access_token:
@@ -120,10 +126,157 @@ definitions:
       user:
         $ref: '#/definitions/user.DTO'
     type: object
+  captcha.Challenge:
+    properties:
+      algorithm:
+        example: SHA-256
+        type: string
+      challenge:
+        example: 4e1f6c...
+        type: string
+      maxnumber:
+        example: 100000
+        type: integer
+      salt:
+        example: 9a1b2c3d4e5f60718293a4b5c6d7e8f9?expires=1764160000
+        type: string
+      signature:
+        example: d2b7a1...
+        type: string
+    type: object
   http.HealthResponse:
     properties:
       status:
         example: ok
+        type: string
+    type: object
+  mail.MessageResponse:
+    properties:
+      message:
+        example: E-mail de teste enviado para admin@example.com.
+        type: string
+    type: object
+  mail.SettingsView:
+    properties:
+      configured:
+        example: true
+        type: boolean
+      from_email:
+        example: no-reply@example.com
+        type: string
+      from_name:
+        example: MDCA
+        type: string
+      host:
+        example: smtp.gmail.com
+        type: string
+      password_set:
+        example: true
+        type: boolean
+      port:
+        example: 587
+        type: integer
+      security:
+        enum:
+        - starttls
+        - tls
+        - none
+        example: starttls
+        type: string
+      updated_at:
+        example: "2026-11-26T10:30:00Z"
+        type: string
+      username:
+        example: no-reply@example.com
+        type: string
+    type: object
+  mail.UpdateSettingsRequest:
+    properties:
+      from_email:
+        example: no-reply@example.com
+        type: string
+      from_name:
+        example: MDCA
+        type: string
+      host:
+        example: smtp.gmail.com
+        type: string
+      password:
+        example: app-password
+        type: string
+      port:
+        example: 587
+        type: integer
+      security:
+        enum:
+        - starttls
+        - tls
+        - none
+        example: starttls
+        type: string
+      username:
+        example: no-reply@example.com
+        type: string
+    type: object
+  passwordreset.ConfirmBody:
+    properties:
+      password:
+        example: nova-senha
+        minLength: 6
+        type: string
+      reset_token:
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
+        type: string
+    type: object
+  passwordreset.MessageResponse:
+    properties:
+      message:
+        example: Senha redefinida com sucesso.
+        type: string
+    type: object
+  passwordreset.RequestBody:
+    properties:
+      altcha:
+        example: eyJhbGdvcml0aG0iOiJTSEEtMjU2Ii4uLn0=
+        type: string
+      email:
+        example: john.doe@example.com
+        type: string
+    type: object
+  passwordreset.RequestResult:
+    properties:
+      message:
+        example: Se o e-mail estiver cadastrado, enviaremos um código de verificação.
+        type: string
+      retry_after_seconds:
+        example: 60
+        type: integer
+    type: object
+  passwordreset.ThrottledResponse:
+    properties:
+      error:
+        example: Aguarde antes de solicitar um novo código.
+        type: string
+      retry_after_seconds:
+        example: 42
+        type: integer
+    type: object
+  passwordreset.VerifyBody:
+    properties:
+      code:
+        example: "042137"
+        type: string
+      email:
+        example: john.doe@example.com
+        type: string
+    type: object
+  passwordreset.VerifyResult:
+    properties:
+      expires_in:
+        example: 600
+        type: integer
+      reset_token:
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
         type: string
     type: object
   user.DTO:
@@ -259,6 +412,129 @@ paths:
       summary: Get the authenticated user
       tags:
       - users
+  /api/v1/password-reset/challenge:
+    get:
+      description: Returns an ALTCHA proof-of-work challenge (valid for 5 minutes,
+        single use). Solve it with the ALTCHA widget and send the base64 payload as
+        "altcha" to POST /api/v1/password-reset/request.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/captcha.Challenge'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apperr.Response'
+      summary: Get a captcha challenge
+      tags:
+      - password-reset
+  /api/v1/password-reset/confirm:
+    post:
+      consumes:
+      - application/json
+      description: Sets the new password (at least 6 characters) with the reset token
+        from /password-reset/verify. The token is single use. The user's refresh token
+        is revoked, so no session can be renewed; access tokens already issued are
+        not revoked and stay valid until they expire naturally (at most ACCESS_TOKEN_EXPIRES,
+        15 minutes by default).
+      parameters:
+      - description: Reset token and new password
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/passwordreset.ConfirmBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/passwordreset.MessageResponse'
+        "400":
+          description: Short password or invalid, expired or used reset token
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apperr.Response'
+      summary: Set a new password
+      tags:
+      - password-reset
+  /api/v1/password-reset/request:
+    post:
+      consumes:
+      - application/json
+      description: 'Sends a 6-digit code (valid for 10 minutes) to the e-mail when
+        it belongs to an active user. The answer is the same for unknown e-mails.
+        Sends per e-mail are throttled: after the 1st, 2nd, 3rd, 4th and 5th+ send
+        the next one waits 1, 5, 15, 30 and 60 minutes (the count resets after 24h
+        without sends). retry_after_seconds is the wait before the next request.'
+      parameters:
+      - description: E-mail and solved captcha
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/passwordreset.RequestBody'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/passwordreset.RequestResult'
+        "400":
+          description: Invalid e-mail or invalid/expired captcha
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "429":
+          description: Too soon; also sent in the Retry-After header
+          schema:
+            $ref: '#/definitions/passwordreset.ThrottledResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apperr.Response'
+      summary: Request a password reset code
+      tags:
+      - password-reset
+  /api/v1/password-reset/verify:
+    post:
+      consumes:
+      - application/json
+      description: Exchanges the e-mailed code for a reset token valid for 10 minutes.
+        The code is single use and is invalidated after 5 wrong attempts. Every failure
+        answers 400 with the same message.
+      parameters:
+      - description: E-mail and code
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/passwordreset.VerifyBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/passwordreset.VerifyResult'
+        "400":
+          description: Invalid, expired or locked code
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apperr.Response'
+      summary: Verify a password reset code
+      tags:
+      - password-reset
   /api/v1/refresh:
     post:
       consumes:
@@ -329,6 +605,112 @@ paths:
       summary: Register a new user
       tags:
       - auth
+  /api/v1/settings/smtp:
+    get:
+      description: Returns the SMTP server used to send e-mails (password reset codes).
+        The password is never returned; password_set tells whether one is stored.
+        Requires the admin role.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/mail.SettingsView'
+        "401":
+          description: Missing, invalid or expired access token
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "403":
+          description: Admin role required
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apperr.Response'
+      security:
+      - BearerAuth: []
+      summary: Get the SMTP settings
+      tags:
+      - settings
+    put:
+      consumes:
+      - application/json
+      description: Validates and stores the SMTP settings. The password is stored
+        encrypted (AES-256-GCM); send an empty password to keep the stored one. Requires
+        the admin role.
+      parameters:
+      - description: SMTP settings
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/mail.UpdateSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/mail.SettingsView'
+        "400":
+          description: Missing or invalid fields
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "401":
+          description: Missing, invalid or expired access token
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "403":
+          description: Admin role required
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apperr.Response'
+      security:
+      - BearerAuth: []
+      summary: Save the SMTP settings
+      tags:
+      - settings
+  /api/v1/settings/smtp/test:
+    post:
+      description: Sends a test e-mail to the authenticated admin's own address using
+        the stored SMTP settings. Requires the admin role.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/mail.MessageResponse'
+        "400":
+          description: SMTP settings not configured
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "401":
+          description: Missing, invalid or expired access token
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "403":
+          description: Admin role required
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apperr.Response'
+        "502":
+          description: The SMTP server rejected or failed the delivery
+          schema:
+            $ref: '#/definitions/apperr.Response'
+      security:
+      - BearerAuth: []
+      summary: Send a test e-mail
+      tags:
+      - settings
   /api/v1/users:
     get:
       description: Returns a paginated list of users. Requires the admin role.

@@ -4,6 +4,12 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
+)
+
+const (
+	MailDriverSMTP = "smtp"
+	MailDriverLog  = "log"
 )
 
 type Config struct {
@@ -15,6 +21,11 @@ type Config struct {
 	AdminUsername       string
 	AdminEmail          string
 	AdminPassword       string
+	// MailDriver is "smtp" (default) or "log" (print e-mails to stdout).
+	MailDriver string
+	// SMTPEncryptionKey encrypts the stored SMTP password; when empty the key
+	// is derived from JWTSecret.
+	SMTPEncryptionKey string
 }
 
 func Load() (Config, error) {
@@ -55,6 +66,14 @@ func Load() (Config, error) {
 		adminPassword = "change-me-admin"
 	}
 
+	mailDriver := strings.ToLower(strings.TrimSpace(os.Getenv("MAIL_DRIVER")))
+	if mailDriver == "" {
+		mailDriver = MailDriverSMTP
+	}
+	if mailDriver != MailDriverSMTP && mailDriver != MailDriverLog {
+		return Config{}, fmt.Errorf("MAIL_DRIVER must be %q or %q", MailDriverSMTP, MailDriverLog)
+	}
+
 	return Config{
 		HTTPPort:            port,
 		DatabaseURL:         databaseURL,
@@ -64,6 +83,8 @@ func Load() (Config, error) {
 		AdminUsername:       adminUsername,
 		AdminEmail:          adminEmail,
 		AdminPassword:       adminPassword,
+		MailDriver:          mailDriver,
+		SMTPEncryptionKey:   os.Getenv("SMTP_ENCRYPTION_KEY"),
 	}, nil
 }
 

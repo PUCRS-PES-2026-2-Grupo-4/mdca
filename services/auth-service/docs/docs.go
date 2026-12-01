@@ -158,6 +158,176 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/password-reset/challenge": {
+            "get": {
+                "description": "Returns an ALTCHA proof-of-work challenge (valid for 5 minutes, single use). Solve it with the ALTCHA widget and send the base64 payload as \"altcha\" to POST /api/v1/password-reset/request.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "password-reset"
+                ],
+                "summary": "Get a captcha challenge",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/captcha.Challenge"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/password-reset/confirm": {
+            "post": {
+                "description": "Sets the new password (at least 6 characters) with the reset token from /password-reset/verify. The token is single use. The user's refresh token is revoked, so no session can be renewed; access tokens already issued are not revoked and stay valid until they expire naturally (at most ACCESS_TOKEN_EXPIRES, 15 minutes by default).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "password-reset"
+                ],
+                "summary": "Set a new password",
+                "parameters": [
+                    {
+                        "description": "Reset token and new password",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/passwordreset.ConfirmBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/passwordreset.MessageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Short password or invalid, expired or used reset token",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/password-reset/request": {
+            "post": {
+                "description": "Sends a 6-digit code (valid for 10 minutes) to the e-mail when it belongs to an active user. The answer is the same for unknown e-mails. Sends per e-mail are throttled: after the 1st, 2nd, 3rd, 4th and 5th+ send the next one waits 1, 5, 15, 30 and 60 minutes (the count resets after 24h without sends). retry_after_seconds is the wait before the next request.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "password-reset"
+                ],
+                "summary": "Request a password reset code",
+                "parameters": [
+                    {
+                        "description": "E-mail and solved captcha",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/passwordreset.RequestBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/passwordreset.RequestResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid e-mail or invalid/expired captcha",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "429": {
+                        "description": "Too soon; also sent in the Retry-After header",
+                        "schema": {
+                            "$ref": "#/definitions/passwordreset.ThrottledResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/password-reset/verify": {
+            "post": {
+                "description": "Exchanges the e-mailed code for a reset token valid for 10 minutes. The code is single use and is invalidated after 5 wrong attempts. Every failure answers 400 with the same message.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "password-reset"
+                ],
+                "summary": "Verify a password reset code",
+                "parameters": [
+                    {
+                        "description": "E-mail and code",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/passwordreset.VerifyBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/passwordreset.VerifyResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid, expired or locked code",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/refresh": {
             "post": {
                 "description": "Issues a new access token when the provided refresh token is valid and still matches the one stored for the user.",
@@ -257,6 +427,165 @@ const docTemplate = `{
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/auth.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/settings/smtp": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the SMTP server used to send e-mails (password reset codes). The password is never returned; password_set tells whether one is stored. Requires the admin role.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "settings"
+                ],
+                "summary": "Get the SMTP settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/mail.SettingsView"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "Admin role required",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Validates and stores the SMTP settings. The password is stored encrypted (AES-256-GCM); send an empty password to keep the stored one. Requires the admin role.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "settings"
+                ],
+                "summary": "Save the SMTP settings",
+                "parameters": [
+                    {
+                        "description": "SMTP settings",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/mail.UpdateSettingsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/mail.SettingsView"
+                        }
+                    },
+                    "400": {
+                        "description": "Missing or invalid fields",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "Admin role required",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/settings/smtp/test": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sends a test e-mail to the authenticated admin's own address using the stored SMTP settings. Requires the admin role.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "settings"
+                ],
+                "summary": "Send a test e-mail",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/mail.MessageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "SMTP settings not configured",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "Admin role required",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "502": {
+                        "description": "The SMTP server rejected or failed the delivery",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
                         }
                     }
                 }
@@ -562,6 +891,15 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "apperr.Response": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string",
+                    "example": "Credenciais inválidas."
+                }
+            }
+        },
         "auth.AccessTokenResponse": {
             "type": "object",
             "properties": {
@@ -734,12 +1072,218 @@ const docTemplate = `{
                 }
             }
         },
+        "captcha.Challenge": {
+            "type": "object",
+            "properties": {
+                "algorithm": {
+                    "type": "string",
+                    "example": "SHA-256"
+                },
+                "challenge": {
+                    "type": "string",
+                    "example": "4e1f6c..."
+                },
+                "maxnumber": {
+                    "type": "integer",
+                    "example": 100000
+                },
+                "salt": {
+                    "type": "string",
+                    "example": "9a1b2c3d4e5f60718293a4b5c6d7e8f9?expires=1764160000"
+                },
+                "signature": {
+                    "type": "string",
+                    "example": "d2b7a1..."
+                }
+            }
+        },
         "http.HealthResponse": {
             "type": "object",
             "properties": {
                 "status": {
                     "type": "string",
                     "example": "ok"
+                }
+            }
+        },
+        "mail.MessageResponse": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "E-mail de teste enviado para admin@example.com."
+                }
+            }
+        },
+        "mail.SettingsView": {
+            "type": "object",
+            "properties": {
+                "configured": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "from_email": {
+                    "type": "string",
+                    "example": "no-reply@example.com"
+                },
+                "from_name": {
+                    "type": "string",
+                    "example": "MDCA"
+                },
+                "host": {
+                    "type": "string",
+                    "example": "smtp.gmail.com"
+                },
+                "password_set": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "port": {
+                    "type": "integer",
+                    "example": 587
+                },
+                "security": {
+                    "type": "string",
+                    "enum": [
+                        "starttls",
+                        "tls",
+                        "none"
+                    ],
+                    "example": "starttls"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-11-26T10:30:00Z"
+                },
+                "username": {
+                    "type": "string",
+                    "example": "no-reply@example.com"
+                }
+            }
+        },
+        "mail.UpdateSettingsRequest": {
+            "type": "object",
+            "properties": {
+                "from_email": {
+                    "type": "string",
+                    "example": "no-reply@example.com"
+                },
+                "from_name": {
+                    "type": "string",
+                    "example": "MDCA"
+                },
+                "host": {
+                    "type": "string",
+                    "example": "smtp.gmail.com"
+                },
+                "password": {
+                    "type": "string",
+                    "example": "app-password"
+                },
+                "port": {
+                    "type": "integer",
+                    "example": 587
+                },
+                "security": {
+                    "type": "string",
+                    "enum": [
+                        "starttls",
+                        "tls",
+                        "none"
+                    ],
+                    "example": "starttls"
+                },
+                "username": {
+                    "type": "string",
+                    "example": "no-reply@example.com"
+                }
+            }
+        },
+        "passwordreset.ConfirmBody": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "minLength": 6,
+                    "example": "nova-senha"
+                },
+                "reset_token": {
+                    "type": "string",
+                    "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+                }
+            }
+        },
+        "passwordreset.MessageResponse": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "Senha redefinida com sucesso."
+                }
+            }
+        },
+        "passwordreset.RequestBody": {
+            "type": "object",
+            "properties": {
+                "altcha": {
+                    "type": "string",
+                    "example": "eyJhbGdvcml0aG0iOiJTSEEtMjU2Ii4uLn0="
+                },
+                "email": {
+                    "type": "string",
+                    "example": "john.doe@example.com"
+                }
+            }
+        },
+        "passwordreset.RequestResult": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "Se o e-mail estiver cadastrado, enviaremos um código de verificação."
+                },
+                "retry_after_seconds": {
+                    "type": "integer",
+                    "example": 60
+                }
+            }
+        },
+        "passwordreset.ThrottledResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string",
+                    "example": "Aguarde antes de solicitar um novo código."
+                },
+                "retry_after_seconds": {
+                    "type": "integer",
+                    "example": 42
+                }
+            }
+        },
+        "passwordreset.VerifyBody": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "042137"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "john.doe@example.com"
+                }
+            }
+        },
+        "passwordreset.VerifyResult": {
+            "type": "object",
+            "properties": {
+                "expires_in": {
+                    "type": "integer",
+                    "example": 600
+                },
+                "reset_token": {
+                    "type": "string",
+                    "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
                 }
             }
         },

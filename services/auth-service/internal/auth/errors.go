@@ -1,60 +1,40 @@
 package auth
 
-import (
-	"errors"
-	"fmt"
-)
+import "github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/apperr"
 
-type ErrorKind string
+// The error kinds live in internal/apperr so other packages share them; these
+// aliases keep the auth package's names.
+type ErrorKind = apperr.Kind
 
 const (
-	KindInvalidInput   ErrorKind = "invalid_input"
-	KindAuthentication ErrorKind = "authentication"
-	KindForbidden      ErrorKind = "forbidden"
-	KindNotFound       ErrorKind = "not_found"
-	KindConflict       ErrorKind = "conflict"
-	KindInternal       ErrorKind = "internal"
+	KindInvalidInput   = apperr.KindInvalidInput
+	KindAuthentication = apperr.KindAuthentication
+	KindForbidden      = apperr.KindForbidden
+	KindNotFound       = apperr.KindNotFound
+	KindConflict       = apperr.KindConflict
+	KindInternal       = apperr.KindInternal
 )
 
-type serviceError struct {
-	Kind ErrorKind
-	Msg  string
-}
-
-func (e *serviceError) Error() string { return e.Msg }
-
 func errInvalidInput(format string, args ...any) error {
-	return &serviceError{Kind: KindInvalidInput, Msg: fmt.Sprintf(format, args...)}
+	return apperr.InvalidInput(format, args...)
 }
 
 func errAuthentication(format string, args ...any) error {
-	return &serviceError{Kind: KindAuthentication, Msg: fmt.Sprintf(format, args...)}
+	return apperr.Authentication(format, args...)
 }
 
 func errForbidden(format string, args ...any) error {
-	return &serviceError{Kind: KindForbidden, Msg: fmt.Sprintf(format, args...)}
+	return apperr.Forbidden(format, args...)
 }
 
 func errNotFound(format string, args ...any) error {
-	return &serviceError{Kind: KindNotFound, Msg: fmt.Sprintf(format, args...)}
+	return apperr.NotFound(format, args...)
 }
 
 func errConflict(format string, args ...any) error {
-	return &serviceError{Kind: KindConflict, Msg: fmt.Sprintf(format, args...)}
+	return apperr.Conflict(format, args...)
 }
 
-func kindOf(err error) ErrorKind {
-	var se *serviceError
-	if errors.As(err, &se) {
-		return se.Kind
-	}
-	return KindInternal
-}
+func kindOf(err error) ErrorKind { return apperr.KindOf(err) }
 
-func messageOf(err error) string {
-	var se *serviceError
-	if errors.As(err, &se) {
-		return se.Msg
-	}
-	return "Erro interno do servidor."
-}
+func messageOf(err error) string { return apperr.Message(err) }
