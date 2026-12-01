@@ -21,8 +21,9 @@ import { alterarStatus } from '../../../api/services/auth/usuarios/alterar-statu
 import type { NovoUsuario } from '../../../api/services/auth/usuarios/types.ts'
 import type { Papel, StatusDoUsuario, Usuario } from '../../../api/services/auth/types.ts'
 
-/** Mesma regra do auth-service (cadastro e troca de senha). */
+/** Mesma regra do auth-service (cadastro e troca de senha); o máximo é o limite do bcrypt, em bytes. */
 const SENHA_MINIMA = 6
+const SENHA_MAXIMA_EM_BYTES = 72
 
 const papelConfig: Record<Papel, { label: string; color: StatusBadgeColor }> = {
   admin: { label: 'Administrador', color: 'primary' },
@@ -60,6 +61,9 @@ type Erros<T> = Partial<Record<keyof T, string>>
 function validarSenha({ senha, confirmacao }: SenhaState): Erros<SenhaState> {
   const erros: Erros<SenhaState> = {}
   if (senha.length < SENHA_MINIMA) erros.senha = `A senha deve ter pelo menos ${SENHA_MINIMA} caracteres.`
+  else if (new TextEncoder().encode(senha).length > SENHA_MAXIMA_EM_BYTES) {
+    erros.senha = `A senha deve ter no máximo ${SENHA_MAXIMA_EM_BYTES} bytes (letras acentuadas contam 2).`
+  }
   if (confirmacao !== senha) erros.confirmacao = 'As senhas não conferem.'
   return erros
 }
@@ -102,10 +106,11 @@ function GestaoUsuarios() {
   })
 
   const trocarSenha = useMutation({
-    mutationFn: ({ id, nova }: { id: number; nova: string }) => alterarSenha(id, nova),
-    onSuccess: () => {
-      setUsuarioDaSenha(null)
-      showToast('Senha alterada.')
+    mutationFn: ({ id, nova }: { id: number; nome: string; nova: string }) => alterarSenha(id, nova),
+    onSuccess: (_, { id, nome }) => {
+      // O modal pode ter sido fechado e aberto para outro usuário enquanto a requisição corria.
+      setUsuarioDaSenha((aberto) => (aberto?.id === id ? null : aberto))
+      showToast(`Senha de ${nome} alterada.`)
     },
     onError: avisarErro('Erro ao alterar a senha.'),
   })
@@ -163,7 +168,7 @@ function GestaoUsuarios() {
     setErrosSenha(erros)
     if (Object.keys(erros).length > 0) return
 
-    trocarSenha.mutate({ id: usuarioDaSenha.id, nova: senha.senha })
+    trocarSenha.mutate({ id: usuarioDaSenha.id, nome: usuarioDaSenha.nome, nova: senha.senha })
   }
 
   const confirmarDesativacao = () => {
@@ -347,7 +352,7 @@ function GestaoUsuarios() {
           <p className="text-sm text-base-content/70">
             {trocandoAPropria
               ? 'Você continua conectado nesta sessão. Use a nova senha no próximo login.'
-              : 'A senha atual não é exibida. As sessões abertas desse usuário serão encerradas.'}
+              : 'A senha atual não é exibida. As sessões abertas desse usuário terminam quando o acesso atual expirar.'}
           </p>
           <TextField
             label="Nova senha *"

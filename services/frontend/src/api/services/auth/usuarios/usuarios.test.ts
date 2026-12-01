@@ -90,6 +90,14 @@ describe('criarUsuario', () => {
     expect((await lerUsuarios()).map((usuario) => usuario.nome)).not.toContain('intruso')
   })
 
+  it('senha acima de 72 bytes é 400, como no auth-service', async () => {
+    await entrar(ADMIN)
+
+    await expect(
+      criarUsuario({ nome: 'longa', email: 'longa@mdca.org', senha: 'é'.repeat(37), papel: 'financeiro' }),
+    ).rejects.toMatchObject({ status: 400, message: 'Senha deve ter no máximo 72 bytes.' })
+  })
+
   it('e-mail repetido é 409', async () => {
     await entrar(ADMIN)
 
@@ -148,6 +156,15 @@ describe('alterarSenha', () => {
     })
   })
 
+  it('senha acima de 72 bytes é 400, como no auth-service', async () => {
+    await entrar(ADMIN)
+
+    await expect(alterarSenha(3, 'a'.repeat(73))).rejects.toMatchObject({
+      status: 400,
+      message: 'Senha deve ter no máximo 72 bytes.',
+    })
+  })
+
   it('quem não é admin recebe 403, mesmo para a própria senha', async () => {
     await entrar(GESTAO)
 
@@ -185,6 +202,16 @@ describe('alterarStatus', () => {
     await entrar(ADMIN)
     await alterarStatus(3, 'ativo')
     await expect(entrar(GESTAO)).resolves.toBeUndefined()
+  })
+
+  it('admin não desativa a própria conta', async () => {
+    await entrar(ADMIN)
+
+    await expect(alterarStatus(1, 'inativo')).rejects.toMatchObject({
+      status: 400,
+      message: 'Você não pode desativar a própria conta.',
+    })
+    await expect(obterUsuario()).resolves.toMatchObject({ id: 1, status: 'ativo' })
   })
 
   it('usuário inexistente é 404', async () => {

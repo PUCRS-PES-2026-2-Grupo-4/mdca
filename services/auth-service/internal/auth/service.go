@@ -18,7 +18,7 @@ type TokenPair struct {
 type RegisterRequest struct {
 	Username string `json:"username" example:"johndoe"`
 	Email    string `json:"email" example:"john.doe@example.com"`
-	Password string `json:"password" minLength:"6" example:"supersecret"`
+	Password string `json:"password" minLength:"6" maxLength:"72" example:"supersecret"`
 	Role     string `json:"role" enums:"finance,management,admin" example:"finance"`
 }
 
@@ -63,6 +63,13 @@ func NewService(users user.Repository, secret string, accessExpires, refreshExpi
 	}
 }
 
+// bcrypt rejects longer passwords; same limit as passwordreset.MaxPasswordLen,
+// which this package cannot import (passwordreset tests import auth).
+const (
+	maxPasswordLen  = 72
+	msgLongPassword = "Senha deve ter no máximo 72 bytes."
+)
+
 // Register creates a user account. Only admins may create accounts; the first
 // admin is created by the migrate command (cmd/migrate).
 func (s *Service) Register(ctx context.Context, req RegisterRequest, authHeader string) (RegisterResult, error) {
@@ -84,6 +91,9 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest, authHeader 
 	}
 	if len(password) < 6 {
 		return RegisterResult{}, errInvalidInput("Senha deve ter pelo menos 6 caracteres.")
+	}
+	if len(password) > maxPasswordLen {
+		return RegisterResult{}, errInvalidInput(msgLongPassword)
 	}
 	if role == "" {
 		role = user.DefaultRole
@@ -365,6 +375,11 @@ func (s *Service) UpdateUserStatus(ctx context.Context, id int64, status string,
 	if !user.IsValidStatus(status) {
 		return UpdateResult{}, errInvalidInput("Status inválido. Valores permitidos: %s", strings.Join(user.ValidStatuses, ", "))
 	}
+	// Only an admin can reactivate an account, so self-deactivation could lock
+	// out the last admin.
+	if id == current.ID && status != user.StatusActive {
+		return UpdateResult{}, errInvalidInput("Você não pode desativar a própria conta.")
+	}
 
 	// Only status is written, so a login landing meanwhile keeps its refresh
 	// token (it is refused on the next refresh if the user is no longer active).
@@ -396,6 +411,9 @@ func (s *Service) UpdateUserPassword(ctx context.Context, id int64, password str
 	}
 	if len(password) < 6 {
 		return UpdateResult{}, errInvalidInput("Senha deve ter pelo menos 6 caracteres.")
+	}
+	if len(password) > maxPasswordLen {
+		return UpdateResult{}, errInvalidInput(msgLongPassword)
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)

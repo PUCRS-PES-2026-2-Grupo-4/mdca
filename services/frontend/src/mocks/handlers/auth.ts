@@ -311,6 +311,7 @@ const register = http.post(rotaDeAuth('/register'), async ({ request }) => {
   const papel = (texto(corpo.role).trim().toLowerCase() || 'finance') as UserRoleDto
   if (!username || !email || !senha) return erro(400, 'Username, email e senha são obrigatórios.')
   if (senha.length < 6) return erro(400, 'Senha deve ter pelo menos 6 caracteres.')
+  if (new TextEncoder().encode(senha).length > 72) return erro(400, 'Senha deve ter no máximo 72 bytes.')
   if (!PAPEIS.includes(papel)) return erro(400, `Role inválido. Valores permitidos: ${PAPEIS.join(', ')}`)
   if (usuarioJaExiste(username, email)) return erro(409, 'Username ou email já cadastrado.')
 
@@ -341,6 +342,9 @@ const status = http.patch(rotaDeAuth('/users/:id/status'), async ({ request, par
   const novo = texto(corpo.status).trim().toLowerCase() as UserStatusDto
   if (!novo) return erro(400, "Campo 'status' é obrigatório.")
   if (!STATUS.includes(novo)) return erro(400, `Status inválido. Valores permitidos: ${STATUS.join(', ')}`)
+  if (Number(params.id) === admin.id && novo !== 'active') {
+    return erro(400, 'Você não pode desativar a própria conta.')
+  }
 
   const usuario = atualizarUsuario(Number(params.id), { status: novo })
   if (!usuario) return erro(404, 'Usuário não encontrado.')
@@ -358,6 +362,7 @@ const password = http.patch(rotaDeAuth('/users/:id/password'), async ({ request,
   const senha = texto(corpo.password)
   if (!senha) return erro(400, "Campo 'password' é obrigatório.")
   if (senha.length < 6) return erro(400, 'Senha deve ter pelo menos 6 caracteres.')
+  if (new TextEncoder().encode(senha).length > 72) return erro(400, 'Senha deve ter no máximo 72 bytes.')
 
   // Como no auth-service: trocar a senha de outro usuário encerra as sessões dele; a do próprio admin fica.
   const id = Number(params.id)

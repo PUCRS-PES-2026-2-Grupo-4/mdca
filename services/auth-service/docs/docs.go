@@ -777,7 +777,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Missing password or shorter than 6 characters",
+                        "description": "Missing password, shorter than 6 characters or longer than 72 bytes",
                         "schema": {
                             "$ref": "#/definitions/auth.ErrorResponse"
                         }
@@ -931,7 +931,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Missing or invalid status",
+                        "description": "Missing or invalid status, or an admin deactivating their own account",
                         "schema": {
                             "$ref": "#/definitions/auth.ErrorResponse"
                         }
@@ -1062,6 +1062,7 @@ const docTemplate = `{
             "properties": {
                 "password": {
                     "type": "string",
+                    "maxLength": 72,
                     "minLength": 6,
                     "example": "novasenha"
                 }
@@ -1076,6 +1077,7 @@ const docTemplate = `{
                 },
                 "password": {
                     "type": "string",
+                    "maxLength": 72,
                     "minLength": 6,
                     "example": "supersecret"
                 },

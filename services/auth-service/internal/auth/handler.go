@@ -47,7 +47,7 @@ type StatusRequest struct {
 }
 
 type PasswordRequest struct {
-	Password string `json:"password" minLength:"6" example:"novasenha"`
+	Password string `json:"password" minLength:"6" maxLength:"72" example:"novasenha"`
 }
 
 type ErrorResponse struct {
@@ -292,7 +292,7 @@ func (h *Handler) updateUserRole(c *gin.Context) {
 // @Param			id		path		int64				true	"User ID"
 // @Param			payload	body		StatusRequest	true	"New user status"
 // @Success		200		{object}	UpdateResult
-// @Failure		400		{object}	ErrorResponse	"Missing or invalid status"
+// @Failure		400		{object}	ErrorResponse	"Missing or invalid status, or an admin deactivating their own account"
 // @Failure		401		{object}	ErrorResponse	"Missing, invalid or expired access token"
 // @Failure		403		{object}	ErrorResponse	"Admin role required"
 // @Failure		404		{object}	ErrorResponse	"User not found"
@@ -327,7 +327,7 @@ func (h *Handler) updateUserStatus(c *gin.Context) {
 // @Param			id		path		int64			true	"User ID"
 // @Param			payload	body		PasswordRequest	true	"New password"
 // @Success		200		{object}	UpdateResult
-// @Failure		400		{object}	ErrorResponse	"Missing password or shorter than 6 characters"
+// @Failure		400		{object}	ErrorResponse	"Missing password, shorter than 6 characters or longer than 72 bytes"
 // @Failure		401		{object}	ErrorResponse	"Missing, invalid or expired access token"
 // @Failure		403		{object}	ErrorResponse	"Admin role required"
 // @Failure		404		{object}	ErrorResponse	"User not found"

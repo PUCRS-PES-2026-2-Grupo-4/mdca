@@ -74,9 +74,11 @@ Todo erro vem no formato `{ "error": "mensagem" }`. O cliente HTTP já converte 
 | `/login` | POST | `{ email, password }` | 200 `{ access_token, refresh_token }` | 400 corpo inválido, 401 `"Credenciais inválidas."`, 401 `"Usuário inativo ou bloqueado."` |
 | `/refresh` | POST | `{ refresh_token }` | 200 `{ access_token }` | 400, 401 refresh inválido/expirado, 401 `"Usuário inativo ou bloqueado."` (revoga o refresh) |
 | `/logout` | POST | `{ refresh_token }` | 200 `{ message }` | 400, 401 |
-| `/register` | POST | `{ username, email, password, role? }` | 201 `{ message, access_token, refresh_token, user }` | 400, 409 e-mail/usuário já existe |
+| `/register` | POST | `{ username, email, password, role? }` (só `admin`) | 201 `{ message, user }`, sem tokens | 400 (senha de 6 a 72 bytes), 401, 403, 409 e-mail/usuário já existe |
 | `/me` | GET | — (header `Authorization: Bearer`) | 200 `{ id, username, email, roles: string[], status, created_at, updated_at }` | 401 token ausente/inválido/expirado |
 | `/users` | GET | query `limit`, `offset` | 200 `{ users, total, limit, offset }` | 401, 403 (só `admin`) |
+| `/users/{id}/status` | PATCH | `{ status }` | 200 `{ message, user }` | 400 (inclui o admin desativar a própria conta), 401, 403 (só `admin`), 404 |
+| `/users/{id}/password` | PATCH | `{ password }` | 200 `{ message, user }` | 400 (senha de 6 a 72 bytes), 401, 403 (só `admin`), 404 |
 
 Roles são strings: `finance`, `management`, `admin` (vêm de `/me`, não do JWT).
 

@@ -818,6 +818,7 @@ func TestRegisterValidation(t *testing.T) {
 		{name: "missing email", req: RegisterRequest{Username: "johndoe", Password: "password123"}, message: "Username, email e senha são obrigatórios."},
 		{name: "missing password", req: RegisterRequest{Username: "johndoe", Email: "a@b.com"}, message: "Username, email e senha são obrigatórios."},
 		{name: "short password", req: RegisterRequest{Username: "johndoe", Email: "a@b.com", Password: "123"}, message: "Senha deve ter pelo menos 6 caracteres."},
+		{name: "long password", req: RegisterRequest{Username: "johndoe", Email: "a@b.com", Password: strings.Repeat("a", 73)}, message: "Senha deve ter no máximo 72 bytes."},
 		{name: "invalid role", req: RegisterRequest{Username: "johndoe", Email: "a@b.com", Password: "password123", Role: "super-admin"}, message: "Role inválido. Valores permitidos: finance, management, admin"},
 	}
 	for _, tt := range tests {
@@ -1337,6 +1338,31 @@ func TestUpdateUserStatusMissingField(t *testing.T) {
 	}
 }
 
+// An admin who deactivates themselves could leave no active admin, and only an
+// admin can reactivate accounts.
+func TestUpdateUserStatusRejectsOwnDeactivation(t *testing.T) {
+	for _, status := range []string{"inactive", "banned"} {
+		m := newMockRepo()
+		svc := newTestService(m)
+		admin := &user.User{ID: 2, Roles: []string{"admin"}, Status: "active"}
+		m.getByID = func(_ context.Context, id int64) (*user.User, error) {
+			if id == admin.ID {
+				return admin, nil
+			}
+			return nil, nil
+		}
+
+		_, err := svc.UpdateUserStatus(context.Background(), 2, status, svc.accessHeader(t, 2))
+		assertKind(t, err, KindInvalidInput)
+		if err.Error() != "Você não pode desativar a própria conta." {
+			t.Errorf("status %q: unexpected message %q", status, err.Error())
+		}
+		if len(m.targeted) != 0 || len(m.updatedUsers) != 0 {
+			t.Errorf("status %q: expected no write, got %v", status, m.targeted)
+		}
+	}
+}
+
 func TestUpdateUserStatusForbidden(t *testing.T) {
 	m := newMockRepo()
 	svc := newTestService(m)
@@ -1439,6 +1465,7 @@ func TestUpdateUserPasswordValidation(t *testing.T) {
 	}{
 		{"", "Campo 'password' é obrigatório."},
 		{"12345", "Senha deve ter pelo menos 6 caracteres."},
+		{strings.Repeat("a", 73), "Senha deve ter no máximo 72 bytes."},
 	}
 	for _, tc := range cases {
 		m := newMockRepo()
