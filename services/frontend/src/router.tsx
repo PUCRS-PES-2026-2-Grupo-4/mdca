@@ -33,4 +33,12 @@ declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router
   }
+
+  interface StaticDataRouteOption {
+    /**
+     * A rota (e tudo abaixo dela) só abre com sessão. Quem põe é `protegidaPor`, junto com a
+     * guarda. Se a sessão cair numa tela assim, o app leva ao login (`tratarFimDaSessao`).
+     */
+    exigeSessao?: boolean
+  }
 }

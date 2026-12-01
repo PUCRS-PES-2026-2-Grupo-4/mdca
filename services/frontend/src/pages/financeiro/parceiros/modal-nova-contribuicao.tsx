@@ -8,6 +8,7 @@ import type { Parceiro } from '../../../api/services/financeiro/parceiros/types.
 import Button from '../../../components/buttons/button/index.tsx'
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
+import { useFecharNaTrocaDeSessao } from '../../../components/modals/fechar-na-troca-de-sessao.ts'
 import {
   descreverAnexosComFalha,
   enviarAnexos,
@@ -53,6 +54,10 @@ export function ModalNovaContribuicao({ parceiro, onFechar }: Props) {
 
   const erroAoCarregar = erroDasReferencias ?? (hojeQuery.isError ? hojeQuery.error : null)
   const carregando = !referencias || !hojeQuery.data
+
+  // Outra aba entrou com outra sessão: fecha. Só conta como formulário depois de carregado (antes
+  // é o esqueleto ou o erro).
+  useFecharNaTrocaDeSessao(onFechar, { formulario: () => !erroAoCarregar && !carregando })
 
   const tentarDeNovo = () => {
     tentarReferencias()

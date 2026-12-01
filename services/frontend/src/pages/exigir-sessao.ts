@@ -11,16 +11,6 @@ export const INICIO_DO_MODULO = {
   gestao: '/gestao/visao-geral',
 } as const satisfies Record<Modulo, string>
 
-/** Telas que não dependem de sessão: a sessão velha cair enquanto se está nelas não muda nada. */
-const TELAS_PUBLICAS = ['/login', '/recuperar-senha']
-
-/** `pathname` é de uma tela pública (com ou sem `/` no fim). Nelas, a sessão cair não leva ao login. */
-export function ehTelaPublica(pathname: string): boolean {
-  const caminho = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
-
-  return TELAS_PUBLICAS.includes(caminho)
-}
-
 type Contexto = {
   context: { queryClient: QueryClient }
   location: { href: string }

@@ -154,7 +154,8 @@ describe('sessão mudada em outra aba', () => {
     }
   })
 
-  it('sessão trocada em outra aba não avisa, e a próxima requisição usa a nova', async () => {
+  /** Anota o `Authorization` de cada `GET /teste/sessao`. */
+  function anotarTokens(): (string | null)[] {
     const recebidos: (string | null)[] = []
     servidor.use(
       http.get('http://localhost/api/teste/sessao', ({ request }) => {
@@ -162,19 +163,57 @@ describe('sessão mudada em outra aba', () => {
         return HttpResponse.json({ ok: true })
       }),
     )
+    return recebidos
+  }
+
+  it('token renovado em outra aba não avisa, e a próxima requisição usa o novo', async () => {
+    const recebidos = anotarTokens()
     gravarSessao(SESSAO)
-    const eventos = [
-      emOutraAba(() => gravarSessao({ accessToken: 'renovado', refreshToken: 'r' })), // renovação
-      emOutraAba(() => gravarSessao({ accessToken: 'outro', refreshToken: 'r2' })), // login de novo
-    ]
+    // Como a renovação do cliente: mesmo refresh token, access token novo.
+    const evento = emOutraAba(() => gravarSessao({ ...SESSAO, accessToken: 'renovado' }))
     const ouvinte = vi.fn()
     const cancelar = aoEncerrarSessao(ouvinte)
     try {
-      for (const evento of eventos) janela.dispatchEvent(evento)
+      janela.dispatchEvent(evento)
       await api.get('/teste/sessao')
 
       expect(ouvinte).not.toHaveBeenCalled()
+      expect(recebidos).toEqual(['Bearer renovado'])
+    } finally {
+      cancelar()
+    }
+  })
+
+  it('login de novo em outra aba avisa que a sessão foi trocada, e a próxima requisição usa a nova', async () => {
+    const recebidos = anotarTokens()
+    gravarSessao(SESSAO)
+    const evento = emOutraAba(() => gravarSessao({ accessToken: 'outro', refreshToken: 'r2' }))
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      janela.dispatchEvent(evento)
+      await api.get('/teste/sessao')
+
+      expect(ouvinte).toHaveBeenCalledTimes(1)
+      expect(ouvinte).toHaveBeenCalledWith('trocada')
       expect(recebidos).toEqual(['Bearer outro'])
+    } finally {
+      cancelar()
+    }
+  })
+
+  it('login em outra aba sem sessão antes nesta não avisa', () => {
+    encerrarSessao()
+    const depoisDeExpirar = emOutraAba(() => gravarSessao(SESSAO))
+    limparSessao()
+    const depoisDeSair = emOutraAba(() => gravarSessao(SESSAO))
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      janela.dispatchEvent(depoisDeExpirar)
+      janela.dispatchEvent(depoisDeSair)
+
+      expect(ouvinte).not.toHaveBeenCalled()
     } finally {
       cancelar()
     }
@@ -191,6 +230,62 @@ describe('sessão mudada em outra aba', () => {
       janela.dispatchEvent(doSessionStorage)
 
       expect(ouvinte).not.toHaveBeenCalled()
+    } finally {
+      cancelar()
+    }
+  })
+
+  /** Evento que `localStorage.clear()` numa aba manda para as outras: sem chave e sem valores. */
+  function tudoApagado(storageArea: Storage = local): Event {
+    return Object.assign(new Event('storage'), { key: null, oldValue: null, newValue: null, storageArea })
+  }
+
+  it('armazenamento apagado em outra aba: avisa que o usuário saiu', () => {
+    gravarSessao(SESSAO)
+    local.clear()
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      janela.dispatchEvent(tudoApagado())
+
+      expect(ouvinte).toHaveBeenCalledTimes(1)
+      expect(ouvinte).toHaveBeenCalledWith('saiu')
+      expect(lerSessao()).toBeNull()
+    } finally {
+      cancelar()
+    }
+  })
+
+  it('armazenamento apagado sem levar a sessão não avisa', () => {
+    gravarSessao(SESSAO)
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      // Outro armazenamento (`sessionStorage`) apagado, ou a sessão já gravada de novo.
+      janela.dispatchEvent(tudoApagado(new Armazenamento()))
+      janela.dispatchEvent(tudoApagado())
+
+      expect(ouvinte).not.toHaveBeenCalled()
+      expect(lerSessao()).toEqual(SESSAO)
+    } finally {
+      cancelar()
+    }
+  })
+
+  it('sem espaço para a marca de expirada: apaga a sessão e avisa mesmo assim', () => {
+    gravarSessao(SESSAO)
+    vi.spyOn(local, 'setItem').mockImplementation(() => {
+      throw new DOMException('cheio', 'QuotaExceededError')
+    })
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      encerrarSessao()
+
+      expect(local.getItem(CHAVE)).toBeNull()
+      expect(lerSessao()).toBeNull()
+      expect(ouvinte).toHaveBeenCalledTimes(1)
+      expect(ouvinte).toHaveBeenCalledWith('expirada')
     } finally {
       cancelar()
     }

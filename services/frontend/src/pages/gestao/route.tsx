@@ -1,5 +1,6 @@
 import { createRoute, redirect } from '@tanstack/react-router'
 import { rootRoute } from '../../root-route.tsx'
+import { protegidaPor } from '../../sessao-encerrada.ts'
 import ErroDeSessao from '../erro-de-sessao.tsx'
 import { exigirPapel, exigirSessao } from '../exigir-sessao.ts'
 import GestaoEducandos from './educandos/index.tsx'
@@ -14,7 +15,7 @@ import ConfiguracoesEmail from './configuracoes-email/index.tsx'
 const gestaoLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'gestao',
-  beforeLoad: exigirSessao('gestao'),
+  ...protegidaPor(exigirSessao('gestao')),
   errorComponent: ErroDeSessao,
   component: GestaoLayout,
 })
