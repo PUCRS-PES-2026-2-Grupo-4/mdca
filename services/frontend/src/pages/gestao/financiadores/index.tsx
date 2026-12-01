@@ -304,6 +304,7 @@ function GestaoFinanciadores() {
             <TextField
               label="Nome *"
               placeholder="Nome do financiador"
+              maxLength={100}
               value={form.nome}
               onChange={atualizarCampo('nome')}
               error={erros.nome}
@@ -322,12 +323,14 @@ function GestaoFinanciadores() {
             <TextField
               label="Representante"
               placeholder="Nome do representante"
+              maxLength={100}
               value={form.representante}
               onChange={atualizarCampo('representante')}
             />
             <TextField
               label="Telefone"
               placeholder="(00) 0000-0000"
+              maxLength={20}
               value={form.telefone}
               onChange={atualizarCampo('telefone')}
             />
@@ -337,18 +340,21 @@ function GestaoFinanciadores() {
             <TextField
               label="CEP"
               placeholder="00000-000"
+              maxLength={10}
               value={form.enderecoCep}
               onChange={atualizarCampo('enderecoCep')}
             />
             <TextField
               label="Bairro"
               placeholder="Bairro"
+              maxLength={100}
               value={form.enderecoBairro}
               onChange={atualizarCampo('enderecoBairro')}
             />
             <TextField
               label="Número"
               placeholder="Nº"
+              maxLength={10}
               value={form.enderecoNumero}
               onChange={atualizarCampo('enderecoNumero')}
             />

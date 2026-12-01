@@ -95,6 +95,8 @@ const programasTransferencia = ['Bolsa Família', 'BPC', 'Auxílio Gás', 'Pé-d
 const tiposMoradia = ['Própria', 'Alugada', 'Cedida', 'Financiada', 'Ocupação']
 const tiposTrabalho = ['Assalariado(a)', 'Autônomo(a)', 'Informal', 'Desempregado(a)', 'Aposentado(a)']
 
+const RENDA_MAXIMA = 99_999_999.99
+
 type ResponsavelFormState = {
   cpf: string
   nome: string
@@ -671,6 +673,7 @@ function GestaoEducandos() {
               <TextField
                 label="Nome completo *"
                 placeholder="Nome completo"
+                maxLength={100}
                 value={form.nome}
                 onChange={atualizarCampo('nome')}
                 error={erros.nome}
@@ -696,6 +699,7 @@ function GestaoEducandos() {
               <TextField
                 label="Contato"
                 placeholder="(00) 00000-0000"
+                maxLength={20}
                 value={form.celular}
                 onChange={atualizarCampo('celular')}
               />
@@ -742,6 +746,7 @@ function GestaoEducandos() {
               <TextField
                 label="Nome *"
                 placeholder="Nome do responsável"
+                maxLength={100}
                 value={form.responsavel.nome}
                 onChange={atualizarResponsavel('nome')}
                 error={erros.responsavelNome}
@@ -765,10 +770,11 @@ function GestaoEducandos() {
 
           <FormSection title="Mais dados do responsável" description="Documento, trabalho e escolaridade" collapsible>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <TextField label="RG" value={form.responsavel.rg} onChange={atualizarResponsavel('rg')} />
+              <TextField label="RG" maxLength={20} value={form.responsavel.rg} onChange={atualizarResponsavel('rg')} />
               <TextField
                 label="Telefone do trabalho"
                 placeholder="(00) 0000-0000"
+                maxLength={20}
                 value={form.responsavel.telefoneTrabalho}
                 onChange={atualizarResponsavel('telefoneTrabalho')}
               />
@@ -776,17 +782,20 @@ function GestaoEducandos() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <TextField
                 label="Profissão"
+                maxLength={100}
                 value={form.responsavel.profissao}
                 onChange={atualizarResponsavel('profissao')}
               />
               <TextField
                 label="Tipo de trabalho"
                 suggestions={tiposTrabalho}
+                maxLength={100}
                 value={form.responsavel.tipoTrabalho}
                 onChange={atualizarResponsavel('tipoTrabalho')}
               />
               <TextField
                 label="Local de trabalho"
+                maxLength={100}
                 value={form.responsavel.localTrabalho}
                 onChange={atualizarResponsavel('localTrabalho')}
               />
@@ -794,6 +803,7 @@ function GestaoEducandos() {
             <TextField
               label="Escolaridade"
               suggestions={ESCOLARIDADES}
+              maxLength={100}
               value={form.responsavel.escolaridade}
               onChange={atualizarResponsavel('escolaridade')}
             />
@@ -804,37 +814,46 @@ function GestaoEducandos() {
               <TextField
                 label="Situação"
                 suggestions={situacoesSocioeconomicas}
+                maxLength={40}
                 value={form.situacaoSocioeconomica}
                 onChange={atualizarCampo('situacaoSocioeconomica')}
               />
               <TextField
                 label="Pessoas na família"
                 inputMode="numeric"
+                maxLength={3}
                 value={form.numPessoasFamilia}
                 onChange={(event) => setForm((atual) => ({ ...atual, numPessoasFamilia: soDigitos(event.target.value) }))}
               />
               <CurrencyField
                 label="Renda familiar"
                 value={Number(form.rendaFamiliar) || 0}
-                onChange={(valor) => setForm((atual) => ({ ...atual, rendaFamiliar: valor ? valor.toFixed(2) : '' }))}
+                onChange={(valor) => {
+                  // DECIMAL(10,2) no banco: acima disso o backend recusa.
+                  if (valor > RENDA_MAXIMA) return
+                  setForm((atual) => ({ ...atual, rendaFamiliar: valor ? valor.toFixed(2) : '' }))
+                }}
               />
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <TextField
                 label="Programa de transferência de renda"
                 suggestions={programasTransferencia}
+                maxLength={100}
                 value={form.programaTransferencia}
                 onChange={atualizarCampo('programaTransferencia')}
               />
               <TextField
                 label="Moradia"
                 suggestions={tiposMoradia}
+                maxLength={50}
                 value={form.tipoMoradia}
                 onChange={atualizarCampo('tipoMoradia')}
               />
             </div>
             <TextField
               label="Motivo do ingresso"
+              maxLength={255}
               value={form.motivoIngresso}
               onChange={atualizarCampo('motivoIngresso')}
             />

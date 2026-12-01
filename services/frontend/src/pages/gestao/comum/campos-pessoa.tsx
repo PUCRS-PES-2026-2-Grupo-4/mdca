@@ -8,6 +8,7 @@ import {
   RACAS,
   SEXOS,
   opcoesComAtual,
+  LIMITES_PESSOA,
   type CampoPessoa,
   type CamposPessoaForm,
 } from './pessoa-formulario.ts'
@@ -23,6 +24,8 @@ export function CamposPessoa({ valores, onChange }: CamposPessoaProps) {
     value: valores[nome],
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => onChange(nome, event.target.value),
   })
+  // Campo de texto: com o tamanho máximo do backend.
+  const texto = (nome: CampoPessoa) => ({ ...campo(nome), maxLength: LIMITES_PESSOA[nome] })
 
   return (
     <>
@@ -30,37 +33,37 @@ export function CamposPessoa({ valores, onChange }: CamposPessoaProps) {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Select label="Sexo" options={opcoesComAtual(SEXOS, valores.sexo)} {...campo('sexo')} />
           <Select label="Cor ou raça" options={opcoesComAtual(RACAS, valores.raca)} {...campo('raca')} />
-          <TextField label="Estado civil" suggestions={ESTADOS_CIVIS} {...campo('estadoCivil')} />
+          <TextField label="Estado civil" suggestions={ESTADOS_CIVIS} {...texto('estadoCivil')} />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <TextField label="Nome da mãe" placeholder="Nome completo" {...campo('nomeMae')} />
-          <TextField label="Nome do pai" placeholder="Nome completo" {...campo('nomePai')} />
+          <TextField label="Nome da mãe" placeholder="Nome completo" {...texto('nomeMae')} />
+          <TextField label="Nome do pai" placeholder="Nome completo" {...texto('nomePai')} />
         </div>
       </FormSection>
 
       <FormSection title="Documentos" description="RG e PIS" collapsible>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <TextField label="RG" {...campo('identidadeRg')} />
-          <TextField label="Órgão emissor" placeholder="SSP/RS" {...campo('identidadeOrgao')} />
-          <TextField label="Data de emissão" type="date" {...campo('identidadeEmissao')} />
+          <TextField label="RG" {...texto('identidadeRg')} />
+          <TextField label="Órgão emissor" placeholder="SSP/RS" {...texto('identidadeOrgao')} />
+          <TextField label="Data de emissão" type="date" {...texto('identidadeEmissao')} />
         </div>
-        <TextField label="PIS" {...campo('pis')} />
+        <TextField label="PIS" {...texto('pis')} />
       </FormSection>
 
       <FormSection title="Endereço e telefone fixo" collapsible>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <TextField label="CEP" placeholder="00000-000" {...campo('enderecoCep')} />
-          <TextField label="Bairro" {...campo('enderecoBairro')} />
-          <TextField label="Número" placeholder="Nº" {...campo('enderecoNumero')} />
+          <TextField label="CEP" placeholder="00000-000" {...texto('enderecoCep')} />
+          <TextField label="Bairro" {...texto('enderecoBairro')} />
+          <TextField label="Número" placeholder="Nº" {...texto('enderecoNumero')} />
         </div>
-        <TextField label="Telefone fixo" placeholder="(00) 0000-0000" {...campo('telefoneFixo')} />
+        <TextField label="Telefone fixo" placeholder="(00) 0000-0000" {...texto('telefoneFixo')} />
       </FormSection>
 
       <FormSection title="Escolaridade" collapsible>
-        <TextField label="Nível" suggestions={ESCOLARIDADES} {...campo('escolaridadeNivel')} />
+        <TextField label="Nível" suggestions={ESCOLARIDADES} {...texto('escolaridadeNivel')} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <TextField label="Instituição" {...campo('escolaridadeInstituicao')} />
-          <TextField label="Curso" {...campo('escolaridadeCurso')} />
+          <TextField label="Instituição" {...texto('escolaridadeInstituicao')} />
+          <TextField label="Curso" {...texto('escolaridadeCurso')} />
         </div>
       </FormSection>
     </>

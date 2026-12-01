@@ -25,6 +25,26 @@ export const CAMPOS_PESSOA = [
 
 export type CampoPessoa = (typeof CAMPOS_PESSOA)[number]
 
+/** Tamanho máximo de cada campo no backend (`schemas/pessoa.py`); a data não tem. */
+export const LIMITES_PESSOA: Record<CampoPessoa, number | undefined> = {
+  sexo: 20,
+  raca: 50,
+  estadoCivil: 50,
+  nomeMae: 100,
+  nomePai: 100,
+  identidadeRg: 20,
+  identidadeOrgao: 20,
+  identidadeEmissao: undefined,
+  pis: 20,
+  telefoneFixo: 20,
+  enderecoCep: 10,
+  enderecoBairro: 100,
+  enderecoNumero: 10,
+  escolaridadeNivel: 50,
+  escolaridadeInstituicao: 100,
+  escolaridadeCurso: 100,
+}
+
 /** Os campos como o formulário os guarda: texto, vazio quando não há valor. */
 export type CamposPessoaForm = Record<CampoPessoa, string>
 

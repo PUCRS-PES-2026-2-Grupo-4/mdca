@@ -439,6 +439,7 @@ function GestaoEquipe() {
               <TextField
                 label="Nome completo *"
                 placeholder="Nome completo"
+                maxLength={100}
                 value={form.nome}
                 onChange={atualizarCampo('nome')}
                 error={erros.nome}
@@ -470,6 +471,7 @@ function GestaoEquipe() {
               <TextField
                 label="Telefone"
                 placeholder="(00) 00000-0000"
+                maxLength={20}
                 value={form.celular}
                 onChange={atualizarCampo('celular')}
               />
@@ -488,6 +490,7 @@ function GestaoEquipe() {
                 <TextField
                   label="CTPS"
                   placeholder="Número da CTPS"
+                  maxLength={30}
                   value={form.ctps}
                   onChange={atualizarCampo('ctps')}
                 />
