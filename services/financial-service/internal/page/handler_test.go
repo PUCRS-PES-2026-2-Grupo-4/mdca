@@ -121,7 +121,8 @@ func TestVisaoGeralAgosto2026(t *testing.T) {
 		t.Fatalf("month mismatch")
 	}
 	result := body["result"].(map[string]interface{})
-	if result["income"] != "91200.00" || result["expenses"] != "45890.00" || result["balance"] != "45310.00" || result["planned"] != "50600.00" {
+	if result["income"] != "91200.00" || result["expenses"] != "45890.00" || result["balance"] != "45310.00" ||
+		result["payable"] != "42600.00" || result["receivable"] != "8000.00" {
 		t.Fatalf("result mismatch: %+v", result)
 	}
 }
@@ -142,11 +143,13 @@ type overviewBody struct {
 		ProjectID   int64  `json:"projectId"`
 		ProjectName string `json:"projectName"`
 		Balance     string `json:"balance"`
-		Planned     string `json:"planned"`
+		Receivable  string `json:"receivable"`
+		Payable     string `json:"payable"`
 	} `json:"byProject"`
 	TotalByProject struct {
-		Balance string `json:"balance"`
-		Planned string `json:"planned"`
+		Balance    string `json:"balance"`
+		Receivable string `json:"receivable"`
+		Payable    string `json:"payable"`
 	} `json:"totalByProject"`
 }
 
@@ -176,10 +179,11 @@ func TestVisaoGeralBreakdowns(t *testing.T) {
 			t.Fatalf("byProject order: %+v", body.ByProject)
 		}
 	}
-	if body.ByProject[0].ProjectName != "Geral" || body.ByProject[0].Balance != "-16190.00" || body.ByProject[0].Planned != "32000.00" {
+	if body.ByProject[0].ProjectName != "Geral" || body.ByProject[0].Balance != "-16190.00" ||
+		body.ByProject[0].Payable != "32000.00" || body.ByProject[0].Receivable != "0.00" {
 		t.Fatalf("byProject[0]: %+v", body.ByProject[0])
 	}
-	if body.TotalByProject.Balance != "45310.00" || body.TotalByProject.Planned != "50600.00" {
+	if body.TotalByProject.Balance != "45310.00" || body.TotalByProject.Payable != "42600.00" || body.TotalByProject.Receivable != "8000.00" {
 		t.Fatalf("totalByProject: %+v", body.TotalByProject)
 	}
 	if len(body.BudgetUsage) != 4 || body.BudgetUsage[2].ProjectName != "Inclusão Digital" || body.BudgetUsage[2].Spent != "28500.00" || body.BudgetUsage[2].Pct != 71.3 {
@@ -271,5 +275,70 @@ func TestVisaoGeralManagementOutage(t *testing.T) {
 	}
 	if body.TotalByProject.Balance != "45310.00" {
 		t.Fatalf("totalByProject: %+v", body.TotalByProject)
+	}
+}
+
+// decemberStore is the real case of December 2026: pendentes −99,90, −800 (planejado),
+// +300 (entrada), −2000 and −250, plus paid rows in November and on 2026-12-01.
+func decemberStore() *fakeStore {
+	return &fakeStore{active: []Row{
+		{ID: 14, Type: "saida", Status: "pendente", Amount: "250.00", Date: "2026-12-28", ProjectID: 1},
+		{ID: 13, Type: "saida", Status: "pendente", Amount: "2000.00", Date: "2026-12-20", ProjectID: 2},
+		{ID: 12, Type: "entrada", Status: "pendente", Amount: "300.00", Date: "2026-12-15", ProjectID: 1},
+		{ID: 11, Type: "planejado", Status: "pendente", Amount: "800.00", Date: "2026-12-10", ProjectID: 1},
+		{ID: 10, Type: "saida", Status: "pendente", Amount: "99.90", Date: "2026-12-05", ProjectID: 1},
+		{ID: 9, Type: "entrada", Status: "pago", Amount: "1000.00", Date: "2026-12-01", ProjectID: 1},
+		{ID: 8, Type: "saida", Status: "pago", Amount: "120.00", Date: "2026-11-28", ProjectID: 1},
+		{ID: 7, Type: "entrada", Status: "pago", Amount: "500.00", Date: "2026-11-15", ProjectID: 2},
+		{ID: 6, Type: "saida", Status: "pago", Amount: "60.00", Date: "2026-11-03", ProjectID: 1},
+		{ID: 5, Type: "saida", Status: "pago", Amount: "40.00", Date: "2026-10-30", ProjectID: 1},
+	}}
+}
+
+// The "Planejado" card and column summed the +300 receivable with the payables
+// (R$ 3.449,90; Projeto Alfa R$ 1.449,90). A receber e a pagar não se somam.
+func TestVisaoGeralSplitsReceivableFromPayable(t *testing.T) {
+	projects := &fakeProjects{projects: []management.Project{{ID: 1, Name: "Projeto Alfa"}, {ID: 2, Name: "Projeto Beta"}}}
+	resp := httptest.NewRecorder()
+	newTestRouter(decemberStore(), projects).ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/api/v1/pages/visao-geral?month=2026-12", nil))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d: %s", resp.Code, resp.Body.String())
+	}
+	var body struct {
+		Result         map[string]string `json:"result"`
+		ByProject      []map[string]any  `json:"byProject"`
+		TotalByProject map[string]string `json:"totalByProject"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Result["payable"] != "3149.90" || body.Result["receivable"] != "300.00" {
+		t.Fatalf("result: %+v", body.Result)
+	}
+	if len(body.ByProject) != 2 {
+		t.Fatalf("byProject: %+v", body.ByProject)
+	}
+	alfa, beta := body.ByProject[0], body.ByProject[1]
+	if alfa["projectName"] != "Projeto Alfa" || alfa["payable"] != "1149.90" || alfa["receivable"] != "300.00" {
+		t.Fatalf("byProject[0]: %+v", alfa)
+	}
+	if beta["payable"] != "2000.00" || beta["receivable"] != "0.00" {
+		t.Fatalf("byProject[1]: %+v", beta)
+	}
+	if body.TotalByProject["payable"] != "3149.90" || body.TotalByProject["receivable"] != "300.00" {
+		t.Fatalf("totalByProject: %+v", body.TotalByProject)
+	}
+}
+
+// Moving to November must not list the December payment of 2026-12-01.
+func TestVisaoGeralLatestOnlyFromSelectedMonth(t *testing.T) {
+	store := decemberStore()
+	got := newOverview("2026-11", "2026-12-01", store.active, nil, nil, false).response()
+	ids := make([]int64, 0, len(got.LatestTransactions))
+	for _, tx := range got.LatestTransactions {
+		ids = append(ids, tx.ID)
+	}
+	if want := []int64{8, 7, 6}; !slices.Equal(ids, want) {
+		t.Fatalf("latest of 2026-11: got %v, want %v", ids, want)
 	}
 }

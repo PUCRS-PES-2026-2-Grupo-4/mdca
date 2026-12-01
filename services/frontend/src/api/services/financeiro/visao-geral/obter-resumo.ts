@@ -9,8 +9,10 @@ export type ResultadoDoMes = {
   entradas: number
   saidas: number
   saldo: number
-  /** Soma dos pendentes do mês, de qualquer tipo. */
-  planejado: number
+  /** Entradas pendentes do mês. */
+  aReceber: number
+  /** Saídas e planejados pendentes do mês. */
+  aPagar: number
   /** Saldo pago + pendentes e recorrências previstos para os próximos 30 dias. */
   saldoProjetado30d: number
 }
@@ -25,7 +27,8 @@ export type ResultadoDoProjeto = {
   receitas: number
   despesas: number
   saldo: number
-  planejado: number
+  aReceber: number
+  aPagar: number
 }
 
 export type ResumoFinanceiro = {
@@ -46,7 +49,8 @@ function paraResultado(dto: Omit<ProjectResultDto, 'projectId' | 'projectName'>)
     receitas: paraNumero(dto.income),
     despesas: paraNumero(dto.expenses),
     saldo: paraNumero(dto.balance),
-    planejado: paraNumero(dto.planned),
+    aReceber: paraNumero(dto.receivable),
+    aPagar: paraNumero(dto.payable),
   }
 }
 
@@ -66,7 +70,8 @@ export function paraResumo(dto: VisaoGeralResponseDto): ResumoFinanceiro {
       entradas: paraNumero(dto.result.income),
       saidas: paraNumero(dto.result.expenses),
       saldo: paraNumero(dto.result.balance),
-      planejado: paraNumero(dto.result.planned),
+      aReceber: paraNumero(dto.result.receivable),
+      aPagar: paraNumero(dto.result.payable),
       saldoProjetado30d: paraNumero(dto.result.projectedBalance30d),
     },
     ultimos: dto.latestTransactions.map(paraLancamentoResumido),

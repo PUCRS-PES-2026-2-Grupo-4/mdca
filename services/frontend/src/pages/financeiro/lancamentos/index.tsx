@@ -295,7 +295,13 @@ export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosPr
         />
         <StatCard label="Entradas pagas" value={totais ? formatarMoeda(totais.entradas) : '—'} tone="success" />
         <StatCard label="Saídas pagas" value={totais ? formatarMoeda(totais.saidas) : '—'} tone="error" />
-        <StatCard label="Pendentes" value={totais ? formatarMoeda(totais.pendentes) : '—'} tone="warning" />
+        {/* A receber e a pagar não se somam: o card mostra o a pagar e o a receber à parte. */}
+        <StatCard
+          label="A pagar"
+          value={totais ? formatarMoeda(totais.aPagar) : '—'}
+          sub={totais ? `pendentes · a receber ${formatarMoeda(totais.aReceber)}` : 'pendentes'}
+          tone="warning"
+        />
       </div>
 
       <FilterBar

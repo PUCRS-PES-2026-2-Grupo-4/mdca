@@ -94,7 +94,8 @@ func TestSearchMonthAndMetrics(t *testing.T) {
 	// Ordem: data desc, depois id desc.
 	assertIDs(t, idsOf(t, rec.Body.String()), []int64{3, 2, 1, 5}, rec.Body.String())
 	if response.Metrics.Income != "1000.00" || response.Metrics.Expenses != "400.00" ||
-		response.Metrics.Balance != "600.00" || response.Metrics.Pending != "250.50" {
+		response.Metrics.Balance != "600.00" || response.Metrics.Payable != "250.50" ||
+		response.Metrics.Receivable != "0.00" {
 		t.Fatalf("metrics: %+v", response.Metrics)
 	}
 }
@@ -219,6 +220,38 @@ func TestSearchShowsEnrichedRows(t *testing.T) {
 	if partnerRow.PartnerID == nil || *partnerRow.PartnerID != 1 ||
 		partnerRow.PartnerName == nil || *partnerRow.PartnerName != "Parceiro A" {
 		t.Fatalf("partner enrichment: %+v", partnerRow)
+	}
+}
+
+// Dezembro de 2026 (caso real): o card "Pendentes" somava a entrada pendente de 300,00
+// às contas a pagar e mostrava 3.449,90. A receber e a pagar não se somam.
+func TestSearchMetricsSplitReceivableFromPayable(t *testing.T) {
+	store := newFakeStore()
+	for _, pending := range []struct{ kind, amount string }{
+		{finance.TypeSaida, "99.90"},
+		{finance.TypePlanejado, "800.00"},
+		{finance.TypeEntrada, "300.00"},
+		{finance.TypeSaida, "2000.00"},
+		{finance.TypeSaida, "250.00"},
+	} {
+		store.seed(Transaction{
+			AccountID: 1, Status: finance.StatusPendente, Amount: pending.amount,
+			Date: date.MustParse("2026-12-10"), Type: pending.kind,
+			CategoryID: 1, ProjectID: 1, Description: "Pendente",
+		})
+	}
+	rec := do(newTestRouter(store, newFakeProjects()), http.MethodGet, "/api/v1/transactions/search?month=2026-12", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, body %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Metrics map[string]string `json:"metrics"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Metrics["payable"] != "3149.90" || body.Metrics["receivable"] != "300.00" {
+		t.Fatalf("metrics: %+v", body.Metrics)
 	}
 }
 

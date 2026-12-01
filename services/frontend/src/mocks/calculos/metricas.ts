@@ -7,8 +7,10 @@ export type Metricas = {
   expensesCents: number
   /** Entradas pagas menos saídas pagas. */
   balanceCents: number
-  /** Soma dos pendentes, de qualquer tipo. */
-  pendingCents: number
+  /** Entradas pendentes. */
+  receivableCents: number
+  /** Saídas e planejados pendentes. */
+  payableCents: number
 }
 
 function somar(linhas: LinhaTransacao[]): number {
@@ -20,11 +22,13 @@ export function calcularMetricas(linhas: LinhaTransacao[]): Metricas {
   const pagas = linhas.filter((linha) => linha.status === 'pago')
   const incomeCents = somar(pagas.filter((linha) => linha.type === 'entrada'))
   const expensesCents = somar(pagas.filter((linha) => linha.type === 'saida'))
+  const pendentes = linhas.filter((linha) => linha.status === 'pendente')
 
   return {
     incomeCents,
     expensesCents,
     balanceCents: incomeCents - expensesCents,
-    pendingCents: somar(linhas.filter((linha) => linha.status === 'pendente')),
+    receivableCents: somar(pendentes.filter((linha) => linha.type === 'entrada')),
+    payableCents: somar(pendentes.filter((linha) => linha.type !== 'entrada')),
   }
 }

@@ -366,11 +366,13 @@ definitions:
         type: string
       income:
         type: string
-      planned:
+      payable:
         type: string
       projectId:
         type: integer
       projectName:
+        type: string
+      receivable:
         type: string
     type: object
   finance.ProjectTotalsDTO:
@@ -381,7 +383,9 @@ definitions:
         type: string
       income:
         type: string
-      planned:
+      payable:
+        type: string
+      receivable:
         type: string
     type: object
   finance.RecurrenceDTO:
@@ -409,7 +413,11 @@ definitions:
         type: string
       income:
         type: string
-      pending:
+      payable:
+        description: pending saídas and planejados
+        type: string
+      receivable:
+        description: pending entradas
         type: string
     type: object
   finance.TodayResponseDTO:
@@ -584,9 +592,13 @@ definitions:
         type: string
       income:
         type: string
-      planned:
+      payable:
+        description: pending saídas and planejados of the month
         type: string
       projectedBalance30d:
+        type: string
+      receivable:
+        description: pending entradas of the month
         type: string
     type: object
   http.HealthResponse:

@@ -152,7 +152,7 @@ describe('mock server: escrita de lançamentos (contrato 2.1)', () => {
 
       expect(status).toBe(200)
       expect(corpo).toMatchObject({ id: 84, amount: '4000.00', projectName: 'Futsal Comunitário' })
-      expect((await metricasDeAgosto()).pending).toBe('51400.00')
+      expect((await metricasDeAgosto()).payable).toBe('43400.00')
     })
 
     it('mantém os anexos e o id', async () => {
@@ -239,7 +239,7 @@ describe('mock server: escrita de lançamentos (contrato 2.1)', () => {
 
       expect(status).toBe(200)
       expect(corpo).toMatchObject({ id: 81, status: 'pendente', cancelReason: null })
-      expect((await metricasDeAgosto()).pending).toBe('53400.00')
+      expect((await metricasDeAgosto()).payable).toBe('45400.00')
     })
 
     it('DELETE /cancellation responde 409 se não está cancelado e 404 se não existe', async () => {

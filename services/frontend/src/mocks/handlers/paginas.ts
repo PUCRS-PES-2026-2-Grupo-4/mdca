@@ -42,9 +42,10 @@ export const paginas = [
       (soma, linha) => ({
         income: soma.income + linha.incomeCents,
         expenses: soma.expenses + linha.expensesCents,
-        planned: soma.planned + linha.plannedCents,
+        receivable: soma.receivable + linha.receivableCents,
+        payable: soma.payable + linha.payableCents,
       }),
-      { income: 0, expenses: 0, planned: 0 },
+      { income: 0, expenses: 0, receivable: 0, payable: 0 },
     )
 
     const resposta: VisaoGeralResponseDto = {
@@ -53,7 +54,8 @@ export const paginas = [
         income: dinheiro(resumo.incomeCents),
         expenses: dinheiro(resumo.expensesCents),
         balance: dinheiro(resumo.incomeCents - resumo.expensesCents),
-        planned: dinheiro(resumo.plannedCents),
+        receivable: dinheiro(resumo.receivableCents),
+        payable: dinheiro(resumo.payableCents),
         projectedBalance30d: dinheiro(resumo.projectedBalance30dCents),
       },
       latestTransactions: resumo.latest.map(paraTransactionSummary),
@@ -74,13 +76,15 @@ export const paginas = [
         income: dinheiro(linha.incomeCents),
         expenses: dinheiro(linha.expensesCents),
         balance: dinheiro(linha.incomeCents - linha.expensesCents),
-        planned: dinheiro(linha.plannedCents),
+        receivable: dinheiro(linha.receivableCents),
+        payable: dinheiro(linha.payableCents),
       })),
       totalByProject: {
         income: dinheiro(total.income),
         expenses: dinheiro(total.expenses),
         balance: dinheiro(total.income - total.expenses),
-        planned: dinheiro(total.planned),
+        receivable: dinheiro(total.receivable),
+        payable: dinheiro(total.payable),
       },
     }
 
