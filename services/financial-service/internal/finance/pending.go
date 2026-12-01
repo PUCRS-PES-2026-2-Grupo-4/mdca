@@ -74,21 +74,26 @@ type Milestone struct {
 	Balance   int64
 }
 
-// ProjecaoSaldo renders the five fixed milestones. currentBalance and the
-// +Nd values are point-in-time (scope-filtered but period-independent); the
-// atrasadas milestone answers "where would the balance be if everything
-// overdue were already settled", using all overdue pendents of the scope
-// regardless of the period (mock: calculos/pendencias.ts).
+// ProjecaoSaldo renders the five fixed milestones (scope-filtered,
+// period-independent). They are cumulative: each one adds every pending item
+// due up to it, overdue included, so overdue debt never disappears from a
+// later point (mock: calculos/pendencias.ts).
 func ProjecaoSaldo(scopeRows []TxRow, currentBalance int64, today string) []Milestone {
-	var overduePendents int64
+	var overduePendents, todayPendents int64
 	for _, row := range scopeRows {
-		if row.Status == StatusPendente && row.Date < today {
+		if row.Status != StatusPendente {
+			continue
+		}
+		if row.Date < today {
 			overduePendents += row.Sign()
+		} else if row.Date == today {
+			todayPendents += row.Sign()
 		}
 	}
+	overdue := currentBalance + overduePendents
 	return []Milestone{
-		{Milestone: PeriodoAtrasadas, Balance: currentBalance + overduePendents},
-		{Milestone: PeriodoHoje, Balance: currentBalance},
+		{Milestone: PeriodoAtrasadas, Balance: overdue},
+		{Milestone: PeriodoHoje, Balance: overdue + todayPendents},
 		{Milestone: "+7d", Balance: SaldoProjetado(scopeRows, today, 7)},
 		{Milestone: "+14d", Balance: SaldoProjetado(scopeRows, today, 14)},
 		{Milestone: "+30d", Balance: SaldoProjetado(scopeRows, today, 30)},

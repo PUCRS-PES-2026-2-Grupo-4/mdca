@@ -31,14 +31,14 @@ describe('mock server: GET /transactions/pending/search (contrato 1.3)', () => {
       currentBalance: '35510.00',
       receivable: '16000.00',
       payable: '45800.00',
-      projectedBalance30d: '4520.00',
+      projectedBalance30d: '-19480.00',
     })
     expect(corpo.projection).toEqual([
       { milestone: 'atrasadas', balance: '11510.00' },
-      { milestone: 'hoje', balance: '35510.00' },
-      { milestone: '+7d', balance: '22910.00' },
-      { milestone: '+14d', balance: '110.00' },
-      { milestone: '+30d', balance: '4520.00' },
+      { milestone: 'hoje', balance: '11510.00' },
+      { milestone: '+7d', balance: '-1090.00' },
+      { milestone: '+14d', balance: '-23890.00' },
+      { milestone: '+30d', balance: '-19480.00' },
     ])
   })
 

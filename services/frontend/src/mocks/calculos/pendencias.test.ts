@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { db } from '../db.ts'
+import type { LinhaTransacao } from '../semente.ts'
 import { calcularPendencias, type EscopoDePendencias, type PeriodoDePendencias } from './pendencias.ts'
 
 const HOJE = '2026-08-25'
@@ -27,7 +28,7 @@ describe('pendências', () => {
       currentBalanceCents: 3_551_000,
       receivableCents: 1_600_000,
       payableCents: 4_580_000,
-      projectedBalance30dCents: 452_000,
+      projectedBalance30dCents: -1_948_000,
     })
   })
 
@@ -49,14 +50,52 @@ describe('pendências', () => {
     }
   })
 
-  it('o gráfico tem cinco marcos; "hoje" é o saldo pago e "+30d" é o projetado', () => {
+  it('o gráfico tem cinco marcos acumulados; "+30d" é o projetado', () => {
     expect(pendencias('30d').projection).toEqual([
       { milestone: 'atrasadas', balanceCents: 1_151_000 },
-      { milestone: 'hoje', balanceCents: 3_551_000 },
-      { milestone: '+7d', balanceCents: 2_291_000 },
-      { milestone: '+14d', balanceCents: 11_000 },
-      { milestone: '+30d', balanceCents: 452_000 },
+      { milestone: 'hoje', balanceCents: 1_151_000 },
+      { milestone: '+7d', balanceCents: -109_000 },
+      { milestone: '+14d', balanceCents: -2_389_000 },
+      { milestone: '+30d', balanceCents: -1_948_000 },
     ])
+  })
+
+  // Regressão: com dados reais de 2026-12-01, a dívida vencida sumia de "hoje" em
+  // diante e "hoje" ignorava o pendente que vence no dia.
+  it('a dívida vencida fica em todos os marcos e "hoje" soma o que vence hoje', () => {
+    const base: LinhaTransacao = {
+      id: 0,
+      description: '',
+      type: 'saida',
+      status: 'pendente',
+      amountCents: 0,
+      date: '',
+      categoryId: 1,
+      projectId: 1,
+      accountId: 1,
+      partnerId: null,
+      notes: '',
+      recurrence: null,
+      cancelReason: null,
+    }
+    const transacoes: LinhaTransacao[] = [
+      { ...base, id: 1, type: 'entrada', status: 'pago', amountCents: 1_065_000, date: '2026-11-10' },
+      { ...base, id: 2, amountCents: 10_000, date: '2026-11-25' },
+      { ...base, id: 3, amountCents: 25_000, date: '2026-12-01' },
+      { ...base, id: 4, amountCents: 200_000, date: '2026-12-05' },
+      { ...base, id: 5, status: 'cancelado', amountCents: 99_900, date: '2026-12-03' },
+    ]
+
+    const resultado = calcularPendencias(transacoes, TUDO, '30d', '2026-12-01')
+
+    expect(resultado.projection).toEqual([
+      { milestone: 'atrasadas', balanceCents: 1_055_000 },
+      { milestone: 'hoje', balanceCents: 1_030_000 },
+      { milestone: '+7d', balanceCents: 830_000 },
+      { milestone: '+14d', balanceCents: 830_000 },
+      { milestone: '+30d', balanceCents: 830_000 },
+    ])
+    expect(resultado.projectedBalance30dCents).toBe(830_000)
   })
 
   it('o projeto recorta tudo, inclusive o saldo e o gráfico', () => {

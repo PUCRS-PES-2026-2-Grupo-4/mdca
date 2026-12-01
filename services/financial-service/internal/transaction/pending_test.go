@@ -108,16 +108,16 @@ func TestPendingSearchDefaults(t *testing.T) {
 
 	metrics := response.Metrics
 	if metrics.CurrentBalance != "1000.00" || metrics.Receivable != "50.00" ||
-		metrics.Payable != "500.00" || metrics.ProjectedBalance30d != "850.00" {
+		metrics.Payable != "500.00" || metrics.ProjectedBalance30d != "550.00" {
 		t.Fatalf("metrics: %+v", metrics)
 	}
 
 	wantProjection := []finance.MilestoneDTO{
 		{Milestone: "atrasadas", Balance: "700.00"},
-		{Milestone: "hoje", Balance: "1000.00"},
-		{Milestone: "+7d", Balance: "850.00"},
-		{Milestone: "+14d", Balance: "850.00"},
-		{Milestone: "+30d", Balance: "850.00"},
+		{Milestone: "hoje", Balance: "750.00"},
+		{Milestone: "+7d", Balance: "550.00"},
+		{Milestone: "+14d", Balance: "550.00"},
+		{Milestone: "+30d", Balance: "550.00"},
 	}
 	if len(response.Projection) != len(wantProjection) {
 		t.Fatalf("projection: %+v", response.Projection)

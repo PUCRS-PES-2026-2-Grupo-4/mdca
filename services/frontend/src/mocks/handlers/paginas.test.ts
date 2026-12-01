@@ -22,7 +22,7 @@ describe('mock server: GET /pages/visao-geral (contrato 1.1)', () => {
       balance: '45310.00',
       receivable: '8000.00',
       payable: '42600.00',
-      projectedBalance30d: '4520.00',
+      projectedBalance30d: '-19480.00',
     })
     expect(corpo.activeRecurringCount).toBe(7)
     expect(corpo.latestTransactions.map((item: { id: number }) => item.id)).toEqual([91, 90, 89])
