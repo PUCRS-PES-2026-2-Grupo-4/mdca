@@ -1,26 +1,26 @@
 # Teste da aplicação
 
-Este guia mostra como testar o MDCA depois de instalado ([INSTALL.md, seção 1](INSTALL.md#1-ambiente-local)). É o mesmo roteiro seguido no vídeo de entrega, logo depois da instalação.
+Este guia verifica, pela interface, as funcionalidades principais do MDCA depois da instalação ([INSTALL.md, seção 1](INSTALL.md#1-ambiente-local-de-desenvolvimento)).
 
-A ideia é usar o sistema como uma organização usaria no dia a dia. Primeiro, cadastramos um projeto e as pessoas envolvidas nele. Depois, registramos o dinheiro que entra e sai desse projeto. No fim, conferimos que o sistema guardou quem fez cada coisa.
+O roteiro segue o uso do dia a dia de uma organização: cadastrar um projeto e as pessoas envolvidas nele, registrar o dinheiro que entra e sai desse projeto e conferir que o sistema guardou quem fez cada alteração.
 
-## O que vai acontecer
+## Sumário
 
-0. **[Preparação](#0-preparação):** conferir que os serviços estão no ar e carregar os dados de exemplo.
-1. **[Acesso](#1-acesso):** tentar abrir uma tela sem login, errar a senha, entrar, trocar o tema e alternar entre os dois módulos.
-2. **[Gestão](#2-módulo-de-gestão):** criar o projeto *Horta Comunitária*, cadastrar a educanda Joana e o voluntário Paulo, e marcar a presença da Joana no *Mutirão de plantio*.
-3. **[Financeiro](#3-módulo-financeiro):** cadastrar o caixa do projeto e um parceiro, e registrar uma doação de R$ 5.000 com comprovante. Lançar uma despesa mensal de transporte e pagá-la pela tela de pendências. Criar um orçamento, ver tudo no painel e exportar um relatório.
-4. **[Auditoria e saída](#4-auditoria-e-saída):** ver o histórico de quem fez o quê e sair do sistema.
+0. **[Preparação](#0-preparação):** conferir os serviços e carregar os dados de exemplo.
+1. **[Acesso](#1-acesso):** rota protegida, login com senha errada e certa, tema e troca de módulo.
+2. **[Gestão](#2-módulo-de-gestão):** projeto, educanda, voluntário e uma atividade com presença.
+3. **[Financeiro](#3-módulo-financeiro):** conta, parceiro, uma entrada com comprovante, uma despesa mensal paga pelas pendências, orçamento, painel e relatório.
+4. **[Auditoria e saída](#4-auditoria-e-saída):** histórico das alterações e logout.
+5. **[Testes automatizados](#5-testes-automatizados)** de cada serviço.
+6. **[Problemas comuns](#6-problemas-comuns).**
 
-No final há os [testes automatizados](#5-testes-automatizados) e uma lista de [problemas comuns](#6-problemas-comuns).
-
-Cada passo diz o que fazer e o que deve aparecer na tela (**Esperado**). Os valores esperados valem quando o banco começa vazio e os passos são feitos na ordem.
+Cada passo diz o que fazer e o que deve aparecer na tela (**Esperado**). Os valores esperados valem para um banco que começa vazio (seção 0.2), com os passos feitos na ordem.
 
 ---
 
 ## 0. Preparação
 
-Tudo nesta seção é feito no terminal, na pasta do repositório, com a aplicação no ar (`make up`).
+Os comandos desta seção rodam no terminal, na pasta do repositório, com a aplicação no ar (`make up`).
 
 ### 0.1 Conferir os serviços
 
@@ -30,38 +30,35 @@ curl http://localhost:8081/health; echo
 curl http://localhost:8080/health; echo
 ```
 
-**Esperado:** `{"status":"ok"}` no auth (8082) e no financeiro (8080), `{"status":"healthy",...}` na gestão (8081). Se algum falhar, espere alguns segundos (as migrações rodam na subida) e confira `make logs`.
+**Esperado:** `{"status":"ok"}` no auth (8082) e no financeiro (8080), e `{"status":"healthy",...}` na gestão (8081). Se algum falhar, espere alguns segundos (as migrações rodam na subida) e confira `make logs`.
 
-### 0.2 Carregar os dados de exemplo
+### 0.2 Começar de um banco limpo e carregar os dados de exemplo
 
 ```bash
+make reset-database
 make seed-management
 ```
 
-**Esperado:** a última linha mostra `seed_applied`. A gestão passa a ter 4 projetos (Esporte e Cidadania, Reforço Escolar, Tecnologia para o Futuro, Arte e Cultura), educandos, equipe, financiadores e atividades de exemplo.
+O primeiro comando apaga todos os dados e recria as tabelas. O segundo carrega os dados de exemplo da gestão.
 
-Esse comando só pode ser rodado **uma vez** por banco. Se rodar de novo, ele falha com `duplicate key`, e está tudo bem: os dados já estão lá.
+**Esperado:** a última linha do segundo comando mostra `seed_applied`. A gestão passa a ter 4 projetos (Esporte e Cidadania, Reforço Escolar, Tecnologia para o Futuro, Arte e Cultura), educandos, equipe, financiadores e atividades de exemplo.
 
-### 0.3 Ter à mão os dados de teste
+O `make seed-management` roda uma vez por banco. Rodado de novo sem o `make reset-database`, ele falha com `duplicate key`, porque os dados já estão lá.
+
+### 0.3 Dados de teste
 
 | Item | Valor |
 |---|---|
 | Aplicação | http://localhost:3000 |
 | Login | `admin@example.com` / `change-me-admin` |
 | Arquivo para anexo | Qualquer PDF, PNG ou JPG com até 5 MB (ex.: `comprovante.pdf`) |
-| CPFs fictícios | `529.982.247-25` (educando), `111.444.777-35` (responsável), `123.456.789-09` (equipe) |
-
-### Antes de gravar
-
-- Ensaie o roteiro uma vez. Depois, zere o banco para os números do vídeo baterem com os deste guia: `make reset-database`, e repita a seção 0.2.
-- Navegador com zoom de 125% e terminal com fonte grande, para o texto ficar legível no vídeo.
-- Deixe o arquivo de anexo numa pasta fácil de achar.
+| CPFs fictícios | `529.982.247-25` (educanda), `111.444.777-35` (responsável), `123.456.789-09` (voluntário) |
 
 ---
 
 ## 1. Acesso
 
-Aqui mostramos que só entra quem tem login e como navegar entre os dois módulos do sistema.
+Só entra quem tem login, e a mesma sessão dá acesso aos dois módulos do sistema.
 
 | # | Passo | Esperado |
 |---|---|---|
@@ -69,13 +66,13 @@ Aqui mostramos que só entra quem tem login e como navegar entre os dois módulo
 | 1.2 | Entre com `admin@example.com` e uma senha errada, escolha o módulo **Gestão de Projetos** e clique em **Acessar**. | Mensagem **Credenciais inválidas.** e nada é aberto. |
 | 1.3 | Corrija a senha para `change-me-admin` e clique em **Acessar**. | Abre a **Visão geral** da gestão. O rodapé da barra lateral mostra `admin` e o e-mail. |
 | 1.4 | No rodapé da barra lateral, clique no ícone de lua/sol. Depois, recarregue a página (F5). | O tema alterna entre claro e escuro e continua o mesmo depois de recarregar. |
-| 1.5 | No rodapé, clique em **Ir para Financeiro** (ícone ⇄). Depois, clique de novo para voltar (**Ir para Projetos**). | Alterna entre os módulos sem pedir login. A cor da barra muda com o módulo (gestão em roxo, financeiro em verde). Fique na gestão. |
+| 1.5 | No rodapé, clique em **Ir para Financeiro** (ícone ⇄). Depois, clique de novo para voltar (**Ir para Projetos**). | Alterna entre os módulos sem pedir login. A cor da barra muda com o módulo (gestão em roxo, financeiro em verde). Continue na gestão. |
 
 ---
 
 ## 2. Módulo de gestão
 
-Aqui ficam os cadastros da organização: projetos, educandos, equipe e atividades.
+Cadastros da organização: projetos, educandos, equipe e atividades.
 
 ### 2.1 Visão geral
 
@@ -117,9 +114,11 @@ Aqui ficam os cadastros da organização: projetos, educandos, equipe e atividad
    | CPF do responsável | `111.444.777-35` |
    | Parentesco | `Mãe` |
 
+   **Esperado:** aviso **Educando cadastrado.**
+
 3. Digite `Joana` em **Buscar por nome**.
 
-**Esperado:** Joana aparece sozinha na lista, com a idade calculada (**12 anos** em 2026), o projeto `Horta Comunitária`, a responsável e o status **Ativo**.
+**Esperado:** Joana aparece sozinha na lista, com a idade calculada a partir da data de nascimento, o projeto `Horta Comunitária`, a responsável e o status **Ativo**.
 
 ### 2.4 Equipe
 
@@ -128,10 +127,14 @@ Aqui ficam os cadastros da organização: projetos, educandos, equipe e atividad
 
 **Esperado:** aviso **Membro cadastrado.** e Paulo na lista como **Voluntário**.
 
+3. Clique em **+ Cadastrar** de novo e tente cadastrar outra pessoa com o CPF da Joana (`529.982.247-25`), nome `Teste CPF`. **Salvar**.
+
+**Esperado:** o cadastro é recusado com o aviso *Conflito ao criar Funcionário: 52998224725. Este CPF já está cadastrado para Joana Pereira. Confira o CPF digitado.* O formulário continua aberto e nada é gravado: a Joana segue com os dados dela em **Educandos**. Clique em **Cancelar**.
+
 ### 2.5 Atividades
 
 1. Abra **Atividades** e clique em **+ Nova Atividade**.
-2. Título `Mutirão de plantio`, data e hora de amanhã às 09:00 (`DD/MM/AAAA HH:MM`), projeto `Horta Comunitária`. **Salvar**.
+2. Título `Mutirão de plantio`, data e hora de amanhã às 09:00 (`DD/MM/AAAA HH:MM`), projeto `Horta Comunitária`. **Salvar**. **Esperado:** aviso **Atividade criada.** e a atividade na lista, com **Presença** 0/0.
 3. Clique na seta (›) da linha da atividade para mostrar os participantes e em **+ Adicionar participante**.
 
    **Esperado:** a lista **Educando do projeto** traz só os educandos ativos do projeto da atividade, ou seja, a Joana. É a ligação entre os cadastros: projeto → educando → atividade.
@@ -146,15 +149,15 @@ Aqui ficam os cadastros da organização: projetos, educandos, equipe e atividad
 
 Clique em **Ir para Financeiro** no rodapé da barra lateral.
 
-O financeiro usa os projetos da gestão: o `Horta Comunitária` da seção 2 já aparece nas listas. Os lançamentos abaixo usam o projeto **Esporte e Cidadania**, cujo caixa é cadastrado na seção 3.2.
+O financeiro usa os projetos da gestão: o `Horta Comunitária` da seção 2 já aparece nas listas. Os lançamentos abaixo usam o projeto **Esporte e Cidadania**.
 
 ### 3.1 Visão geral (antes)
 
-**Esperado:** tudo zerado (**Resultado + R$ 0,00**, *Nenhum orçamento cadastrado.*). Os passos seguintes preenchem esta tela, que é conferida de novo na seção 3.7.
+**Esperado:** tudo zerado (**Resultado + R$ 0,00**, *Nenhum orçamento cadastrado.*). Os passos seguintes preenchem esta tela, conferida de novo na seção 3.7.
 
 ### 3.2 Contas
 
-Todo dinheiro que entra ou sai fica numa conta (um banco ou um caixa), e cada conta é de um projeto. Numa instalação nova não há nenhuma, então este é o primeiro cadastro do financeiro.
+Todo dinheiro que entra ou sai fica numa conta (um banco ou um caixa), e cada conta é de um projeto. Numa instalação nova não há nenhuma.
 
 1. Abra **Contas**. **Esperado:** *Nenhuma conta cadastrada. Cadastre uma para poder registrar lançamentos.*
 2. Clique em **+ Nova conta** e depois em **Salvar** sem preencher nada. **Esperado:** cada campo obrigatório mostra o que falta (ex.: *Escolha o projeto da conta.*); nada é salvo.
@@ -201,7 +204,12 @@ Abra **Parceiros**, clique em **+ Novo Parceiro**, informe o nome `Instituto Bom
 
 **Saída pendente e recorrente**
 
-5. Clique em **+ Novo lançamento** e preencha:
+5. Clique em **+ Novo lançamento**. O campo **Projeto** vem com `Horta Comunitária`, que não tem conta.
+
+   **Esperado:** o campo **Conta / Caixa** mostra *Nenhuma conta neste projeto*, com o aviso *Este projeto ainda não tem conta: cadastre em Financeiro → Contas.* O formulário só oferece contas do projeto escolhido.
+
+6. Troque o **Projeto** para `Esporte e Cidadania`. **Esperado:** **Conta / Caixa** passa a mostrar `Caixa — Esporte e Cidadania`.
+7. Preencha o resto:
 
    | Campo | Valor |
    |---|---|
@@ -210,60 +218,57 @@ Abra **Parceiros**, clique em **+ Novo Parceiro**, informe o nome `Instituto Bom
    | Valor | `800,00` |
    | Data | data de hoje |
    | Categoria | **+ Cadastrar nova categoria** → `Transporte` → **Cadastrar** |
-   | Projeto | deixe o que vier (`Horta Comunitária`) por enquanto |
-   | Conta / Caixa | `Caixa — Esporte e Cidadania` |
    | Status | `Pendente` |
    | Transação recorrente | ligado; Frequência `Mensal`; Termina `Após N ocorrências`; Ocorrências `3` |
 
-6. **Salvar**. Deixamos o projeto errado de propósito, para ver a validação. **Esperado:** o lançamento **não** é salvo e aparece *Não foi possível salvar: Conta 1 não pertence ao projeto 5.* O sistema não deixa usar o caixa de um projeto em outro.
-7. Troque o **Projeto** para `Esporte e Cidadania` e salve de novo. **Esperado:** aviso **Lançamento criado.**, a saída na lista com o selo **Pendente** e a marca de recorrente, e o card **Pendentes** em R$ 800,00.
+8. **Salvar**. **Esperado:** aviso **Lançamento criado.**, a saída na lista com o selo **Pendente** e a marca de recorrente, e o card **A pagar** em R$ 800,00.
 
 ### 3.5 Pendências
 
 1. Abra **Pendências** (período padrão: **30 dias**).
 
-   **Esperado:** cards **Saldo atual (pago)** + R$ 5.000,00, **A pagar** − R$ 800,00 e **Saldo projetado – 30d** + R$ 3.400,00 (a ocorrência de hoje e a do mês que vem). O gráfico **Projeção do saldo** desce nessas datas. Na lista, `Transporte dos atletas` aparece no grupo **Hoje**.
+   **Esperado:** cards **Saldo atual (pago)** + R$ 5.000,00, **A receber** R$ 0,00 e **A pagar** − R$ 800,00. **Saldo projetado – 30d** desconta do saldo atual as saídas que vencem nos próximos 30 dias: + R$ 4.200,00, ou + R$ 3.400,00 se a ocorrência do mês seguinte também cair dentro desse prazo. O gráfico **Projeção do saldo** desce nessas datas. Na lista, `Transporte dos atletas` aparece no grupo **Hoje**.
 
 2. Clique em **Exportar .ics**. **Esperado:** baixa um arquivo de calendário com os vencimentos, que pode ser importado no Google Agenda ou no Outlook.
-3. Clique em **Marcar como pago** na saída. **Esperado:** **Saldo atual (pago)** cai para + R$ 4.200,00, e a lista passa a mostrar a próxima ocorrência, com vencimento daqui a um mês.
+3. Clique em **Marcar como pago** na saída. **Esperado:** aviso **Pagamento registrado.**, **Saldo atual (pago)** em + R$ 4.200,00 e **A pagar** em R$ 0,00.
+4. Em **Período**, escolha **Todas**. **Esperado:** a lista mostra a próxima ocorrência de `Transporte dos atletas`, com vencimento daqui a um mês. Uma despesa recorrente paga passa para o vencimento seguinte.
 
 ### 3.6 Orçamento
 
 1. Abra **Orçamento** e clique em **+ Novo orçamento**.
 2. Projeto `Esporte e Cidadania`, valor `500`, período `Mensal`. **Salvar Orçamento**.
 
-**Esperado:** aviso **Orçamento criado.** e o card do projeto com o selo **Atenção**: **Realizado** R$ 800, **Disponível** − R$ 300 (o gasto passou do orçamento fixo de R$ 500), e **Receitas** + R$ 5.000, **Despesas** − R$ 800 e **Saldo** + R$ 4.200.
+**Esperado:** aviso **Orçamento criado.** e o card do projeto com o selo **Atenção**: *Orçamento fixo: R$ 500,00 · Mensal*, **Realizado** R$ 800,00, **Planejado** R$ 0,00 e **Disponível** -R$ 300,00 (o gasto passou do orçamento). Abaixo, **Receitas** +R$ 5.000,00, **Despesas** -R$ 800,00 e **Saldo** +R$ 4.200,00.
 
 ### 3.7 Visão geral (depois)
 
 Abra **Visão Geral**.
 
-**Esperado:** o mês atual reflete tudo o que foi feito:
+**Esperado:** o mês atual reflete os lançamentos:
 
 | Bloco | Valor |
 |---|---|
 | Resultado | + R$ 4.200,00 |
 | Entradas / Saídas | R$ 5.000,00 / R$ 800,00 |
-| Últimos lançamentos | as duas transações, e *1 lançamentos recorrentes ativos* |
-| Próximos vencimentos | a próxima ocorrência do transporte |
+| A pagar | R$ 0,00 (a próxima ocorrência é do mês seguinte) |
+| Últimos lançamentos | as duas transações pagas, e *1 lançamentos recorrentes ativos* |
+| Próximos vencimentos | a próxima ocorrência do transporte, com vencimento daqui a um mês |
 | Orçamento | Esporte e Cidadania: R$ 800,00 de R$ 500,00 · 160% |
 | Gastos por categoria / Fontes de receita | Transporte 100% / Doações 100% |
-| Resultado por projeto | Esporte e Cidadania: receitas R$ 5.000,00, despesas R$ 800,00 |
+| Resultado por projeto | Esporte e Cidadania: receitas R$ 5.000,00, despesas R$ 800,00, saldo + R$ 4.200,00, a receber e a pagar R$ 0,00 |
 
 ### 3.8 Relatórios
 
 O relatório é um assistente de três etapas.
 
-1. Abra **Relatórios**. Em **Critérios**, troque **De** e **Até** para o primeiro e o último dia do mês atual (`dd/mm/aaaa`). A tela abre com um período fixo, que não é o mês atual. Deixe o status **Pago**, já marcado, e clique em **Próximo →**.
+1. Abra **Relatórios**. Em **Critérios**, **De** e **Até** já vêm com o primeiro e o último dia do mês atual, e o status **Pago** marcado. Clique em **Próximo →**.
 2. Em **Colunas**, desmarque **Tipo** e use a seta ↑ para subir **Valor**. **Próximo →**.
-3. Em **Formato**, escolha **CSV**. **Esperado:** a prévia mostra *2 de 2 lançamentos · total R$ 5.800,00*, sem a coluna Tipo e com Valor na posição nova.
-4. Clique em **⬇ Exportar**. **Esperado:** baixa um `.csv` igual à prévia. Repita com **.xlsx** para abrir no Excel ou no LibreOffice. PDF ainda não está disponível.
+3. Em **Formato**, deixe **CSV**. **Esperado:** a prévia mostra *2 de 2 lançamentos · entradas R$ 5.000,00 · saídas R$ 800,00*, sem a coluna Tipo e com Valor logo depois de Descrição.
+4. Clique em **⬇ Exportar**. **Esperado:** baixa um `.csv` com as duas linhas da prévia, colunas separadas por `;`, vírgula decimal e a saída com valor negativo (`-800,00`). No fim do arquivo ficam os totais por categoria e por projeto (Entradas, Saídas, A receber, A pagar e Saldo; saldo `4200,00`). Repita com **.xlsx** para abrir no Excel ou no LibreOffice. A opção PDF aparece desabilitada: ainda não está disponível.
 
 ---
 
 ## 4. Auditoria e saída
-
-Por fim, conferimos que o sistema registrou tudo o que fizemos, e saímos.
 
 | # | Passo | Esperado |
 |---|---|---|
@@ -277,13 +282,13 @@ Por fim, conferimos que o sistema registrou tudo o que fizemos, e saímos.
 
 ## 5. Testes automatizados
 
-Além do roteiro manual, cada serviço tem testes automatizados. Eles não precisam da aplicação rodando.
+Cada serviço tem testes automatizados, que não precisam da aplicação rodando.
 
 | Serviço | Requisitos | Comando |
 |---|---|---|
 | `auth-service` | Go 1.26 | `cd services/auth-service && go test ./...` |
 | `financial-service` | Go 1.26 | `cd services/financial-service && go test ./...` |
-| `management-service` | Python 3.11 + `uv` | `cd services/management-service && uv run pytest` |
+| `management-service` | Python 3.11 + `uv` | `cd services/management-service && uv run --extra dev pytest` |
 | `frontend` | Node 24 (`npm install` na raiz) | `cd services/frontend && npm run test` |
 
 ---
@@ -292,13 +297,12 @@ Além do roteiro manual, cada serviço tem testes automatizados. Eles não preci
 
 | Sintoma | Causa | Correção |
 |---|---|---|
-| **Conta / Caixa** vazia no formulário de lançamento | Nenhuma conta cadastrada | Cadastre na tela **Contas** (seção 3.2) |
-| *Não foi possível salvar: Conta N não pertence ao projeto M.* | A conta escolhida é de outro projeto | Escolha a conta do mesmo projeto do lançamento |
+| **Conta / Caixa** vazia no formulário de lançamento | O projeto escolhido não tem conta | Cadastre uma conta para o projeto na tela **Contas** (seção 3.2) |
 | Nenhum projeto na gestão nem no financeiro | Os dados de exemplo não foram carregados | `make seed-management` |
-| `make seed-management` falha com `duplicate key` | Os dados de exemplo já foram carregados neste banco | Nada a fazer; para recomeçar do zero, `make reset-database` e a seção 0 inteira |
-| Valores diferentes dos deste guia | Banco com dados de um ensaio anterior | `make reset-database` e a seção 0 inteira |
+| `make seed-management` falha com `duplicate key` | Os dados de exemplo já foram carregados neste banco | Nada a fazer; para recomeçar do zero, repita a seção 0.2 inteira |
+| Valores diferentes dos deste guia | O banco já tinha dados antes do roteiro | Repita a seção 0.2 e faça os passos na ordem |
 | Login falha com o admin padrão | O admin só é criado com a tabela de usuários vazia | `make reset-database` |
+| *Este CPF já está cadastrado para…* ao cadastrar educando ou equipe | O CPF já é de outra pessoa | Confira o CPF digitado |
 | Anexo recusado: *Tipo não aceito* ou *Arquivo maior que 5 MB* | Validação do upload | Use PDF, PNG ou JPG com até 5 MB |
 | Anexo salvo, mas **Abrir** não carrega | Storage fora do ar | `make ps`; o console do storage fica em http://localhost:9001 |
-| Relatório sai vazio | Período padrão da tela | Troque **De** e **Até** para o mês atual (seção 3.8) |
 | Tela com *Não foi possível carregar…* | Um serviço caiu | `make logs` e procure o serviço da tela (gestão → `management-service`, financeiro → `financial-service`) |
