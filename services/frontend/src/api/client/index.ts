@@ -8,7 +8,8 @@
  *
  * Com sessão aberta (`sessao.ts`), toda requisição leva o access token. Se o servidor
  * responder 401, o cliente troca o refresh token por um access token novo e repete a
- * requisição uma vez; se a troca for recusada, a sessão é encerrada.
+ * requisição uma vez; se a troca for recusada, ou se o token novo também levar 401, a
+ * sessão é encerrada.
  */
 import { encerrarSessao, gravarSessao, lerSessao } from './sessao.ts'
 
@@ -57,6 +58,14 @@ export type ArquivoBaixado = {
   nome?: string
 }
 
+/**
+ * URL completa de um caminho da API, para quem faz a requisição sozinho (ex.: o widget de
+ * captcha, que busca o desafio por conta própria). O resto usa `api.*`.
+ */
+export function urlDaApi(caminho: string, query?: Query): string {
+  return montarUrl(caminho, query)
+}
+
 function montarUrl(caminho: string, query?: Query): string {
   const parametros = new URLSearchParams()
 
@@ -86,9 +95,10 @@ async function paraApiError(resposta: Response): Promise<ApiError> {
   }
 
   const mensagem =
-    typeof corpo === 'object' && corpo !== null && 'error' in corpo && typeof corpo.error === 'string'
-      ? corpo.error
-      : MENSAGEM_PADRAO
+    // `{ "error": "" }` não diz nada: vale a mensagem padrão.
+    (typeof corpo === 'object' && corpo !== null && 'error' in corpo && typeof corpo.error === 'string'
+      ? corpo.error.trim()
+      : '') || MENSAGEM_PADRAO
 
   return new ApiError(resposta.status, mensagem, corpo)
 }
@@ -99,8 +109,16 @@ type Requisicao = OpcoesDeRequisicao & {
   corpo?: unknown
 }
 
-/** Rotas que não renovam a sessão num 401: nelas o 401 é a própria resposta (senha ou refresh token recusados). */
-const SEM_RENOVACAO = ['/auth/login', '/auth/refresh']
+/**
+ * Rotas que não renovam a sessão num 401: nelas o 401 é a própria resposta (senha ou refresh token
+ * recusados), ou a rota é pública e nada tem a ver com a sessão (recuperação de senha). Entrada que
+ * termina em `/` vale para tudo abaixo dela.
+ */
+const SEM_RENOVACAO = ['/auth/login', '/auth/refresh', '/auth/password-reset/']
+
+function renovaNo401(caminho: string): boolean {
+  return !SEM_RENOVACAO.some((rota) => (rota.endsWith('/') ? caminho.startsWith(rota) : caminho === rota))
+}
 
 let renovacaoEmCurso: Promise<boolean> | null = null
 
@@ -169,11 +187,19 @@ async function enviar(caminho: string, { metodo, query, signal, corpo }: Requisi
 
 async function requisitar(caminho: string, requisicao: Requisicao): Promise<Response> {
   let resposta = await enviar(caminho, requisicao)
+  // Só a sessão que levou o 401 pode ser encerrada: se alguém saiu ou entrou de novo enquanto
+  // a renovação ou a repetição corria, a sessão atual é a que vale (como em `trocarRefreshToken`).
+  const refreshToken = lerSessao()?.refreshToken
 
-  if (resposta.status === 401 && lerSessao() && !SEM_RENOVACAO.includes(caminho)) {
+  if (resposta.status === 401 && lerSessao() && renovaNo401(caminho)) {
     if (await renovarSessao()) {
+      const tokenRenovado = lerSessao()?.accessToken
       resposta = await enviar(caminho, requisicao)
-    } else {
+      // Nem o token recém-renovado foi aceito: a sessão não vale mais.
+      if (resposta.status === 401 && tokenRenovado && lerSessao()?.accessToken === tokenRenovado) {
+        encerrarSessao()
+      }
+    } else if (lerSessao()?.refreshToken === refreshToken) {
       encerrarSessao()
     }
   }

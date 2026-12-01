@@ -149,7 +149,8 @@ func (s *Service) Login(ctx context.Context, email, password string) (TokenPair,
 
 	// Only the refresh token is written, and only while the user is still
 	// active with the password just checked: a ban issued during the bcrypt
-	// check must win instead of being overwritten by a stale copy of the row.
+	// check, or a password reset that committed meanwhile, must win instead of
+	// being overwritten by a stale copy of the row.
 	stored, err := s.users.StoreRefreshToken(ctx, u.ID, u.PasswordHash, refreshToken)
 	if err != nil {
 		return TokenPair{}, err
@@ -183,6 +184,10 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	token, err := s.decodeToken(refreshToken)
 	if err != nil {
 		return err
+	}
+	// Only session tokens end a session; a password reset token must not.
+	if token.Type != tokenTypeRefresh && token.Type != tokenTypeAccess {
+		return errAuthentication("Token inválido")
 	}
 	userID, err := parseID(token.Sub)
 	if err != nil {

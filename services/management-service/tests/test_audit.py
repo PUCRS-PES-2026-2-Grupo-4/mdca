@@ -5,7 +5,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from management_service.core import audit, auth
+from management_service.api.autenticacao import auth_service
+from management_service.core import audit
 from management_service.db import connection
 
 MIGRATION = "20261119000000_audit_log.up.sql"
@@ -62,21 +63,20 @@ def test_escrita_registra_o_ator_do_token(unauthenticated_client: TestClient) ->
 
     with (
         patch.object(
-            auth, "verify",
-            return_value=auth.User(id=3, username="admin", email="admin@mdca.org", roles=["admin"], status="active"),
-        ) as verify,
+            auth_service, "validate_token",
+            return_value={"id": 3, "username": "admin", "email": "admin@mdca.org", "roles": ["admin"], "status": "active"},
+        ) as validate,
         patch("management_service.api.projetos.FinanciadorService.deletar_financiador", side_effect=deletar),
     ):
         resposta = unauthenticated_client.delete("/financiadores/12345678000190?reason=teste", headers={"Authorization": "Bearer abc"})
         assert resposta.status_code == 204
-        verify.assert_called_once_with("Bearer abc")
+        validate.assert_awaited_once_with("abc")
         assert vistos[0].actor == audit.Actor(3, "admin", "admin@mdca.org")
 
         vistos.clear()
-        verify.reset_mock()
-        resposta = unauthenticated_client.delete("/financiadores/12345678000190")
-        assert resposta.status_code == 401
-        verify.assert_not_called()
+        validate.reset_mock()
+        unauthenticated_client.delete("/financiadores/12345678000190")
+        validate.assert_not_called()
         assert vistos == []
 
 

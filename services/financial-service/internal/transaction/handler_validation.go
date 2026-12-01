@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -22,6 +23,7 @@ import (
 const (
 	msgBodyInvalid     = "Corpo da requisição inválido."
 	msgDescriptionReq  = "description é obrigatória."
+	msgDescriptionLong = "description muito longa: máximo 200 caracteres."
 	msgTypeInvalid     = "type inválido. Use entrada, saida, planejado."
 	msgCancelByRoute   = "Para cancelar, use POST /transactions/{id}/cancellation com o motivo."
 	msgStatusInvalid   = "status inválido. Use pago, pendente."
@@ -48,6 +50,10 @@ var (
 	// occurrencePattern mirrors the mock's /^[1-9]\d*$/ end-value test.
 	occurrencePattern = regexp.MustCompile(`^[1-9]\d*$`)
 )
+
+// maxDescriptionLength is transactions.description's VARCHAR(200). Postgres
+// counts characters, so the check counts runes of the trimmed value.
+const maxDescriptionLength = 200
 
 var (
 	allowedTypes       = []string{finance.TypeEntrada, finance.TypeSaida, finance.TypePlanejado}
@@ -129,8 +135,13 @@ func (h *Handler) readInput(c *gin.Context) (input, bool) {
 	}
 
 	description, isText := fieldText(fields, "description")
-	if !isText || strings.TrimSpace(description) == "" {
+	description = strings.TrimSpace(description)
+	if !isText || description == "" {
 		writeBadRequest(c, msgDescriptionReq)
+		return in, false
+	}
+	if utf8.RuneCountInString(description) > maxDescriptionLength {
+		writeBadRequest(c, msgDescriptionLong)
 		return in, false
 	}
 
@@ -195,7 +206,7 @@ func (h *Handler) readInput(c *gin.Context) (input, bool) {
 	notes, _ := fieldText(fields, "notes")
 
 	return input{
-		description: strings.TrimSpace(description),
+		description: description,
 		typ:         typ,
 		status:      status,
 		amount:      finance.FormatCents(cents),

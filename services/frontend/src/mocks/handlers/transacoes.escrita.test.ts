@@ -77,9 +77,25 @@ describe('mock server: escrita de lançamentos (contrato 2.1)', () => {
       expect(corpo).toMatchObject({ description: 'Rifa', amount: '250.00', partnerId: null, recurrence: null, notes: '' })
     })
 
+    // `description` é VARCHAR(200): o limite conta caracteres (code points), sem os espaços das pontas.
+    it.each([
+      ['200 caracteres', 'a'.repeat(200)],
+      ['200 acentuados', 'ç'.repeat(200)],
+      ['200 emojis (400 unidades UTF-16)', '😀'.repeat(200)],
+      ['200 com espaços nas pontas', `  ${'ç'.repeat(200)}  `],
+    ])('aceita descrição no limite: %s', async (_caso, description) => {
+      const { status, corpo } = await chamar('POST', '/transactions', { ...ENTRADA, description })
+
+      expect(status).toBe(201)
+      expect(corpo.description).toBe(description.trim())
+    })
+
     it.each([
       ['sem corpo', undefined, 'Corpo da requisição inválido.'],
       ['descrição em branco', { ...ENTRADA, description: '   ' }, 'description é obrigatória.'],
+      ['descrição com 201 caracteres', { ...ENTRADA, description: 'ç'.repeat(201) }, 'description muito longa: máximo 200 caracteres.'],
+      // O tamanho é conferido logo depois do "obrigatória" e antes do type, como no backend.
+      ['descrição longa e tipo inválido', { ...ENTRADA, description: 'ç'.repeat(201), type: 'receita' }, 'description muito longa'],
       ['tipo desconhecido', { ...ENTRADA, type: 'receita' }, 'type inválido'],
       ['valor zero', { ...ENTRADA, amount: '0.00' }, 'amount inválido'],
       ['valor com vírgula', { ...ENTRADA, amount: '1.000,00' }, 'amount inválido'],
@@ -146,6 +162,19 @@ describe('mock server: escrita de lançamentos (contrato 2.1)', () => {
       expect(cancelado.corpo.error).toContain('Reative antes')
 
       expect((await chamar('PUT', '/transactions/84', { ...ENTRADA, amount: '-1' })).status).toBe(400)
+    })
+
+    it('recusa descrição com mais de 200 caracteres sem alterar o lançamento', async () => {
+      const antes = db.transacoes.obter(84)?.description
+
+      const longa = await chamar('PUT', '/transactions/84', { ...ENTRADA, description: 'ç'.repeat(201) })
+      expect(longa.status).toBe(400)
+      expect(longa.corpo).toEqual({ error: 'description muito longa: máximo 200 caracteres.' })
+      expect(db.transacoes.obter(84)?.description).toBe(antes)
+
+      const limite = await chamar('PUT', '/transactions/84', { ...ENTRADA, description: 'ç'.repeat(200) })
+      expect(limite.status).toBe(200)
+      expect(limite.corpo.description).toBe('ç'.repeat(200))
     })
   })
 

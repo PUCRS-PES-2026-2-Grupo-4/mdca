@@ -246,6 +246,35 @@
                 }
             }
         },
+        "/api/v1/pages/parceiros": {
+            "get": {
+                "description": "Cada parceiro com total, contribuições, última contribuição, projetos,\ncontribuições dos últimos seis meses e histórico, calculados sobre as\nentradas pagas ligadas a ele.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Dados da tela Parceiros",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/page.PartnerPageResponseDTO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{projectId}/accounts": {
             "get": {
                 "produces": [
@@ -949,6 +978,108 @@
             "properties": {
                 "status": {
                     "type": "string"
+                }
+            }
+        },
+        "page.MonthlyContributionDTO": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string",
+                    "example": "15000.00"
+                },
+                "month": {
+                    "type": "string",
+                    "example": "2026-08"
+                }
+            }
+        },
+        "page.PartnerContributionDTO": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string",
+                    "example": "15000.00"
+                },
+                "date": {
+                    "type": "string",
+                    "example": "2026-08-20"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Doação mensal — Parceiro A"
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 90
+                }
+            }
+        },
+        "page.PartnerPageItemDTO": {
+            "type": "object",
+            "properties": {
+                "contributions": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "contributionsByMonth": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/page.MonthlyContributionDTO"
+                    }
+                },
+                "email": {
+                    "type": "string"
+                },
+                "history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/page.PartnerContributionDTO"
+                    }
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "lastContribution": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-08-20"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Parceiro A"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "projects": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "recurring": {
+                    "type": "boolean"
+                },
+                "total": {
+                    "type": "string",
+                    "example": "15000.00"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "Outro"
+                }
+            }
+        },
+        "page.PartnerPageResponseDTO": {
+            "type": "object",
+            "properties": {
+                "partners": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/page.PartnerPageItemDTO"
+                    }
                 }
             }
         },

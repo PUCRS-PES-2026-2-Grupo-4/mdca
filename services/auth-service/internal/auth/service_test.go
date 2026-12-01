@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/user"
+	"github.com/uptrace/bun"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -33,6 +34,7 @@ type mockRepo struct {
 	storeRefreshToken    func(ctx context.Context, id int64, passwordHash, token string) (bool, error)
 	clearRefreshToken    func(ctx context.Context, id int64) error
 	revokeRefreshToken   func(ctx context.Context, id int64, token string) error
+	setPassword          func(ctx context.Context, db bun.IDB, id int64, passwordHash string) (bool, error)
 	addRole              func(ctx context.Context, id int64, role string) (*user.User, error)
 	setStatus            func(ctx context.Context, id int64, status string) (*user.User, error)
 
@@ -64,6 +66,10 @@ func (m *mockRepo) GetByEmail(ctx context.Context, email string) (*user.User, er
 	return m.getByEmail(ctx, email)
 }
 
+func (m *mockRepo) GetByEmailInsensitive(ctx context.Context, email string) (*user.User, error) {
+	return m.getByEmail(ctx, email)
+}
+
 func (m *mockRepo) GetByUsernameOrEmail(ctx context.Context, username, email string) (*user.User, error) {
 	return m.getByUsernameOrEmail(ctx, username, email)
 }
@@ -86,6 +92,10 @@ func (m *mockRepo) ClearRefreshToken(ctx context.Context, id int64) error {
 
 func (m *mockRepo) RevokeRefreshToken(ctx context.Context, id int64, token string) error {
 	return m.revokeRefreshToken(ctx, id, token)
+}
+
+func (m *mockRepo) SetPassword(ctx context.Context, db bun.IDB, id int64, passwordHash string) (bool, error) {
+	return m.setPassword(ctx, db, id, passwordHash)
 }
 
 func (m *mockRepo) AddRole(ctx context.Context, id int64, role string) (*user.User, error) {
@@ -127,6 +137,9 @@ func newMockRepo() *mockRepo {
 	m.revokeRefreshToken = func(_ context.Context, id int64, token string) error {
 		m.revokedTokens = append(m.revokedTokens, revokedToken{id: id, token: token})
 		return nil
+	}
+	m.setPassword = func(context.Context, bun.IDB, int64, string) (bool, error) {
+		return false, errors.New("unexpected SetPassword")
 	}
 	// AddRole and SetStatus apply the change to a copy of what getByID
 	// returns, like the single-column UPDATE ... RETURNING does.
@@ -286,6 +299,28 @@ func TestLoginNotStoredForActiveUserIsInvalidCredentials(t *testing.T) {
 				t.Errorf("unexpected message: %q", err.Error())
 			}
 		})
+	}
+}
+
+// A password reset that commits between the password check and the write of
+// the refresh token wins: the targeted write matches no row and the login
+// fails instead of opening a session with the old password.
+func TestLoginFailsWhenPasswordChangedMeanwhile(t *testing.T) {
+	m := newMockRepo()
+	password := "password123"
+	u := userWithPassword(t, 1, "johndoe", "john@example.com", password, []string{"finance"}, "active")
+	m.getByEmail = func(context.Context, string) (*user.User, error) { return u, nil }
+	m.storeRefreshToken = func(_ context.Context, _ int64, passwordHash, _ string) (bool, error) {
+		return passwordHash == "hash-after-reset", nil
+	}
+
+	_, err := newTestService(m).Login(context.Background(), u.Email, password)
+	assertKind(t, err, KindAuthentication)
+	if err.Error() != "Credenciais inválidas." {
+		t.Errorf("unexpected message: %q", err.Error())
+	}
+	if len(m.updatedUsers) != 0 {
+		t.Error("login must not rewrite the whole user row")
 	}
 }
 
@@ -1288,4 +1323,25 @@ func TestDecodeTokenWrongSigningMethod(t *testing.T) {
 	segments[0] = base64.RawURLEncoding.EncodeToString(header)
 	_, err = svc.decodeToken(strings.Join(segments, "."))
 	assertKind(t, err, KindAuthentication)
+}
+
+// A password reset token (issued by internal/passwordreset with the same
+// secret) must never be accepted as a session token.
+func TestPasswordResetTokenRejected(t *testing.T) {
+	m := newMockRepo()
+	svc := newTestService(m)
+	u := &user.User{ID: 1, Roles: []string{"admin"}, Status: "active"}
+	reset := svc.token(t, 1, "password_reset", 10*time.Minute)
+	u.RefreshToken = &reset
+	m.getByID = func(context.Context, int64) (*user.User, error) { return u, nil }
+
+	_, err := svc.CurrentUser(context.Background(), "Bearer "+reset)
+	assertKind(t, err, KindAuthentication)
+	_, err = svc.Refresh(context.Background(), reset)
+	assertKind(t, err, KindAuthentication)
+	err = svc.Logout(context.Background(), reset)
+	assertKind(t, err, KindAuthentication)
+	if u.RefreshToken == nil {
+		t.Error("logout with a password reset token must not clear the session")
+	}
 }

@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { http, HttpResponse } from 'msw'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { servidor } from '../../mocks/node.ts'
+import { api } from './index.ts'
 import { aoEncerrarSessao, encerrarSessao, gravarSessao, lerSessao, limparSessao, temSessao } from './sessao.ts'
 
 const SESSAO = { accessToken: 'a', refreshToken: 'r' }
@@ -27,6 +30,7 @@ describe('sessão', () => {
 
     expect(lerSessao()).toBeNull()
     expect(ouvinte).toHaveBeenCalledTimes(1)
+    expect(ouvinte).toHaveBeenCalledWith('expirada')
 
     cancelar()
     encerrarSessao()
@@ -42,5 +46,171 @@ describe('sessão', () => {
 
     expect(ouvinte).not.toHaveBeenCalled()
     cancelar()
+  })
+})
+
+/** `localStorage` de mentira: em Node não há um. */
+class Armazenamento implements Storage {
+  private readonly itens = new Map<string, string>()
+
+  get length() {
+    return this.itens.size
+  }
+
+  clear() {
+    this.itens.clear()
+  }
+
+  getItem(chave: string) {
+    return this.itens.get(chave) ?? null
+  }
+
+  key(indice: number) {
+    return [...this.itens.keys()][indice] ?? null
+  }
+
+  removeItem(chave: string) {
+    this.itens.delete(chave)
+  }
+
+  setItem(chave: string, valor: string) {
+    this.itens.set(chave, valor)
+  }
+}
+
+describe('sessão mudada em outra aba', () => {
+  const CHAVE = 'mdca:sessao'
+  let local: Armazenamento
+  let janela: EventTarget
+
+  beforeEach(() => {
+    local = new Armazenamento()
+    janela = new EventTarget()
+    vi.stubGlobal('localStorage', local)
+    vi.stubGlobal('addEventListener', janela.addEventListener.bind(janela))
+    vi.stubGlobal('removeEventListener', janela.removeEventListener.bind(janela))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  /**
+   * Faz `mudar` como se fosse outra aba: o `localStorage` é o mesmo, e o navegador manda o evento
+   * `storage` só para as outras abas. Devolve esse evento, para despachar com os ouvintes já ligados.
+   */
+  function emOutraAba(mudar: () => void, storageArea: Storage = local, chave = CHAVE): Event {
+    const oldValue = local.getItem(chave)
+    mudar()
+
+    return Object.assign(new Event('storage'), { key: chave, oldValue, newValue: local.getItem(chave), storageArea })
+  }
+
+  it('saiu em outra aba: avisa que o usuário saiu', () => {
+    gravarSessao(SESSAO)
+    const evento = emOutraAba(limparSessao)
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      janela.dispatchEvent(evento)
+
+      expect(ouvinte).toHaveBeenCalledTimes(1)
+      expect(ouvinte).toHaveBeenCalledWith('saiu')
+      expect(lerSessao()).toBeNull()
+    } finally {
+      cancelar()
+    }
+  })
+
+  it('sessão expirada em outra aba: avisa que expirou', () => {
+    gravarSessao(SESSAO)
+    const evento = emOutraAba(encerrarSessao)
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      janela.dispatchEvent(evento)
+
+      expect(ouvinte).toHaveBeenCalledTimes(1)
+      expect(ouvinte).toHaveBeenCalledWith('expirada')
+      expect(lerSessao()).toBeNull()
+      expect(temSessao()).toBe(false)
+    } finally {
+      cancelar()
+    }
+  })
+
+  it('sair depois que a sessão já expirou não avisa de novo', () => {
+    gravarSessao(SESSAO)
+    encerrarSessao()
+    const evento = emOutraAba(limparSessao)
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      janela.dispatchEvent(evento)
+
+      expect(ouvinte).not.toHaveBeenCalled()
+    } finally {
+      cancelar()
+    }
+  })
+
+  it('sessão trocada em outra aba não avisa, e a próxima requisição usa a nova', async () => {
+    const recebidos: (string | null)[] = []
+    servidor.use(
+      http.get('http://localhost/api/teste/sessao', ({ request }) => {
+        recebidos.push(request.headers.get('Authorization'))
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    gravarSessao(SESSAO)
+    const eventos = [
+      emOutraAba(() => gravarSessao({ accessToken: 'renovado', refreshToken: 'r' })), // renovação
+      emOutraAba(() => gravarSessao({ accessToken: 'outro', refreshToken: 'r2' })), // login de novo
+    ]
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      for (const evento of eventos) janela.dispatchEvent(evento)
+      await api.get('/teste/sessao')
+
+      expect(ouvinte).not.toHaveBeenCalled()
+      expect(recebidos).toEqual(['Bearer outro'])
+    } finally {
+      cancelar()
+    }
+  })
+
+  it('outra chave ou outro armazenamento não avisa', () => {
+    gravarSessao(SESSAO)
+    const outraChave = emOutraAba(() => local.removeItem('tema'), local, 'tema')
+    const doSessionStorage = emOutraAba(limparSessao, new Armazenamento())
+    const ouvinte = vi.fn()
+    const cancelar = aoEncerrarSessao(ouvinte)
+    try {
+      janela.dispatchEvent(outraChave)
+      janela.dispatchEvent(doSessionStorage)
+
+      expect(ouvinte).not.toHaveBeenCalled()
+    } finally {
+      cancelar()
+    }
+  })
+
+  it('escuta o evento só enquanto alguém ouve o fim da sessão', () => {
+    const ligar = vi.fn(janela.addEventListener.bind(janela))
+    const desligar = vi.fn(janela.removeEventListener.bind(janela))
+    vi.stubGlobal('addEventListener', ligar)
+    vi.stubGlobal('removeEventListener', desligar)
+
+    const cancelarUm = aoEncerrarSessao(vi.fn())
+    const cancelarOutro = aoEncerrarSessao(vi.fn())
+    expect(ligar).toHaveBeenCalledTimes(1)
+    expect(ligar).toHaveBeenCalledWith('storage', expect.any(Function))
+
+    cancelarUm()
+    expect(desligar).not.toHaveBeenCalled()
+    cancelarOutro()
+    expect(desligar).toHaveBeenCalledTimes(1)
+    expect(desligar).toHaveBeenCalledWith('storage', ligar.mock.calls[0][1])
   })
 })

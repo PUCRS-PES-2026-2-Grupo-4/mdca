@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -28,6 +30,8 @@ import (
 const (
 	maxUploadSize = 5 * 1024 * 1024
 	sniffSize     = 512
+	// maxNameLength matches attachments.name VARCHAR(255) (characters, not bytes).
+	maxNameLength = 255
 )
 
 const (
@@ -35,6 +39,7 @@ const (
 	msgUnsupportedType = "O conteúdo do arquivo não é um PDF, PNG ou JPG válido."
 	msgWrongExtension  = "A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG."
 	msgTooLarge        = "Arquivo maior que 5 MB."
+	msgNameTooLong     = "Nome do arquivo muito longo (máx. 255 caracteres)."
 	msgNoTransaction   = "Lançamento não encontrado."
 	msgInvalidID       = "id inválido"
 )
@@ -174,7 +179,8 @@ func objectKey(txID int64, fileName string) string {
 }
 
 // readUpload walks the multipart body sequentially, validates the `file` part
-// (field → type → extension → size, in the mock's order) and returns its contents.
+// (field → type → extension → name length → size, in the mock's order) and
+// returns its contents.
 func (h *Handler) readUpload(c *gin.Context) (upload, bool) {
 	mr, err := c.Request.MultipartReader()
 	if err != nil {
@@ -203,10 +209,11 @@ func (h *Handler) readUpload(c *gin.Context) (upload, bool) {
 }
 
 // validateFile sniffs the first bytes, checks the file name's extension against
-// the sniffed type, then enforces the 5 MB cap, in the mock's order. The type
-// comes only from the content: the part's declared Content-Type is ignored, so
-// unrecognized binaries (application/octet-stream) are rejected. A name with a
-// different extension (or none) is rejected too, since it is what users see.
+// the sniffed type and its length, then enforces the 5 MB cap, in the mock's
+// order. The type comes only from the content: the part's declared
+// Content-Type is ignored, so unrecognized binaries (application/octet-stream)
+// are rejected. A name with a different extension (or none) is rejected too,
+// since it is what users see; so is one longer than the column (no truncation).
 func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 	buf := make([]byte, sniffSize)
 	n, err := io.ReadFull(part, buf)
@@ -225,6 +232,10 @@ func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": msgWrongExtension})
 		return upload{}, false
 	}
+	if utf8.RuneCountInString(name) > maxNameLength {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgNameTooLong})
+		return upload{}, false
+	}
 
 	data := bytes.NewBuffer(buf[:n:n])
 	if _, err := io.Copy(data, io.LimitReader(part, int64(maxUploadSize+1-n))); err != nil {
@@ -240,9 +251,19 @@ func validateFile(c *gin.Context, part *multipart.Part) (upload, bool) {
 
 // sanitizeName keeps only the base name; an unusable name falls back to
 // "arquivo" (the mock stores the browser-supplied name as-is, but here the
-// name comes straight from the request, so it is sanitized first).
+// name comes straight from the request, so it is sanitized first). Invalid
+// UTF-8 becomes U+FFFD and control characters are dropped first, so the
+// name returned (and used in Content-Disposition) is the one Postgres stores.
+// Its length is checked afterwards against maxNameLength.
 func sanitizeName(filename string) string {
-	name := filepath.Base(strings.TrimSpace(filename))
+	name := strings.ToValidUTF8(filename, "\uFFFD")
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, name)
+	name = filepath.Base(strings.TrimSpace(name))
 	name = strings.TrimSpace(name)
 	if name == "" || name == "." || name == ".." {
 		return "arquivo"

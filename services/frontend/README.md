@@ -60,6 +60,7 @@ frontend/
     │   │   ├── route.tsx
     │   │   ├── index.tsx
     │   │   └── styles.css
+    │   ├── recuperar-senha/  # recuperação de senha por e-mail (pública)
     │   ├── financeiro/
     │   │   ├── route.tsx
     │   │   ├── visao-geral/      # cada tela: index.tsx + styles.css
@@ -75,7 +76,8 @@ frontend/
     │       ├── projetos/
     │       ├── educandos/
     │       ├── equipe/
-    │       └── atividades/
+    │       ├── atividades/
+    │       └── configuracoes-email/  # SMTP (só admin)
     │
     ├── lib/                  # funções puras compartilhadas (formatação, datas, regras)
     │
@@ -106,8 +108,8 @@ frontend/
     │   ├── icons/            # grid, money, pencil, trash, switch, logout
     │   ├── inputs/           # text-field, search-field, select, textarea,
     │   │                     # checkbox, switch, date-field, currency-field,
-    │   │                     # segmented-control, file-input, field-message
-    │   ├── layout/           # sidebar, page-header, action-bar
+    │   │                     # segmented-control, file-input, field-message, captcha
+    │   ├── layout/           # sidebar, page-header, action-bar, auth-layout
     │   ├── lists/            # list, list-row
     │   ├── modals/           # modal, confirm-dialog
     │   ├── tables/           # data-table
@@ -199,13 +201,20 @@ pelo prefixo `/api/auth`, que o proxy do Vite encaminha para `http://localhost:8
   `modulosPermitidos`, que traduz o papel em módulo: `finance` → Financeiro, `management` →
   Projetos, `admin` → os dois.
 - **Sessão**: os dois tokens ficam no `localStorage` (`mdca:sessao`). Só `api/client` e
-  `api/services/auth` gravam lá.
+  `api/services/auth` gravam lá. Se a sessão acaba em outra aba (o usuário saiu ou ela
+  expirou), as outras abas também vão ao login (evento `storage`, em `sessao.ts`).
 - **Guarda de rotas** (`pages/exigir-sessao.ts`): é o `beforeLoad` das rotas de layout de
   `/financeiro` e `/gestao`. Sem sessão, vai para `/login?redirect=<url pedida>`; sem papel
   para o módulo, vai para o módulo que o usuário tem. Tela nova dentro de um módulo já nasce
   protegida; não repita a checagem na página.
 - **Quem está logado**: os layouts usam `useSessao()` (`pages/usar-sessao.ts`), que entrega
   o usuário e o `encerrar` para a sidebar.
+- **Tela só para um papel**: `exigirPapel('admin')` no `beforeLoad` da rota (ex.:
+  `/gestao/configuracoes/email`, o SMTP). Sem o papel, volta para o início do módulo.
+- **Recuperação de senha** (`/recuperar-senha`, pública como o login): e-mail + captcha
+  ([ALTCHA](https://altcha.org) 2.x, `components/inputs/captcha`) → código de 6 dígitos →
+  senha nova → `/login?senha=redefinida`. As etapas e o token ficam no estado da tela, nunca
+  na URL. As rotas `/auth/password-reset/*` não tentam renovar sessão num 401.
 
 Para testar contra o serviço de verdade, com o financeiro ainda no mock:
 
@@ -219,26 +228,27 @@ de `services/auth-service/internal/platform/config/config.go`).
 
 ### `mocks/` — mock server
 
-Enquanto o backend não fica pronto, o frontend roda contra um **mock server** feito com
-[MSW](https://mswjs.io): um service worker intercepta as requisições para `/api/financeiro/*`
-e `/api/auth/*` e responde seguindo o contrato de `docs/api/financeiro-rotas.md` e o Swagger
-do auth-service. O resto do app (páginas,
+Para desenvolver e testar sem o backend, o frontend pode rodar contra um **mock server**
+feito com [MSW](https://mswjs.io): um service worker intercepta as requisições para
+`/api/financeiro/*` e `/api/auth/*` e responde seguindo o contrato de
+`docs/api/financeiro-rotas.md` e o Swagger do auth-service. O resto do app (páginas,
 TanStack Query, `api/client`, `api/services`) roda igual a produção: só muda quem responde.
 
 ```bash
 npm run dev:mock                # liga o mock no servidor de desenvolvimento
 npm run dev:auth                # mock só no financeiro: /api/auth/* vai ao auth-service
-npm run build                   # build de produção: hoje sai COM o mock (veja abaixo)
-VITE_API_MOCK=0 npm run build   # build de produção sem o mock, falando com o backend real
+npm run build                   # build de produção: sem o mock, falando com o backend real
+VITE_API_MOCK=1 npm run build   # build com o mock (ex.: demo do financeiro sem backend)
 ```
 
 O mock liga com `VITE_API_MOCK=1` (é o que o `dev:mock` faz). Sem a flag, nada de `msw`
 entra no bundle e as requisições vão para o backend real.
 
-**Enquanto não existe backend publicado, o deploy vai com o mock:** o arquivo
-`.env.production` define `VITE_API_MOCK=1`, e por isso qualquer build de produção (o do
-GitHub Actions e o do Cloudflare) já sai com ele. Quando o frontend for apontado para a API
-de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexer.
+**O deploy vai sem o mock:** o mock só liga com `VITE_API_MOCK=1`, e nenhum build de
+produção (GitHub Actions → Cloudflare, imagem Docker) passa essa variável; o
+`.env.production` deixa isso explícito com `VITE_API_MOCK=0`. Para um build com o mock,
+passe `VITE_API_MOCK=1` no ambiente, como acima: a variável do ambiente vence a do
+`.env.production`, então não é preciso mexer no arquivo.
 
 - **`handlers/`**: as rotas. Um arquivo por recurso do contrato, registrado em
   `handlers/index.ts`. Escreva o handler **a partir do contrato**, e não do que é conveniente
@@ -258,6 +268,13 @@ de verdade, **apague essa linha do `.env.production`**: é o único lugar a mexe
   como no auth-service. No navegador, o financeiro do mock
   **exige o access token** (`handlers/exigir-token.ts`) e responde `401` quando ele vence,
   como um backend protegido; nos testes essa exigência fica desligada.
+- **`recuperacao-de-senha.ts`**: a recuperação de senha e o SMTP do mock. O captcha é um
+  desafio ALTCHA de verdade (resolve em instantes); o código enviado é sempre **`123456`**
+  (aparece também no console do navegador). A espera entre pedidos cresce como no
+  auth-service (60 s, 5 min, 15 min…), então pedir de novo antes da hora dá `429`. Como lá,
+  um pedido novo invalida o código e o token anteriores, e redefinir a senha encerra as sessões
+  do usuário (o refresh token dele deixa de valer). No SMTP,
+  host terminado em `.invalid` simula o servidor de e-mail fora do ar (`502` no teste).
 - **`relogio.ts`**: o mock roda com a data fixa de `2026-08-25`, para as telas e os testes
   serem previsíveis. As telas leem essa data pela API (`GET /today` e o `today` das
   respostas), nunca do relógio do navegador nem direto deste arquivo.
@@ -292,6 +309,11 @@ Testes unitários ficam **ao lado do arquivo testado**, como `<arquivo>.test.ts`
 `npm run test` (Vitest, ambiente Node). O `test/setup.ts` sobe o mesmo mock server via
 `msw/node` e, depois de cada teste, volta o banco, o relógio e as falhas ao estado inicial.
 Importe `describe`, `it` e `expect` de `vitest` (não há globais).
+
+Testes de componente ficam em `<arquivo>.test.tsx`, com `// @vitest-environment jsdom` na
+primeira linha, e usam o Testing Library. O `test/dom.tsx` desmonta entre os testes, faz o
+`<dialog>` abrir e fechar no jsdom e oferece `renderizar()`, que envolve o componente no
+TanStack Query e nos toasts.
 
 ---
 
@@ -410,6 +432,7 @@ itens por prop.
 | `cards/stat-card` | Indicador numérico (`label`, `value`, `sub`, `tone`) |
 | `charts/bar-list` | Ranking em barras horizontais (`items`, `color`, `onItemClick`, `footer`) |
 | `data-display/legend` | Item de legenda (bolinha + rótulo) |
+| `data-display/file-gallery` | Galeria de arquivos: imagens com miniatura, os demais com link para abrir (`files`, `emptyMessage`) |
 | `data-display/progress-bar` | Barra de progresso com rótulo e valor (`value`, `max`, `color`, `size`) |
 | `feedback/toast` | `ToastProvider` + `useToast()`: fila de mensagens curtas |
 | `feedback/error-state` | Bloco de erro no lugar de um conteúdo que não carregou (`message`, `onRetry`) |
@@ -432,7 +455,7 @@ itens por prop.
 | `layout/sidebar` | Navegação lateral do módulo |
 | `layout/page-header` | Título e subtítulo da tela |
 | `layout/action-bar` | Linha de ação abaixo do cabeçalho |
-| `lists/list` · `lists/list-row` | Lista com ícone, título, metadados, valor e ações |
+| `lists/list` · `lists/list-row` | Lista com ícone, título, metadados, valor e ações; `onClick` torna a linha clicável sem afetar as ações; `opensDialog` anuncia que ela abre um diálogo |
 | `modals/modal` | Modal sobre o `<dialog>` nativo |
 | `modals/confirm-dialog` | Confirmação, com motivo opcional (`requireReason`) |
 | `tables/data-table` | Tabela com colunas configuráveis, ordenação, carregando e vazio |

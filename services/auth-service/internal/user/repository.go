@@ -12,8 +12,14 @@ import (
 type Repository interface {
 	GetByID(ctx context.Context, id int64) (*User, error)
 	GetByEmail(ctx context.Context, email string) (*User, error)
+	// GetByEmailInsensitive matches the e-mail ignoring case. When more than
+	// one account matches, the exact match wins, then the oldest account.
+	GetByEmailInsensitive(ctx context.Context, email string) (*User, error)
 	GetByUsernameOrEmail(ctx context.Context, username, email string) (*User, error)
 	Create(ctx context.Context, u *User) error
+	// Update writes the whole row except password_hash. Prefer the targeted
+	// methods below: a whole-row write from a stale copy undoes concurrent
+	// changes (e.g. a ban or a cleared refresh token).
 	Update(ctx context.Context, u *User) error
 	// StoreRefreshToken sets the refresh token only while the user is still
 	// active and the password hash is still passwordHash (the one the caller
@@ -27,6 +33,10 @@ type Repository interface {
 	// token, so a newer session (a later login) is left untouched. Only
 	// refresh_token and updated_at are written.
 	RevokeRefreshToken(ctx context.Context, id int64, token string) error
+	// SetPassword sets a new password hash and clears the refresh token, for active
+	// users only, through db (which may be a transaction). It reports false
+	// when no active user with that id exists.
+	SetPassword(ctx context.Context, db bun.IDB, id int64, passwordHash string) (bool, error)
 	// AddRole appends role unless the user already has it and returns the
 	// resulting row, or nil when the user does not exist.
 	AddRole(ctx context.Context, id int64, role string) (*User, error)
@@ -69,6 +79,23 @@ func (r *repository) GetByEmail(ctx context.Context, email string) (*User, error
 	return u, nil
 }
 
+func (r *repository) GetByEmailInsensitive(ctx context.Context, email string) (*User, error) {
+	u := new(User)
+	err := r.db.NewSelect().
+		Model(u).
+		Where("lower(u.email) = lower(?)", email).
+		OrderExpr("(u.email = ?) DESC, u.id ASC", email).
+		Limit(1).
+		Scan(ctx)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
 func (r *repository) GetByUsernameOrEmail(ctx context.Context, username, email string) (*User, error) {
 	u := new(User)
 	err := r.db.NewSelect().
@@ -93,6 +120,7 @@ func (r *repository) Update(ctx context.Context, u *User) error {
 	u.UpdatedAt = time.Now()
 	_, err := r.db.NewUpdate().
 		Model(u).
+		ExcludeColumn("password_hash").
 		WherePK().
 		Exec(ctx)
 	return err
@@ -129,6 +157,21 @@ func (r *repository) RevokeRefreshToken(ctx context.Context, id int64, token str
 		Where("refresh_token = ?", token).
 		Exec(ctx)
 	return err
+}
+
+func (r *repository) SetPassword(ctx context.Context, db bun.IDB, id int64, passwordHash string) (bool, error) {
+	if db == nil {
+		db = r.db
+	}
+	res, err := db.NewUpdate().
+		Model((*User)(nil)).
+		Set("password_hash = ?", passwordHash).
+		Set("refresh_token = NULL").
+		Set("updated_at = ?", time.Now()).
+		Where("id = ?", id).
+		Where("status = ?", "active").
+		Exec(ctx)
+	return affected(res, err)
 }
 
 func (r *repository) AddRole(ctx context.Context, id int64, role string) (*User, error) {

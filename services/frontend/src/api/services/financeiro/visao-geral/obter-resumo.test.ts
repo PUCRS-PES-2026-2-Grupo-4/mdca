@@ -15,7 +15,7 @@ describe('obterResumoFinanceiro', () => {
       saldoProjetado30d: 4520,
     })
     expect(resumo.recorrentesAtivos).toBe(7)
-    expect(resumo.ultimos[1]).toMatchObject({ id: 91, descricao: 'Contrato Dev — Sprint 14', valor: 28500, projetoId: 3 })
+    expect(resumo.ultimos[0]).toMatchObject({ id: 91, descricao: 'Contrato Dev — Sprint 14', valor: 28500, projetoId: 3 })
     expect(resumo.proximosVencimentos).toHaveLength(3)
     expect(resumo.orcamentos[2]).toEqual({ projetoId: 3, projeto: 'Inclusão Digital', total: 40000, gasto: 28500, pct: 71.3 })
     expect(resumo.gastosPorCategoria[0]).toEqual({ categoriaId: 6, categoria: 'Pessoal', valor: 28500, pct: 62.1 })

@@ -1,9 +1,6 @@
-import { createRoute, redirect } from '@tanstack/react-router'
-import { temSessao } from '../../api/client/sessao.ts'
-import { modulosPermitidos } from '../../api/services/auth/modulos.ts'
-import { usuarioQueryOptions } from '../../api/services/auth/obter-usuario.ts'
+import { createRoute } from '@tanstack/react-router'
 import { rootRoute } from '../../root-route.tsx'
-import { INICIO_DO_MODULO } from '../exigir-sessao.ts'
+import { sairSeLogado } from '../exigir-sessao.ts'
 import Login from './index.tsx'
 
 export type LoginSearch = {
@@ -11,6 +8,8 @@ export type LoginSearch = {
   redirect?: string
   /** `expirada`: a sessão caiu sozinha e o login explica o motivo. */
   sessao?: 'expirada'
+  /** `redefinida`: o usuário acabou de trocar a senha pela recuperação e o login confirma. */
+  senha?: 'redefinida'
 }
 
 export const loginRoute = createRoute({
@@ -19,14 +18,9 @@ export const loginRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): LoginSearch => ({
     redirect: typeof search.redirect === 'string' ? search.redirect : undefined,
     sessao: search.sessao === 'expirada' ? 'expirada' : undefined,
+    senha: search.senha === 'redefinida' ? 'redefinida' : undefined,
   }),
   // Quem já está logado não vê o login de novo: vai para o seu módulo.
-  beforeLoad: async ({ context }) => {
-    if (!temSessao()) return
-
-    const usuario = await context.queryClient.ensureQueryData(usuarioQueryOptions()).catch(() => null)
-    const [modulo] = modulosPermitidos(usuario?.papeis ?? [])
-    if (modulo) throw redirect({ to: INICIO_DO_MODULO[modulo] })
-  },
+  beforeLoad: sairSeLogado,
   component: Login,
 })

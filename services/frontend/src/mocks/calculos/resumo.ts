@@ -64,8 +64,8 @@ export function calcularResumo({ transacoes, orcamentos, projetos }: Dados, mes:
     expensesCents: somar(saidasDoMes),
     plannedCents: somar(pendentesDoMes),
     projectedBalance30dCents: saldoProjetado(transacoes, hoje, DIAS_DA_PROJECAO),
-    // Só o que já aconteceu: transações com data futura ficam em "próximos vencimentos".
-    latest: ativas
+    // Só o que já foi pago até hoje (#293): pendentes, atrasados ou não, ficam em "próximos vencimentos".
+    latest: pagas
       .filter((linha) => linha.date <= hoje)
       .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
       .slice(0, ITENS_NAS_LISTAS_CURTAS),

@@ -39,6 +39,8 @@ export type ConteudoDoToken = {
   type: TipoDeToken
   /** Vencimento, em segundos desde 1970 (como no JWT). */
   exp: number
+  /** Número de série dos tokens do mock (crescente); tokens de fora não têm. */
+  jti?: number
 }
 
 const VALIDADE_EM_SEGUNDOS: Record<TipoDeToken, number> = {
@@ -48,6 +50,9 @@ const VALIDADE_EM_SEGUNDOS: Record<TipoDeToken, number> = {
 
 /** Refresh tokens que passaram pelo logout. */
 const revogados = new Set<string>()
+
+/** Por usuário: refresh tokens com `jti` até este valor não valem (a senha foi redefinida). */
+const sessoesEncerradasAte = new Map<number, number>()
 
 let sequencia = 0
 
@@ -79,11 +84,11 @@ export function lerToken(token: string): ConteudoDoToken | null {
     const conteudo: unknown = JSON.parse(deBase64Url(token.split('.')[1] ?? ''))
     if (typeof conteudo !== 'object' || conteudo === null) return null
 
-    const { sub, type, exp } = conteudo as Record<string, unknown>
+    const { sub, type, exp, jti } = conteudo as Record<string, unknown>
     if (typeof sub !== 'string' || typeof exp !== 'number') return null
     if (type !== 'access' && type !== 'refresh') return null
 
-    return { sub, type, exp }
+    return { sub, type, exp, ...(typeof jti === 'number' && { jti }) }
   } catch {
     return null
   }
@@ -95,6 +100,7 @@ export function tokenValido(token: string, tipo: TipoDeToken): ConteudoDoToken |
   if (!conteudo || conteudo.type !== tipo) return null
   if (conteudo.exp <= agoraEmSegundos()) return null
   if (tipo === 'refresh' && revogados.has(token)) return null
+  if (tipo === 'refresh' && (conteudo.jti ?? 0) <= (sessoesEncerradasAte.get(Number(conteudo.sub)) ?? 0)) return null
 
   return conteudo
 }
@@ -116,6 +122,26 @@ export function buscarUsuarioPorCredenciais(email: string, senha: string): UserD
   return usuario ? semSenha(usuario) : null
 }
 
+/** Usuário pelo e-mail, sem olhar a senha (recuperação de senha). */
+export function buscarUsuarioPorEmail(email: string): UserDto | null {
+  const usuario = USUARIOS.find((item) => item.email === email.trim().toLowerCase())
+
+  return usuario ? semSenha(usuario) : null
+}
+
+/**
+ * Troca a senha de um usuário (fim da recuperação de senha) e, como o auth-service, encerra as
+ * sessões dele: os refresh tokens já emitidos deixam de valer. Volta à da semente em `reiniciarSessoes`.
+ */
+export function definirSenha(email: string, senha: string): boolean {
+  const usuario = USUARIOS.find((item) => item.email === email.trim().toLowerCase())
+  if (!usuario) return false
+
+  usuario.senha = senha
+  sessoesEncerradasAte.set(usuario.id, sequencia)
+  return true
+}
+
 export function buscarUsuarioPorId(id: number): UserDto | null {
   const usuario = USUARIOS.find((item) => item.id === id)
 
@@ -129,6 +155,9 @@ function semSenha(usuario: UsuarioDoMock): UserDto {
   return dto as UserDto
 }
 
+/** Esquece os logouts e devolve a senha da semente a quem a redefiniu. */
 export function reiniciarSessoes(): void {
   revogados.clear()
+  sessoesEncerradasAte.clear()
+  for (const usuario of USUARIOS) usuario.senha = SENHA_DO_MOCK
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/platform/management"
@@ -197,6 +198,57 @@ func TestVisaoGeralBreakdowns(t *testing.T) {
 		if got.CategoryID != want.id || got.CategoryName != want.name || got.Amount != want.amount {
 			t.Fatalf("expensesByCategory[%d]: %+v", i, got)
 		}
+	}
+}
+
+// latestIDs runs the Visão geral for 2026-08 over store as seen from today and
+// checks that every listed row is paid and dated up to today.
+func latestIDs(t *testing.T, store *fakeStore, today string) []int64 {
+	t.Helper()
+	got := newOverview("2026-08", today, store.active, store.budgets, augustProjects().projects, false).response()
+	ids := make([]int64, 0, len(got.LatestTransactions))
+	for _, tx := range got.LatestTransactions {
+		if tx.Status != "pago" || tx.Date > today {
+			t.Fatalf("latest has a non-paid or future row: %+v", tx)
+		}
+		ids = append(ids, tx.ID)
+	}
+	return ids
+}
+
+func TestVisaoGeralLatestOnlyPaidUpToToday(t *testing.T) {
+	// 77 (pendente, 2026-08-24) and 79 (pendente, overdue) are not "últimos" (#293).
+	if got, want := latestIDs(t, augustStore(), "2026-08-25"), []int64{91, 90, 89}; !slices.Equal(got, want) {
+		t.Fatalf("latest: got %v, want %v", got, want)
+	}
+	// A pending row dated exactly today (77) is not listed either.
+	if got, want := latestIDs(t, augustStore(), "2026-08-24"), []int64{91, 90, 89}; !slices.Equal(got, want) {
+		t.Fatalf("latest on 2026-08-24: got %v, want %v", got, want)
+	}
+	// Paid rows dated after today are not listed either.
+	if got, want := latestIDs(t, augustStore(), "2026-08-19"), []int64{89, 88, 87}; !slices.Equal(got, want) {
+		t.Fatalf("latest before 2026-08-20: got %v, want %v", got, want)
+	}
+}
+
+func TestVisaoGeralLatestEmptyWithoutPaidRows(t *testing.T) {
+	store := &fakeStore{active: []Row{
+		{ID: 2, Type: "entrada", Status: "pendente", Amount: "10.00", Date: "2026-08-01"},
+		{ID: 1, Type: "saida", Status: "pendente", Amount: "10.00", Date: "2026-09-01"},
+	}}
+	if got := latestIDs(t, store, "2026-08-25"); len(got) != 0 {
+		t.Fatalf("latest should be empty: %v", got)
+	}
+	resp := httptest.NewRecorder()
+	newTestRouter(store, augustProjects()).ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/api/v1/pages/visao-geral?month=2026-08", nil))
+	var body struct {
+		LatestTransactions []json.RawMessage `json:"latestTransactions"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body.LatestTransactions == nil || len(body.LatestTransactions) != 0 {
+		t.Fatalf("latestTransactions should be [], got %v", body.LatestTransactions)
 	}
 }
 
