@@ -188,6 +188,7 @@ function LancamentoForm({
         name="descricao"
         placeholder="Ex: Doação mensal — Parceiro A"
         value={form.descricao}
+        maxLength={200}
         error={erros.descricao}
         onChange={(event) => alterar('descricao', event.target.value)}
       />

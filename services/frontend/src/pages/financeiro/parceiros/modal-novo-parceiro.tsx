@@ -42,6 +42,7 @@ export function ModalNovoParceiro({ salvando, erro, onFechar, onSalvar }: Props)
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             placeholder="Nome do parceiro"
+            maxLength={120}
             className={`${campo} ${erroDoNome || erro ? 'input-error' : ''}`}
             autoFocus
           />

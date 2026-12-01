@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from management_service.core.exceptions import DatabaseError
@@ -32,6 +33,7 @@ def test_erro_de_banco_nao_vaza_detalhes(mock_listar: MagicMock, client: TestCli
     assert response.json() == {"error": "Erro interno do servidor."}
 
 
+@pytest.mark.usefixtures("usuario")
 @patch("management_service.api.projetos.ProjetoService.listar_projetos")
 def test_excecao_inesperada_vira_500_generico(mock_listar: MagicMock) -> None:
     mock_listar.side_effect = RuntimeError('relation "projeto" does not exist')

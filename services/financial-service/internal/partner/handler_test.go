@@ -135,6 +135,43 @@ func TestPartnerValidation(t *testing.T) {
 	}
 }
 
+// TestPartnerNameCountsCharacters pins partners.name's VARCHAR(120): the limit
+// counts characters of the trimmed name, not UTF-8 bytes.
+func TestPartnerNameCountsCharacters(t *testing.T) {
+	router := newTestRouter(newFakeStore())
+	cases := []struct {
+		name, value string
+		want        int
+	}{
+		{"61 multibyte (122 bytes)", strings.Repeat("ç", 61), http.StatusCreated},
+		{"120 multibyte", strings.Repeat("ã", 120), http.StatusCreated},
+		{"120 outside the BMP", strings.Repeat("😀", 120), http.StatusCreated},
+		{"120 with surrounding spaces", "  " + strings.Repeat("é", 120) + "  ", http.StatusCreated},
+		{"121 multibyte", strings.Repeat("ç", 121), http.StatusBadRequest},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			response := do(router, http.MethodPost, "/api/v1/partners", `{"name":"`+test.value+`"}`)
+			if response.Code != test.want {
+				t.Fatalf("got %d, want %d (body %s)", response.Code, test.want, response.Body)
+			}
+			if test.want == http.StatusBadRequest {
+				if message := decodeError(t, response); message != "name muito longo: máximo 120 caracteres." {
+					t.Fatalf("got error %q", message)
+				}
+				return
+			}
+			var created Partner
+			if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
+				t.Fatal(err)
+			}
+			if want := strings.TrimSpace(test.value); created.Name != want {
+				t.Fatalf("name stored as %q, want %q", created.Name, want)
+			}
+		})
+	}
+}
+
 func TestPartnerStoreErrors(t *testing.T) {
 	store := newFakeStore()
 	router := newTestRouter(store)

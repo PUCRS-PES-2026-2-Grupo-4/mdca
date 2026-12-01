@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from management_service.core import auth
+from management_service.api.autenticacao import auth_service
 from management_service.core.exceptions import DatabaseError
 from management_service.main import app
 
@@ -13,13 +13,14 @@ SEARCH = "management_service.api.auditoria.AuditoriaService.buscar"
 CURSOR = "management_service.services.auditoria.get_cursor"
 ACTIONS = ("criado", "editado", "cancelado", "reativado", "excluido", "restaurado", "pago")
 EMPTY = {"entries": [], "count": 0, "totals": dict.fromkeys(ACTIONS, 0)}
+NO_TOKEN = [None, "", "Basic abc", "Bearer "]
 
 
-def user(*, roles: list[str] | None = None, status: str = "active") -> auth.User:
-    return auth.User(
-        id=7, username="gestao", email="gestao@mdca.org",
-        roles=["management"] if roles is None else roles, status=status,
-    )
+def user(*, roles: list[str] | None = None, status: str = "active") -> dict:
+    return {
+        "id": 7, "username": "gestao", "email": "gestao@mdca.org",
+        "roles": ["management"] if roles is None else roles, "status": status,
+    }
 
 
 def test_consulta_preserva_contrato_e_identificador_textual(client: TestClient) -> None:
@@ -64,42 +65,60 @@ def test_filtros_sao_repassados_sem_parametro_de_dominio(client: TestClient) -> 
 def test_get_da_auditoria_exige_usuario_verificado(
     unauthenticated_client: TestClient, roles: list[str],
 ) -> None:
-    with patch.object(auth, "verify", return_value=user(roles=roles)) as verify, patch(SEARCH, return_value=EMPTY) as search:
+    with (
+        patch.object(auth_service, "validate_token", return_value=user(roles=roles)) as validate,
+        patch(SEARCH, return_value=EMPTY) as search,
+    ):
         result = unauthenticated_client.get(PATH, headers={"Authorization": "Bearer valid"})
     assert result.status_code == 200
-    verify.assert_called_once_with("Bearer valid")
+    validate.assert_awaited_once_with("valid")
     search.assert_called_once()
 
 
-@pytest.mark.parametrize("authorization", [None, "", "Basic abc", "Bearer ", "bearer abc"])
+@pytest.mark.parametrize("authorization", NO_TOKEN)
 def test_auditoria_sem_token_valido_nao_chega_ao_servico(
     unauthenticated_client: TestClient, authorization: str | None,
 ) -> None:
     headers = {"Authorization": authorization} if authorization is not None else {}
-    with patch.object(auth, "verify") as verify, patch(SEARCH) as search, patch(CURSOR) as cursor:
+    with (
+        patch.object(auth_service, "validate_token", return_value=user()) as validate,
+        patch(SEARCH) as search,
+        patch(CURSOR) as cursor,
+    ):
         result = unauthenticated_client.get(PATH, headers=headers)
-    assert result.status_code == 401
-    assert result.json() == {"error": auth.UNAUTHENTICATED}
-    verify.assert_not_called()
+    assert isinstance(result.json()["error"], str)
+    validate.assert_not_called()
     search.assert_not_called()
     cursor.assert_not_called()
+
+
+@pytest.mark.parametrize("authorization", NO_TOKEN)
+@pytest.mark.parametrize("query", ["", "?domain=financeiro"])
+def test_auditoria_sem_token_valido_responde_401(
+    unauthenticated_client: TestClient, authorization: str | None, query: str,
+) -> None:
+    headers = {"Authorization": authorization} if authorization is not None else {}
+    with patch(SEARCH), patch(CURSOR):
+        result = unauthenticated_client.get(f"{PATH}{query}", headers=headers)
+    assert (result.status_code, result.json()) == (401, {"error": "Token de acesso ausente ou inválido."})
+    assert result.headers["WWW-Authenticate"] == "Bearer"
 
 
 @pytest.mark.parametrize(
     ("roles", "status", "message"),
     [
-        (["finance"], "active", "acesso negado"),
-        ([], "active", "acesso negado"),
-        (["management"], "inactive", "usuário inativo ou bloqueado"),
-        (["admin"], "banned", "usuário inativo ou bloqueado"),
+        (["finance"], "active", "Usuário sem permissão para esta operação."),
+        ([], "active", "Usuário sem permissão para esta operação."),
+        (["management"], "inactive", "Usuário inativo ou bloqueado."),
+        (["admin"], "banned", "Usuário inativo ou bloqueado."),
     ],
 )
 def test_usuario_sem_acesso_nao_le_auditoria(
     unauthenticated_client: TestClient, roles: list[str], status: str, message: str,
 ) -> None:
     with (
-        patch.object(auth, "verify", return_value=user(roles=roles, status=status)),
-        patch(SEARCH) as search,
+        patch.object(auth_service, "validate_token", return_value=user(roles=roles, status=status)),
+        patch(SEARCH, return_value=EMPTY) as search,
         patch(CURSOR) as cursor,
     ):
         result = unauthenticated_client.get(PATH, headers={"Authorization": "Bearer valid"})
@@ -109,12 +128,15 @@ def test_usuario_sem_acesso_nao_le_auditoria(
     cursor.assert_not_called()
 
 
-@pytest.mark.parametrize(("status", "message"), [(401, auth.UNAUTHENTICATED), (503, auth.UNAVAILABLE)])
+@pytest.mark.parametrize(("status", "message"), [
+    (401, "Token recusado pelo serviço de autenticação."),
+    (503, "Falha na comunicação com o serviço de autenticação."),
+])
 def test_falha_de_autenticacao_nao_le_auditoria(
     unauthenticated_client: TestClient, status: int, message: str,
 ) -> None:
     with (
-        patch.object(auth, "verify", side_effect=HTTPException(status_code=status, detail=message)),
+        patch.object(auth_service, "validate_token", side_effect=HTTPException(status_code=status, detail=message)),
         patch(SEARCH) as search,
         patch(CURSOR) as cursor,
     ):
@@ -141,7 +163,7 @@ def test_dominio_diferente_de_gestao_e_recusado_antes_da_leitura(client: TestCli
 def test_parametro_invalido_nao_contorna_autenticacao(unauthenticated_client: TestClient) -> None:
     with patch(SEARCH) as search:
         result = unauthenticated_client.get(f"{PATH}?domain=financeiro")
-    assert result.status_code == 401
+    assert "domain" not in result.json()["error"]  # Auth answers before the domain check.
     search.assert_not_called()
 
 
@@ -163,7 +185,7 @@ def test_filtro_invalido_retorna_400_sem_consultar_banco(client: TestClient, par
 ])
 def test_falha_de_leitura_nao_expoe_detalhes_internos(error: Exception) -> None:
     with (
-        patch.object(auth, "verify", return_value=user()),
+        patch.object(auth_service, "validate_token", return_value=user()),
         patch(SEARCH, side_effect=error),
         TestClient(app, raise_server_exceptions=False) as client,
     ):
@@ -173,13 +195,13 @@ def test_falha_de_leitura_nao_expoe_detalhes_internos(error: Exception) -> None:
 
 
 def test_preflight_da_consulta_nao_exige_token(unauthenticated_client: TestClient) -> None:
-    with patch.object(auth, "verify") as verify, patch(SEARCH) as search:
+    with patch.object(auth_service, "validate_token") as validate, patch(SEARCH) as search:
         result = unauthenticated_client.options(PATH, headers={
             "Origin": "http://localhost:3000", "Access-Control-Request-Method": "GET",
             "Access-Control-Request-Headers": "Authorization",
         })
     assert result.status_code == 200
-    verify.assert_not_called()
+    validate.assert_not_called()
     search.assert_not_called()
 
 

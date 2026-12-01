@@ -5,8 +5,9 @@ copies it into transaction-local settings (`set_config(..., true)`) before the
 write, so the trigger can store the actor next to the row's before/after.
 
 HTTP writes require an active management/admin user verified by auth-service
-(`GET /api/v1/me`, the same check the financial-service makes). The context is
-request-local and is cleared even when authorization or the operation fails.
+(`GET /api/v1/me`, the same checks the financial-service makes): `verificar_usuario`
+checks the status and the routers check the role (`api/autenticacao.py`). The context
+is request-local and is cleared even when authorization or the operation fails.
 """
 
 from __future__ import annotations

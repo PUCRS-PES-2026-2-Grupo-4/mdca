@@ -1,10 +1,10 @@
 package auth
 
 import (
-	"log"
 	"net/http"
 	"strconv"
 
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/apperr"
 	"github.com/gin-gonic/gin"
 )
 
@@ -310,22 +310,7 @@ func (h *Handler) updateUserStatus(c *gin.Context) {
 }
 
 func (h *Handler) writeError(c *gin.Context, err error) {
-	status := http.StatusInternalServerError
-	switch kindOf(err) {
-	case KindInvalidInput:
-		status = http.StatusBadRequest
-	case KindAuthentication:
-		status = http.StatusUnauthorized
-	case KindForbidden:
-		status = http.StatusForbidden
-	case KindNotFound:
-		status = http.StatusNotFound
-	case KindConflict:
-		status = http.StatusConflict
-	default:
-		log.Printf("internal error: %v", err)
-	}
-	c.JSON(status, ErrorResponse{Error: messageOf(err)})
+	apperr.Write(c, err)
 }
 
 func authHeader(c *gin.Context) string {
