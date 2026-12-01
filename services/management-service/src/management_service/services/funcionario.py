@@ -8,6 +8,8 @@ from management_service.db.connection import get_cursor
 from management_service.services.pessoa import (
     PESSOA_SELECT,
     PROJETOS_DA_PESSOA,
+    adicionar_projetos,
+    criar_ou_reaproveitar_pessoa,
     remover_pessoa_sem_papel,
     salvar_pessoa,
     substituir_projetos,
@@ -44,18 +46,20 @@ class FuncionarioService:
 
     @staticmethod
     def criar_funcionario(cpf: str, dados: dict[str, Any]) -> str:
-        """Pessoa, papel e projetos numa transação. Se o CPF já existe com outro papel, a pessoa é reaproveitada."""
+        """Pessoa, papel e projetos numa transação.
+        Se o CPF já é de alguém com outro papel e o nome bate, a pessoa é reaproveitada
+        (veja `criar_ou_reaproveitar_pessoa`); nome diferente vira 409."""
         try:
             with get_cursor() as cur:
                 cur.execute("SELECT 1 FROM funcionario WHERE cpf = %s;", (cpf,))
                 if cur.fetchone():
                     raise ConflictError("Funcionário", cpf, "CPF já cadastrado como funcionário.")
-                salvar_pessoa(cur, cpf, dados)
+                criar_ou_reaproveitar_pessoa(cur, cpf, dados, "Funcionário")
                 cur.execute(
                     "INSERT INTO funcionario (cpf, tipo, cnpj, ctps) VALUES (%(cpf)s, %(tipo)s, %(cnpj)s, %(ctps)s);",
                     _dados_funcionario(cpf, dados),
                 )
-                substituir_projetos(cur, cpf, dados.get("projeto_ids", []))
+                adicionar_projetos(cur, cpf, dados.get("projeto_ids", []))
         except UniqueViolation as e:
             raise ConflictError("Funcionário", cpf, "CPF já cadastrado como funcionário.") from e
         logger.info("funcionario_criado", cpf=cpf)
