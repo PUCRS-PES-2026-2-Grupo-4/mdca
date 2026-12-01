@@ -1,0 +1,18 @@
+{
+  "framework": "vite",
+  "installCommand": "",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "0" }]
+    }
+  ],
+  "rewrites": [
+    { "source": "/api/auth/:path(.*)", "destination": "${AUTH_API_URL}/api/v1/:path" },
+    { "source": "/api/financeiro/:path(.*)", "destination": "${FINANCEIRO_API_URL}/api/v1/:path" },
+    { "source": "/api/gestao/:path(.*)", "destination": "${GESTAO_API_URL}/:path" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

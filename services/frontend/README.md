@@ -245,7 +245,7 @@ O mock liga com `VITE_API_MOCK=1` (é o que o `dev:mock` faz). Sem a flag, nada 
 entra no bundle e as requisições vão para o backend real.
 
 **O deploy vai sem o mock:** o mock só liga com `VITE_API_MOCK=1`, e nenhum build de
-produção (GitHub Actions → Cloudflare, imagem Docker) passa essa variável; o
+produção (GitHub Actions → Vercel, imagem Docker) passa essa variável; o
 `.env.production` deixa isso explícito com `VITE_API_MOCK=0`. Para um build com o mock,
 passe `VITE_API_MOCK=1` no ambiente, como acima: a variável do ambiente vence a do
 `.env.production`, então não é preciso mexer no arquivo.
