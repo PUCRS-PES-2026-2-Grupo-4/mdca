@@ -128,8 +128,21 @@ describe('mock server: tela de Parceiros (contrato 1.6)', () => {
       ['sem nome', {}, 400, 'o nome do parceiro é obrigatório'],
       ['nome em branco', { name: '   ' }, 400, 'o nome do parceiro é obrigatório'],
       ['nome repetido', { name: 'Parceiro A' }, 409, 'já existe um parceiro com esse nome'],
+      ['nome com 121 caracteres', { name: 'ç'.repeat(121) }, 400, 'name muito longo: máximo 120 caracteres.'],
     ])('recusa %s', async (_caso, corpo, status, mensagem) => {
       expect(await chamar('POST', '/partners', corpo)).toEqual({ status, corpo: { error: mensagem } })
+    })
+
+    // `partners.name` é VARCHAR(120): conta caracteres (code points) do nome sem os espaços das pontas.
+    it.each([
+      ['120 acentuados', 'ç'.repeat(120)],
+      ['120 emojis (240 unidades UTF-16)', '😀'.repeat(120)],
+      ['120 com espaços nas pontas', `  ${'ã'.repeat(120)}  `],
+    ])('aceita nome no limite: %s', async (_caso, name) => {
+      const { status, corpo } = await chamar('POST', '/partners', { name })
+
+      expect(status).toBe(201)
+      expect(corpo.name).toBe(name.trim())
     })
   })
 })

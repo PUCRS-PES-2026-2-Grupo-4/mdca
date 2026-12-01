@@ -159,6 +159,11 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me}
       ACCESS_TOKEN_EXPIRES: ${ACCESS_TOKEN_EXPIRES:-900}
       REFRESH_TOKEN_EXPIRES: ${REFRESH_TOKEN_EXPIRES:-86400}
+      # "smtp" sends with the settings saved by an admin (PUT /api/v1/settings/smtp);
+      # "log" prints the e-mails (e.g. password reset codes) to the container log.
+      MAIL_DRIVER: ${MAIL_DRIVER:-smtp}
+      # Encrypts the stored SMTP password. Empty: derived from JWT_SECRET.
+      SMTP_ENCRYPTION_KEY: ${SMTP_ENCRYPTION_KEY:-}
     depends_on:
       db:
         condition: service_healthy

@@ -12,12 +12,15 @@ const gestaoItems = [
   { label: 'Auditoria', to: '/gestao/auditoria' },
 ]
 
-/** Só aparece para administradores (a rota também confere: `usuarios/exigir-admin.ts`). */
-const itemDeUsuarios = { label: 'Usuários', to: '/gestao/usuarios' }
+/** Telas que só o admin vê no menu (a rota também confere: `exigirPapel`). */
+const itensDoAdmin = [
+  { label: 'Usuários', to: '/gestao/usuarios' },
+  { label: 'Configurações de e-mail', to: '/gestao/configuracoes/email' },
+]
 
 export function GestaoLayout() {
   const { usuario, podeTrocarDeModulo, encerrar } = useSessao()
-  const items = usuario?.papeis.includes('admin') ? [...gestaoItems, itemDeUsuarios] : gestaoItems
+  const items = usuario?.papeis.includes('admin') ? [...gestaoItems, ...itensDoAdmin] : gestaoItems
 
   return (
     <div className="flex min-h-screen bg-base-100">

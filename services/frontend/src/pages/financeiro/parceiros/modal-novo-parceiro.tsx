@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { NovoParceiro } from '../../../api/services/financeiro/parceiros/types.ts'
+import { useFecharNaTrocaDeSessao } from '../../../components/modals/fechar-na-troca-de-sessao.ts'
 
 export type DadosNovoParceiro = NovoParceiro
 
@@ -14,6 +15,8 @@ const rotulo = 'text-xs font-semibold uppercase tracking-widest text-base-conten
 const campo = 'input input-bordered w-full rounded-xl bg-base-300/40'
 
 export function ModalNovoParceiro({ salvando, erro, onFechar, onSalvar }: Props) {
+  // Outra aba entrou com outra sessão: o formulário era do usuário anterior.
+  useFecharNaTrocaDeSessao(onFechar)
   const [nome, setNome] = useState('')
   const [erroDoNome, setErroDoNome] = useState<string>()
 
@@ -39,6 +42,7 @@ export function ModalNovoParceiro({ salvando, erro, onFechar, onSalvar }: Props)
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             placeholder="Nome do parceiro"
+            maxLength={120}
             className={`${campo} ${erroDoNome || erro ? 'input-error' : ''}`}
             autoFocus
           />

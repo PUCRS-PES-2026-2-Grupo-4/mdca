@@ -1,6 +1,7 @@
 import { createRoute, redirect } from '@tanstack/react-router'
 import type { StatusLancamento } from '../../api/services/financeiro/lancamentos/types.ts'
 import { rootRoute } from '../../root-route.tsx'
+import { protegidaPor } from '../../sessao-encerrada.ts'
 import ErroDeSessao from '../erro-de-sessao.tsx'
 import { exigirSessao } from '../exigir-sessao.ts'
 import FinanceiroAuditoria from './auditoria/index.tsx'
@@ -15,7 +16,7 @@ import { FinanceiroLayout } from './layout.tsx'
 const financeiroLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'financeiro',
-  beforeLoad: exigirSessao('financeiro'),
+  ...protegidaPor(exigirSessao('financeiro')),
   errorComponent: ErroDeSessao,
   component: FinanceiroLayout,
 })

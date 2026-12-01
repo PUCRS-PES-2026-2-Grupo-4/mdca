@@ -13,6 +13,18 @@ import (
 // search is GET /budgets/search (contract 1.4): every budget matching the
 // filters, each with its card derived from the project's transactions inside
 // the period window around the reference month (mock: handlers/orcamentos.ts).
+// @Summary Busca os cards de orçamento da tela
+// @Description Cards derivados (realizado, planejado, disponível etc.) na janela do período em torno do mês.
+// @Tags budgets
+// @Produce json
+// @Param month query string false "Mês de referência (yyyy-mm, padrão: mês atual)"
+// @Param projectId query string false "IDs de projeto separados por vírgula"
+// @Param period query string false "Períodos separados por vírgula (Mensal,Semestral,Anual)"
+// @Param overLimit query string false "true: só os acima do limite" Enums(true,false)
+// @Success 200 {object} finance.BudgetSearchResponseDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/budgets/search [get]
 func (h *Handler) search(c *gin.Context) {
 	month, ok := parseMonth(c)
 	if !ok {

@@ -8,8 +8,8 @@ import (
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/platform/config"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/platform/database"
-	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/migrations"
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/internal/user"
+	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/auth-service/migrations"
 	"github.com/uptrace/bun/migrate"
 	"golang.org/x/crypto/bcrypt"
 )

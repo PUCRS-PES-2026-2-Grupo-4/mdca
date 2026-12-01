@@ -71,14 +71,25 @@ Todo erro vem no formato `{ "error": "mensagem" }`. O cliente HTTP já converte 
 
 | Rota | Método | Corpo | Sucesso | Erros |
 | --- | --- | --- | --- | --- |
-| `/login` | POST | `{ email, password }` | 200 `{ access_token, refresh_token }` | 400 corpo inválido, 401 `"Credenciais inválidas."` |
-| `/refresh` | POST | `{ refresh_token }` | 200 `{ access_token }` | 400, 401 refresh inválido/expirado |
+| `/login` | POST | `{ email, password }` | 200 `{ access_token, refresh_token }` | 400 corpo inválido, 401 `"Credenciais inválidas."`, 401 `"Usuário inativo ou bloqueado."` |
+| `/refresh` | POST | `{ refresh_token }` | 200 `{ access_token }` | 400, 401 refresh inválido/expirado, 401 `"Usuário inativo ou bloqueado."` (revoga o refresh) |
 | `/logout` | POST | `{ refresh_token }` | 200 `{ message }` | 400, 401 |
 | `/register` | POST | `{ username, email, password, role? }` | 201 `{ message, access_token, refresh_token, user }` | 400, 409 e-mail/usuário já existe |
 | `/me` | GET | — (header `Authorization: Bearer`) | 200 `{ id, username, email, roles: string[], status, created_at, updated_at }` | 401 token ausente/inválido/expirado |
 | `/users` | GET | query `limit`, `offset` | 200 `{ users, total, limit, offset }` | 401, 403 (só `admin`) |
 
 Roles são strings: `finance`, `management`, `admin` (vêm de `/me`, não do JWT).
+
+Só usuário com `status` `active` entra e renova a sessão. Para `inactive` ou `banned`, o login
+responde 401 `"Usuário inativo ou bloqueado."` (só com a senha certa; com a errada continua
+`"Credenciais inválidas."`) e o refresh responde o mesmo 401 e revoga o refresh token. Assim, quem
+é desativado com a sessão aberta sai no próximo refresh (até 15 min, a validade do access). O
+`/me` continua respondendo 200 com o `status`. A tela de login troca esse 401 por "Seu usuário
+está inativo ou bloqueado. Procure um administrador." e mostra "Credenciais inválidas." nos
+demais 400/401 (`src/pages/login/mensagem-de-falha.ts`).
+
+Recuperação de senha (`/password-reset/*`) e configurações de SMTP (`/settings/smtp`): veja a
+seção 8.
 
 ---
 
@@ -187,7 +198,9 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
 }
 ```
 
-401 no login = e-mail/senha errados → mostre `erro.message` (`"Credenciais inválidas."`).
+401 no login = e-mail/senha errados (`"Credenciais inválidas."`) ou, com a senha certa, usuário
+inativo/banido (`"Usuário inativo ou bloqueado."`). A tela atual traduz os dois com
+`mensagemDeFalhaNoLogin` (`src/pages/login/mensagem-de-falha.ts`; veja a seção 6).
 
 ### 4.3 Renovar o access token — `src/api/services/auth/renovar.ts`
 
@@ -465,7 +478,9 @@ No botão "Sair": `await sair(); navigate({ to: '/login' })`.
 | Status | Quando | O que fazer |
 | --- | --- | --- |
 | 400 | Corpo malformado | Bug do front. Em dev, olhe a resposta no console do Vite. |
-| 401 | Credenciais erradas no login | Mostre `erro.message` no formulário. |
+| 401 | Credenciais erradas no login | Mostre "Credenciais inválidas." no formulário (também para 400). |
+| 401 | Usuário inativo/banido no login (`"Usuário inativo ou bloqueado."`, só com a senha certa) | Mostre "Seu usuário está inativo ou bloqueado. Procure um administrador." (`mensagemDeFalhaNoLogin`). |
+| 401 | Usuário desativado/banido no refresh | O refresh falha e o cliente encerra a sessão (seção 4.4). |
 | 401 | Token expirado em outra rota | O cliente renova e repete sozinho (seção 4.4). Se falhar, o usuário cai em `/login`. |
 | 403 | Role insuficiente | Use `/me` para esconder o item de menu antes. Mostre mensagem de "acesso negado". |
 | 409 | E-mail/usuário já existe (register) | Mostre `erro.message`. |
@@ -483,3 +498,71 @@ No botão "Sair": `await sair(); navigate({ to: '/login' })`.
 - Só pode existir **uma** renovação em andamento por vez (a variável `renovando`).
 - Não guarde senha em lugar nenhum, nem no `localStorage`.
 - O access vale 15 min. Não faça timer para trocar: o fluxo 401 → refresh → retry cobre isso.
+
+---
+
+## 8. Recuperação de senha por e-mail
+
+Fluxo em três passos, todos **sem** `Authorization`. Nenhuma dessas rotas responde 401: erro de
+código/token é sempre 400.
+
+```mermaid
+sequenceDiagram
+    participant U as Front-end
+    participant A as auth-service
+
+    U->>A: GET /password-reset/challenge
+    A-->>U: desafio ALTCHA (prova de trabalho)
+    U->>A: POST /password-reset/request { email, altcha }
+    A-->>U: 202 { message, retry_after_seconds }
+    Note over A: e-mail com código de 6 dígitos (vale 10 min)
+    U->>A: POST /password-reset/verify { email, code }
+    A-->>U: 200 { reset_token, expires_in: 600 }
+    U->>A: POST /password-reset/confirm { reset_token, password }
+    A-->>U: 200 { message } (refresh tokens revogados)
+```
+
+| Rota | Método | Corpo | Sucesso | Erros |
+| --- | --- | --- | --- | --- |
+| `/password-reset/challenge` | GET | — | 200 `{ algorithm, challenge, maxnumber, salt, signature }` (`Cache-Control: no-store`) | — |
+| `/password-reset/request` | POST | `{ email, altcha }` | 202 `{ message, retry_after_seconds }` | 400 e-mail inválido / `"Captcha inválido ou expirado."`, 429 `{ error, retry_after_seconds }` + header `Retry-After` |
+| `/password-reset/verify` | POST | `{ email, code }` | 200 `{ reset_token, expires_in }` | 400 `"Código inválido ou expirado."` |
+| `/password-reset/confirm` | POST | `{ reset_token, password }` | 200 `{ message: "Senha redefinida com sucesso." }` | 400 senha com menos de 6 caracteres ou mais de 72 bytes / token inválido, expirado ou já usado |
+
+Regras:
+
+- **Captcha**: use o widget [ALTCHA](https://altcha.org) com `challengeurl` apontando para
+  `/password-reset/challenge`; ele resolve o desafio e entrega o payload em base64, que vai no
+  campo `altcha`. O desafio vale 5 minutos e só pode ser usado uma vez: peça outro a cada envio.
+- **Resposta neutra**: `request` responde igual (202) para e-mail cadastrado ou não. Só usuários
+  com status `active` recebem o código.
+- **Limite de reenvio** (por e-mail): depois do 1º, 2º, 3º, 4º e 5º+ envio, o próximo só é
+  aceito após 1, 5, 15, 30 e 60 minutos. A contagem zera 24 h depois do último envio. Use
+  `retry_after_seconds` (no 202 e no 429) para mostrar a contagem regressiva do botão "Reenviar".
+- **Código**: 6 dígitos, vale 10 minutos, uso único. Cinco tentativas erradas invalidam o código
+  (peça outro). Um novo envio substitui o código anterior.
+- **`reset_token`**: guarde só em memória (estado da página), nunca no `localStorage`. Vale
+  10 minutos e só pode ser usado uma vez. Não serve como `access_token`.
+- Depois do `confirm`, o refresh token do usuário é revogado (nenhum `/refresh` funciona mais) e
+  só a nova senha faz login: mande-o para `/login`. Os `access_token` já emitidos **não** são
+  revogados: continuam válidos até expirar naturalmente, no máximo `ACCESS_TOKEN_EXPIRES`
+  (15 min por padrão) depois de emitidos.
+
+### Configurações de SMTP (só `admin`)
+
+O e-mail sai pelo servidor SMTP cadastrado por um admin. Rotas **com** `Authorization: Bearer`
+(401 sem token válido, 403 sem role `admin`):
+
+| Rota | Método | Corpo | Sucesso | Erros |
+| --- | --- | --- | --- | --- |
+| `/settings/smtp` | GET | — | 200 `{ configured, host, port, security, username, from_email, from_name, password_set, updated_at }` | 401, 403 |
+| `/settings/smtp` | PUT | `{ host, port, security, username, password, from_email, from_name }` | 200 (mesmo formato do GET) | 400 validação, 401, 403 |
+| `/settings/smtp/test` | POST | — | 200 `{ message }` (e-mail de teste para o próprio admin) | 400 SMTP não configurado, 401, 403, 502 `"Falha ao enviar e-mail: ..."` |
+
+- `security`: `starttls` (porta 587), `tls` (SSL implícito, porta 465) ou `none` (sem
+  criptografia, só para servidores de teste).
+- A senha **nunca** volta nas respostas; `password_set` indica se existe uma salva. No PUT, senha
+  vazia mantém a atual.
+- Em desenvolvimento, `MAIL_DRIVER=log` (no `docker-compose`) imprime os e-mails no log do
+  `auth-service` em vez de enviá-los, mesmo sem SMTP configurado:
+  `docker compose logs -f auth-service`.

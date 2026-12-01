@@ -31,6 +31,17 @@ type pendingData struct {
 }
 
 // pendingSearch is GET /transactions/pending/search (contract 1.3).
+// @Summary Busca as pendências agrupadas por vencimento
+// @Tags transactions
+// @Produce json
+// @Param period query string false "Período (padrão 30d)" Enums(atrasadas,hoje,7d,30d,todas)
+// @Param projectId query string false "IDs de projeto separados por vírgula"
+// @Param type query string false "Tipos separados por vírgula (entrada,saida,planejado)"
+// @Param categoryId query string false "IDs de categoria separados por vírgula"
+// @Success 200 {object} finance.PendingSearchResponseDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/transactions/pending/search [get]
 func (h *Handler) pendingSearch(c *gin.Context) {
 	filters, ok := parsePendingFilters(c)
 	if !ok {
@@ -75,6 +86,18 @@ func (h *Handler) pendingSearch(c *gin.Context) {
 // exportICS is POST /transactions/pending/export.ics (contract 2.4): exactly
 // what the screen shows, as a downloadable calendar. The filters come in the
 // query string, as in the search.
+// @Summary Exporta as pendências como calendário (.ics)
+// @Description Corpo vazio; os filtros vão na query, como na busca. Content-Disposition: attachment; filename="<hoje>-<período>-<projetos>.ics".
+// @Tags transactions
+// @Produce text/calendar
+// @Param period query string false "Período (padrão 30d)" Enums(atrasadas,hoje,7d,30d,todas)
+// @Param projectId query string false "IDs de projeto separados por vírgula"
+// @Param type query string false "Tipos separados por vírgula (entrada,saida,planejado)"
+// @Param categoryId query string false "IDs de categoria separados por vírgula"
+// @Success 200 {file} file "Arquivo .ics"
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/transactions/pending/export.ics [post]
 func (h *Handler) exportICS(c *gin.Context) {
 	filters, ok := parsePendingFilters(c)
 	if !ok {

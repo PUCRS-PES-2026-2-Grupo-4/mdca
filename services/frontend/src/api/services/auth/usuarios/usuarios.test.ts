@@ -19,7 +19,7 @@ describe('lerUsuarios', () => {
 
     const usuarios = await lerUsuarios()
 
-    expect(usuarios.map((usuario) => usuario.nome)).toEqual(['admin', 'financeiro', 'projetos'])
+    expect(usuarios.map((usuario) => usuario.nome)).toEqual(['admin', 'financeiro', 'projetos', 'inativo', 'banido'])
     expect(usuarios[2]).toEqual({
       id: 3,
       nome: 'projetos',
@@ -109,6 +109,28 @@ describe('alterarSenha', () => {
     await expect(entrar({ ...GESTAO, senha: 'novasenha' })).resolves.toBeUndefined()
   })
 
+  it('trocar a senha de outro usuário encerra a sessão dele na próxima renovação', async () => {
+    await entrar(GESTAO)
+    const sessaoDoGestor = lerSessao()!
+
+    await entrar(ADMIN)
+    await alterarSenha(3, 'novasenha')
+
+    gravarSessao({ ...sessaoDoGestor, accessToken: 'vencido' })
+    await expect(obterUsuario()).rejects.toMatchObject({ status: 401 })
+    expect(lerSessao()).toBeNull()
+  })
+
+  it('admin troca a própria senha sem perder a sessão', async () => {
+    await entrar(ADMIN)
+    const sessaoDoAdmin = lerSessao()!
+
+    await alterarSenha(1, 'novasenha')
+
+    gravarSessao({ ...sessaoDoAdmin, accessToken: 'vencido' })
+    await expect(obterUsuario()).resolves.toMatchObject({ id: 1 })
+  })
+
   it('admin troca a própria senha', async () => {
     await entrar(ADMIN)
 
@@ -149,10 +171,14 @@ describe('alterarStatus', () => {
     await entrar(ADMIN)
     await alterarStatus(3, 'inativo')
 
-    await expect(entrar(GESTAO)).rejects.toMatchObject({ status: 403, message: 'Usuário inativo ou bloqueado.' })
+    await expect(entrar(GESTAO)).rejects.toMatchObject({ status: 401, message: 'Usuário inativo ou bloqueado.' })
 
-    // A sessão que já estava aberta: /me recusa e a renovação também, então ela é encerrada.
+    // A sessão que já estava aberta: /me ainda responde, com o status (como no auth-service)...
     gravarSessao(sessaoDoGestor!)
+    await expect(obterUsuario()).resolves.toMatchObject({ id: 3, status: 'inativo' })
+
+    // ...mas a renovação é recusada, então ela é encerrada quando o access token vence.
+    gravarSessao({ ...sessaoDoGestor!, accessToken: 'vencido' })
     await expect(obterUsuario()).rejects.toMatchObject({ status: 401 })
     expect(lerSessao()).toBeNull()
 

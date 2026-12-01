@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 	"github.com/gin-gonic/gin"
@@ -27,6 +28,18 @@ func (handler *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	partners.POST("", handler.create)
 }
 
+// CreateRequest is the body of POST /partners.
+type CreateRequest struct {
+	Name string `json:"name" example:"Parceiro A"`
+}
+
+// list godoc
+// @Summary Lista parceiros (id e nome)
+// @Tags partners
+// @Produce json
+// @Success 200 {array} finance.LookupDTO
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/partners [get]
 func (handler *Handler) list(context *gin.Context) {
 	partners, err := handler.store.List(context.Request.Context())
 	if err != nil {
@@ -40,6 +53,17 @@ func (handler *Handler) list(context *gin.Context) {
 	context.JSON(http.StatusOK, lookups)
 }
 
+// create godoc
+// @Summary Cria um parceiro
+// @Tags partners
+// @Accept json
+// @Produce json
+// @Param body body CreateRequest true "Nome do parceiro"
+// @Success 201 {object} Partner
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 409 {object} finance.ErrorResponse "Nome já existe"
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/partners [post]
 func (handler *Handler) create(context *gin.Context) {
 	name, ok := bindName(context)
 	if !ok {
@@ -54,9 +78,7 @@ func (handler *Handler) create(context *gin.Context) {
 }
 
 func bindName(context *gin.Context) (string, bool) {
-	body := struct {
-		Name string `json:"name"`
-	}{}
+	var body CreateRequest
 	if err := context.ShouldBindJSON(&body); err != nil {
 		writeError(context, http.StatusBadRequest, "invalid JSON body")
 		return "", false
@@ -66,7 +88,8 @@ func bindName(context *gin.Context) (string, bool) {
 		writeError(context, http.StatusBadRequest, "name é obrigatório.")
 		return "", false
 	}
-	if len(name) > maxNameLength {
+	// partners.name is VARCHAR(120): Postgres counts characters, not bytes.
+	if utf8.RuneCountInString(name) > maxNameLength {
 		writeError(context, http.StatusBadRequest, fmt.Sprintf("name muito longo: máximo %d caracteres.", maxNameLength))
 		return "", false
 	}

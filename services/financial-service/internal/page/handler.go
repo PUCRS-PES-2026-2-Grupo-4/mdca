@@ -55,6 +55,15 @@ type overview struct {
 	planned  []finance.TxRow // pending rows of the month
 }
 
+// visaoGeral godoc
+// @Summary Dados da tela Visão geral
+// @Tags pages
+// @Produce json
+// @Param month query string false "Mês (yyyy-mm, padrão: mês atual)"
+// @Success 200 {object} finance.VisaoGeralResponseDTO
+// @Failure 400 {object} finance.ErrorResponse
+// @Failure 500 {object} finance.ErrorResponse
+// @Router /api/v1/pages/visao-geral [get]
 func (h *Handler) visaoGeral(c *gin.Context) {
 	month := c.Query("month")
 	if month == "" {
@@ -140,11 +149,12 @@ func (o *overview) response() finance.VisaoGeralResponseDTO {
 	}
 }
 
-// latest is the newest rows dated up to today (date desc, id desc).
+// latest is the newest paid rows dated up to today (date desc, id desc).
+// Pending rows, overdue or not, are listed by upcoming instead (#293).
 func (o *overview) latest() []finance.TxRow {
 	rows := make([]finance.TxRow, 0, len(o.rows))
 	for _, row := range o.rows {
-		if row.Date <= o.today {
+		if row.Status == finance.StatusPago && row.Date <= o.today {
 			rows = append(rows, row)
 		}
 	}

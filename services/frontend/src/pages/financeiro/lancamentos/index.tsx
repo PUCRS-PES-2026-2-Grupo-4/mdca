@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
-import { anexarArquivo } from '../../../api/services/financeiro/lancamentos/anexar-arquivo.ts'
 import { atualizarLancamento } from '../../../api/services/financeiro/lancamentos/atualizar-lancamento.ts'
 import { cancelarLancamento } from '../../../api/services/financeiro/lancamentos/cancelar-lancamento.ts'
 import { criarLancamento } from '../../../api/services/financeiro/lancamentos/criar-lancamento.ts'
@@ -18,10 +17,7 @@ import {
   type StatusLancamento,
   type TipoLancamento,
 } from '../../../api/services/financeiro/lancamentos/types.ts'
-import StatusBadge, {
-  type StatusBadgeColor,
-  type StatusBadgeVariant,
-} from '../../../components/badges/status-badge/index.tsx'
+import StatusBadge from '../../../components/badges/status-badge/index.tsx'
 import Button from '../../../components/buttons/button/index.tsx'
 import IconButton from '../../../components/buttons/icon-button/index.tsx'
 import StatCard from '../../../components/cards/stat-card/index.tsx'
@@ -43,7 +39,10 @@ import { Modal } from '../../../components/modals/modal/index.tsx'
 import { formatarMoeda, isoParaBR, mesDaData, mesPorExtensoDoMes, somarMeses } from '../../../lib/format.ts'
 import { ComHoje } from '../com-hoje.tsx'
 import { useDebouncedValue } from '../../../lib/use-debounced-value.ts'
+import { descreverAnexosComFalha, enviarAnexos } from './components/lancamento-form/enviar-anexos.ts'
 import LancamentoForm from './components/lancamento-form/index.tsx'
+import { CORES_POR_STATUS, ROTULOS_POR_STATUS, ROTULOS_POR_TIPO, VARIANTES_POR_STATUS } from './apresentacao.ts'
+import DetalheDoLancamento from './detalhe.tsx'
 import type { LancamentosSearch } from '../route.tsx'
 import { nomeDaReferencia, useReferencias } from '../use-referencias.ts'
 import './styles.css'
@@ -59,31 +58,6 @@ const STATUS: { value: StatusLancamento; label: string }[] = [
   { value: 'pendente', label: 'Pendente' },
   { value: 'cancelado', label: 'Cancelado' },
 ]
-
-// A página é quem conhece o domínio: traduz status e tipo para as cores do tema.
-const CORES_POR_STATUS: Record<StatusLancamento, StatusBadgeColor> = {
-  pago: 'success',
-  pendente: 'warning',
-  cancelado: 'neutral',
-}
-
-const VARIANTES_POR_STATUS: Record<StatusLancamento, StatusBadgeVariant> = {
-  pago: 'soft',
-  pendente: 'soft',
-  cancelado: 'solid',
-}
-
-const ROTULOS_POR_STATUS: Record<StatusLancamento, string> = {
-  pago: 'Pago',
-  pendente: 'Pendente',
-  cancelado: 'Cancelado',
-}
-
-const ROTULOS_POR_TIPO: Record<TipoLancamento, string> = {
-  entrada: 'Entrada',
-  saida: 'Saída',
-  planejado: 'Planejado',
-}
 
 const ICONES_POR_TIPO: Record<TipoLancamento, string> = {
   entrada: '↑',
@@ -102,7 +76,7 @@ type FinanceiroLancamentosProps = {
   hoje: string
 }
 
-function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
+export function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
@@ -120,7 +94,13 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
 
   const [formAberto, setFormAberto] = useState(false)
   const [emEdicao, setEmEdicao] = useState<Lancamento | null>(null)
+  // O <dialog> nunca sai da tela, e o formulário dentro dele também não: cada abertura muda
+  // a `key` para ele montar do zero, sem o texto, os anexos na fila e os erros da vez anterior.
+  const [aberturasDoForm, setAberturasDoForm] = useState(0)
+  // Anexo subindo ou saindo na edição (valem na hora): o formulário não fecha no meio.
+  const [anexosOcupados, setAnexosOcupados] = useState(false)
   const [acao, setAcao] = useState<AcaoComMotivo | null>(null)
+  const [detalhe, setDetalhe] = useState<Lancamento | null>(null)
 
   const filtros: FiltrosLancamentos = useMemo(
     () => ({ mes, busca: buscaAtrasada, tipos, status, categoriaIds, projetoIds }),
@@ -134,6 +114,7 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
     error: erroDaBusca,
     isFetching,
     refetch,
+    dataUpdatedAt,
   } = useQuery(lancamentosQueryOptions(filtros))
   const lancamentos = resultado?.lancamentos ?? []
   // As métricas vêm do backend, calculadas sobre os mesmos lançamentos da lista.
@@ -146,16 +127,15 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
     // O anexo só pode subir depois que o lançamento existe: são duas etapas, e a segunda pode falhar sozinha.
     mutationFn: async ({ dados, arquivos }: { dados: NovoLancamento; arquivos: File[] }) => {
       const lancamento = await criarLancamento(dados)
-      const envios = await Promise.allSettled(arquivos.map((arquivo) => anexarArquivo(lancamento.id, arquivo)))
 
-      return { anexosComFalha: envios.filter((envio) => envio.status === 'rejected').length }
+      return { anexosComFalha: await enviarAnexos(lancamento.id, arquivos) }
     },
     onSuccess: async ({ anexosComFalha }) => {
       await invalidar()
       fecharForm()
-      if (anexosComFalha > 0) {
+      if (anexosComFalha.length > 0) {
         showToast(
-          `Lançamento criado, mas ${anexosComFalha} anexo${anexosComFalha === 1 ? ' não foi enviado' : 's não foram enviados'}. Edite o lançamento para anexar de novo.`,
+          `Lançamento criado, mas ${descreverAnexosComFalha(anexosComFalha)} Edite o lançamento para anexar de novo.`,
           'warning',
         )
         return
@@ -207,6 +187,9 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
   })
 
   const erroAoSalvar = criar.error ?? atualizar.error
+  // Fechar no meio de um salvamento deixaria o resultado dele sem tela: o sucesso fecharia o
+  // próximo formulário aberto, e a falha de um anexo passaria sem aviso.
+  const formOcupado = criar.isPending || atualizar.isPending || anexosOcupados
 
   // Com um tipo só no filtro, sobram as categorias que fazem sentido para ele.
   const categoriasDisponiveis = useMemo(() => {
@@ -240,18 +223,20 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
   function abrirNovo() {
     esquecerErroAoSalvar()
     setEmEdicao(null)
+    setAberturasDoForm((total) => total + 1)
     setFormAberto(true)
   }
 
   function abrirEdicao(lancamento: Lancamento) {
     esquecerErroAoSalvar()
     setEmEdicao(lancamento)
+    setAberturasDoForm((total) => total + 1)
     setFormAberto(true)
   }
 
+  // `emEdicao` fica até a próxima abertura: o título e os campos não mudam enquanto o modal fecha.
   function fecharForm() {
     setFormAberto(false)
-    setEmEdicao(null)
   }
 
   function salvar(dados: NovoLancamento, arquivos: File[]) {
@@ -459,6 +444,8 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
                 }
                 value={`${sinal}${formatarMoeda(lancamento.valor)}`}
                 valueTone={lancamento.tipo === 'entrada' ? 'success' : 'error'}
+                onClick={() => setDetalhe(lancamento)}
+                opensDialog
                 actions={
                   <>
                     {cancelado ? (
@@ -502,11 +489,12 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
       <Modal
         isOpen={formAberto}
         onClose={fecharForm}
+        travado={formOcupado}
         title={emEdicao ? 'Editar lançamento' : 'Novo lançamento'}
       >
         {referencias && (
           <LancamentoForm
-            key={emEdicao?.id ?? `novo-${mes}`}
+            key={aberturasDoForm}
             initial={emEdicao ?? undefined}
             referencias={referencias}
             dataPadrao={mes === mesDeHoje ? hoje : `${mes}-01`}
@@ -514,9 +502,12 @@ function FinanceiroLancamentos({ inicial, hoje }: FinanceiroLancamentosProps) {
             error={erroAoSalvar ? mensagemDeErro(erroAoSalvar) : undefined}
             onSubmit={salvar}
             onCancel={fecharForm}
+            onOcupadoChange={setAnexosOcupados}
           />
         )}
       </Modal>
+
+      <DetalheDoLancamento lancamento={detalhe} atualizadoEm={dataUpdatedAt} onClose={() => setDetalhe(null)} />
 
       <ConfirmDialog
         isOpen={acao !== null}

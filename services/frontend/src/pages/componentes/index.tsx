@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { URL_DO_DESAFIO } from '../../api/services/auth/solicitar-redefinicao.ts'
 import StatusBadge, { type StatusBadgeColor } from '../../components/badges/status-badge/index.tsx'
 import Logo from '../../components/brand/logo/index.tsx'
 import Button, { type ButtonColor, type ButtonVariant } from '../../components/buttons/button/index.tsx'
@@ -8,6 +9,7 @@ import Card from '../../components/cards/card/index.tsx'
 import BarList from '../../components/charts/bar-list/index.tsx'
 import OptionCard from '../../components/cards/option-card/index.tsx'
 import StatCard from '../../components/cards/stat-card/index.tsx'
+import FileGallery from '../../components/data-display/file-gallery/index.tsx'
 import { LegendItem } from '../../components/data-display/legend/index.tsx'
 import ProgressBar from '../../components/data-display/progress-bar/index.tsx'
 import ErrorState from '../../components/feedback/error-state/index.tsx'
@@ -21,6 +23,7 @@ import { GridIcon } from '../../components/icons/grid-icon/index.tsx'
 import { MoneyIcon } from '../../components/icons/money-icon/index.tsx'
 import { PencilIcon } from '../../components/icons/pencil-icon/index.tsx'
 import { TrashIcon } from '../../components/icons/trash-icon/index.tsx'
+import Captcha from '../../components/inputs/captcha/index.tsx'
 import Checkbox from '../../components/inputs/checkbox/index.tsx'
 import CurrencyField from '../../components/inputs/currency-field/index.tsx'
 import DateField from '../../components/inputs/date-field/index.tsx'
@@ -120,6 +123,8 @@ function Componentes() {
   const [moduloSelecionado, setModuloSelecionado] = useState<'gestao' | 'financeiro'>('financeiro')
   const [busca, setBusca] = useState('')
   const [mes, setMes] = useState('2026-08')
+  const [captcha, setCaptcha] = useState<string | null>(null)
+  const [versaoDoCaptcha, setVersaoDoCaptcha] = useState(0)
 
   const alternarChip = (valorChip: string) =>
     setChips((atual) =>
@@ -358,6 +363,21 @@ function Componentes() {
               </div>
             </Variacao>
           </Demo>
+
+          <Demo nome="Captcha" pasta="inputs/captcha" classes="altcha-widget (ALTCHA)">
+            <div className="w-72 space-y-3">
+              <Captcha key={versaoDoCaptcha} challengeUrl={URL_DO_DESAFIO} onChange={setCaptcha} />
+              <p className="text-xs text-base-content/60">
+                {captcha ? `Payload: ${captcha.slice(0, 24)}…` : 'Sem payload (precisa do auth-service ou do npm run dev:mock).'}
+              </p>
+              <Button size="sm" variant="outline" onClick={() => {
+                  setCaptcha(null)
+                  setVersaoDoCaptcha((versao) => versao + 1)
+                }}>
+                Reiniciar (nova key)
+              </Button>
+            </div>
+          </Demo>
         </Secao>
 
         <Secao id="filtros" titulo="Filtros">
@@ -465,6 +485,24 @@ function Componentes() {
             <StatCard label="Saldo" value="R$ 23.510,00" sub="+18% sobre julho" tone={modulo} />
           </Demo>
 
+          <Demo nome="FileGallery" pasta="data-display/file-gallery" classes="rounded-box · link">
+            <div className="grid w-full gap-6 md:grid-cols-2">
+              <Variacao rotulo="imagem, arquivo e indisponível">
+                <FileGallery
+                  className="w-full"
+                  files={[
+                    { id: 'logo', name: 'favicon.svg', href: '/favicon.svg' },
+                    { id: 'nf', name: 'NF-2891.pdf', href: '#campos' },
+                    { id: 'antigo', name: 'contrato-antigo.pdf' },
+                  ]}
+                />
+              </Variacao>
+              <Variacao rotulo="vazio">
+                <FileGallery files={[]} emptyMessage="Nenhum anexo." />
+              </Variacao>
+            </div>
+          </Demo>
+
           <Demo nome="ProgressBar" pasta="data-display/progress-bar" classes="progress · progress-*">
             <div className="grid w-full gap-6 md:grid-cols-2">
               <Variacao rotulo="Cores">
@@ -539,11 +577,13 @@ function Componentes() {
                 />
                 <ListRow
                   icon="↓"
-                  title="Folha de pagamento"
+                  title="Folha de pagamento (clicável)"
                   meta="05/08/2026 · Pessoal · Geral"
                   badge={<StatusBadge label="Pendente" color="warning" />}
                   value="−R$ 32.000,00"
                   valueTone="error"
+                  onClick={() => showToast('Linha clicada.', 'info')}
+                  actions={<IconButton icon={<PencilIcon className="size-4" />} label="Editar" size="sm" />}
                 />
                 <ListRow
                   muted

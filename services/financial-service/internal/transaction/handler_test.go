@@ -458,6 +458,74 @@ func TestTransactionValidation(t *testing.T) {
 	}
 }
 
+// TestTransactionDescriptionLength pins transactions.description's
+// VARCHAR(200): Postgres counts characters, so 200 multibyte characters fit
+// and 201 are a 400 instead of a failed insert (500). Surrounding spaces are
+// trimmed before counting, on POST and on PUT.
+func TestTransactionDescriptionLength(t *testing.T) {
+	store := newFakeStore()
+	router := newTestRouter(store, newFakeProjects())
+	withDescription := func(description string) string {
+		return strings.Replace(validBody, `"Aluguel"`, `"`+description+`"`, 1)
+	}
+
+	cases := []struct {
+		name, description string
+		want              int
+	}{
+		{"200 ascii", strings.Repeat("a", 200), http.StatusCreated},
+		{"200 multibyte", strings.Repeat("ç", 200), http.StatusCreated},
+		{"200 outside the BMP", strings.Repeat("😀", 200), http.StatusCreated},
+		{"200 with surrounding spaces", "  " + strings.Repeat("ç", 200) + "  ", http.StatusCreated},
+		{"201 ascii", strings.Repeat("a", 201), http.StatusBadRequest},
+		{"201 multibyte", strings.Repeat("ç", 201), http.StatusBadRequest},
+	}
+	for _, testCase := range cases {
+		t.Run("POST "+testCase.name, func(t *testing.T) {
+			rec := do(router, http.MethodPost, "/api/v1/transactions", withDescription(testCase.description))
+			if rec.Code != testCase.want {
+				t.Fatalf("got %d, want %d (body %s)", rec.Code, testCase.want, rec.Body)
+			}
+			if testCase.want == http.StatusBadRequest {
+				if message := decodeError(t, rec); message != msgDescriptionLong {
+					t.Fatalf("message %q, want %q", message, msgDescriptionLong)
+				}
+				return
+			}
+			var created finance.TransactionDetailDTO
+			if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+				t.Fatal(err)
+			}
+			if want := strings.TrimSpace(testCase.description); created.Description != want {
+				t.Fatalf("description stored as %q, want %q", created.Description, want)
+			}
+		})
+	}
+
+	// The length is checked right after "required" and before type, as in the mock.
+	tooLongBadType := strings.Replace(withDescription(strings.Repeat("ç", 201)), `"saida"`, `"receita"`, 1)
+	if rec := do(router, http.MethodPost, "/api/v1/transactions", tooLongBadType); rec.Code != http.StatusBadRequest || decodeError(t, rec) != msgDescriptionLong {
+		t.Fatalf("length before type: got %d, body %s", rec.Code, rec.Body)
+	}
+
+	id := store.seed(Transaction{
+		AccountID: 1, Status: finance.StatusPendente, Amount: "10.00",
+		Date: date.MustParse("2026-08-02"), Type: finance.TypeSaida,
+		CategoryID: 2, ProjectID: 1, Description: "Original",
+	})
+	path := fmt.Sprintf("/api/v1/transactions/%d", id)
+	rec := do(router, http.MethodPut, path, withDescription(strings.Repeat("ç", 201)))
+	if rec.Code != http.StatusBadRequest || decodeError(t, rec) != msgDescriptionLong {
+		t.Fatalf("PUT 201: got %d, body %s", rec.Code, rec.Body)
+	}
+	if stored, _ := store.Get(context.Background(), id); stored.Description != "Original" {
+		t.Fatalf("rejected PUT must not change the row: %q", stored.Description)
+	}
+	if rec := do(router, http.MethodPut, path, withDescription(strings.Repeat("ç", 200))); rec.Code != http.StatusOK {
+		t.Fatalf("PUT 200: got %d, body %s", rec.Code, rec.Body)
+	}
+}
+
 func TestTransactionUpdateRules(t *testing.T) {
 	store := newFakeStore()
 	cancelledID := store.seed(Transaction{

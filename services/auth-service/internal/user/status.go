@@ -2,14 +2,16 @@ package user
 
 var ValidStatuses = []string{"active", "inactive", "banned"}
 
+// StatusActive is the only status allowed to log in and renew the session.
+const StatusActive = "active"
+
 func IsValidStatus(status string) bool {
 	return contains(ValidStatuses, status)
 }
 
-// BlockedStatuses lists the statuses that may not sign in or use a session.
-var BlockedStatuses = []string{"inactive", "banned"}
-
-// IsBlocked reports whether a user with this status must be refused access.
-func IsBlocked(status string) bool {
-	return contains(BlockedStatuses, status)
+// IsActive reports whether the user may log in and renew the session. Any
+// status other than "active" (inactive, banned, or an unexpected value) is
+// refused.
+func (u *User) IsActive() bool {
+	return u.Status == StatusActive
 }

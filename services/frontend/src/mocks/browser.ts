@@ -2,6 +2,7 @@ import { setupWorker } from 'msw/browser'
 import { reiniciarDb } from './db.ts'
 import { armarFalha, lerFalha, limparFalhas, type Falha } from './falhas.ts'
 import { montarHandlers } from './handlers/index.ts'
+import { reiniciarRecuperacao } from './recuperacao-de-senha.ts'
 import { definirHoje, reiniciarRelogio } from './relogio.ts'
 import { reiniciarSessoes } from './usuarios.ts'
 
@@ -11,7 +12,7 @@ type ControleDoMock = {
   limpar: () => void
   /** Muda a data de hoje do mock (`aaaa-mm-dd`), para ver as telas em outro dia. */
   definirHoje: (data: string) => void
-  /** Volta o banco em memória para a semente e o relógio para a data padrão. */
+  /** Volta o banco em memória para a semente, o relógio para a data padrão e esquece sessões e recuperações de senha. */
   reiniciar: () => void
 }
 
@@ -40,6 +41,7 @@ export async function iniciarMock(): Promise<void> {
       reiniciarDb()
       reiniciarRelogio()
       reiniciarSessoes()
+      reiniciarRecuperacao()
     },
   }
 
