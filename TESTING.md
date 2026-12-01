@@ -8,7 +8,7 @@ O roteiro segue o uso do dia a dia de uma organização: cadastrar um projeto e 
 
 0. **[Preparação](#0-preparação):** conferir os serviços e carregar os dados de exemplo.
 1. **[Acesso](#1-acesso):** rota protegida, login com senha errada e certa, tema e troca de módulo.
-2. **[Gestão](#2-módulo-de-gestão):** projeto, educanda, voluntário e uma atividade com presença.
+2. **[Gestão](#2-módulo-de-gestão):** projeto, financiadores, educanda, voluntário e uma atividade com presença.
 3. **[Financeiro](#3-módulo-financeiro):** conta, parceiro, uma entrada com comprovante, uma despesa mensal paga pelas pendências, orçamento, painel e relatório.
 4. **[Auditoria e saída](#4-auditoria-e-saída):** histórico das alterações e logout.
 5. **[Testes automatizados](#5-testes-automatizados)** de cada serviço.
@@ -72,7 +72,7 @@ Só entra quem tem login, e a mesma sessão dá acesso aos dois módulos do sist
 
 ## 2. Módulo de gestão
 
-Cadastros da organização: projetos, educandos, equipe e atividades.
+Cadastros da organização: projetos, financiadores, educandos, equipe e atividades.
 
 ### 2.1 Visão geral
 
@@ -97,7 +97,21 @@ Cadastros da organização: projetos, educandos, equipe e atividades.
 4. Digite `Horta` em **Buscar por título**. **Esperado:** só o projeto novo aparece.
 5. Clique no lápis da linha, mude a **Data de fim** para um mês depois e salve. **Esperado:** aviso **Projeto atualizado.** e a data nova na lista.
 
-### 2.3 Educandos
+### 2.3 Financiadores
+
+1. Abra **Financiadores**.
+
+   **Esperado:** os 3 financiadores de exemplo (Empresa Social RS, Fundação Educação para Todos e Instituto Futuro Melhor), com CNPJ, representante, telefone e a quantidade de projetos. **Instituto Futuro Melhor** aparece com 3 projetos: os 2 de exemplo e a `Horta Comunitária` da seção 2.2.
+
+2. Clique na seta (›) da linha do **Instituto Futuro Melhor**.
+
+   **Esperado:** a linha abre com **Contato**, **Endereço** e **Projetos financiados**, que inclui `Horta Comunitária`.
+
+3. Clique na lixeira da mesma linha.
+
+   **Esperado:** o sistema não deixa excluir um financiador com projetos e avisa *Instituto Futuro Melhor financia …. Troque o financiador desses projetos antes de excluí-lo.*, com os nomes dos projetos. Nada é excluído.
+
+### 2.4 Educandos
 
 1. Abra **Educandos** e clique em **+ Cadastrar**.
 2. Preencha e salve:
@@ -110,9 +124,11 @@ Cadastros da organização: projetos, educandos, equipe e atividades.
    | Contato | `(51) 99999-0000` |
    | Status / Data de ingresso | deixe `Ativo` e a data de hoje |
    | Projetos | clique em `Horta Comunitária` |
-   | Responsável | `Marta Pereira` |
-   | CPF do responsável | `111.444.777-35` |
-   | Parentesco | `Mãe` |
+   | Responsável → Nome | `Marta Pereira` |
+   | Responsável → CPF | `111.444.777-35` |
+   | Responsável → Parentesco | `Mãe` |
+
+   Os campos do responsável ficam na seção **Responsável** do formulário. As seções recolhidas (*Mais dados do responsável*, *Situação socioeconômica*, *Dados pessoais*, *Documentos*, *Endereço e telefone fixo* e *Escolaridade*) são opcionais e podem ficar fechadas.
 
    **Esperado:** aviso **Educando cadastrado.**
 
@@ -120,7 +136,9 @@ Cadastros da organização: projetos, educandos, equipe e atividades.
 
 **Esperado:** Joana aparece sozinha na lista, com a idade calculada a partir da data de nascimento, o projeto `Horta Comunitária`, a responsável e o status **Ativo**.
 
-### 2.4 Equipe
+4. Clique na seta (›) da linha da Joana. **Esperado:** a linha abre com todos os dados do cadastro, em seções (**Cadastro**, **Responsável**, **Situação socioeconômica**, **Dados pessoais**, **Contato e endereço**, **Documentos** e **Escolaridade**). Os campos não preenchidos aparecem como —.
+
+### 2.5 Equipe
 
 1. Abra **Equipe** e clique em **+ Cadastrar**.
 2. Nome `Paulo Mendes`, CPF `123.456.789-09`, e-mail `paulo@exemplo.com`, tipo **Voluntário** (as opções são CLT, PJ e Voluntário) e projeto `Horta Comunitária`. **Salvar**.
@@ -131,7 +149,7 @@ Cadastros da organização: projetos, educandos, equipe e atividades.
 
 **Esperado:** o cadastro é recusado com o aviso *Conflito ao criar Funcionário: 52998224725. Este CPF já está cadastrado para Joana Pereira. Confira o CPF digitado.* O formulário continua aberto e nada é gravado: a Joana segue com os dados dela em **Educandos**. Clique em **Cancelar**.
 
-### 2.5 Atividades
+### 2.6 Atividades
 
 1. Abra **Atividades** e clique em **+ Nova Atividade**.
 2. Título `Mutirão de plantio`, data e hora de amanhã às 09:00 (`DD/MM/AAAA HH:MM`), projeto `Horta Comunitária`. **Salvar**. **Esperado:** aviso **Atividade criada.** e a atividade na lista, com **Presença** 0/0.
