@@ -7,8 +7,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from management_service.core.auth import User
+from management_service.api.autenticacao import User, verificar_usuario
 from management_service.main import app
+
+USUARIO = User(id=1, username="gestao", email="gestao@mdca.org", roles=["management"], status="active")
 
 
 @pytest.fixture
@@ -26,18 +28,22 @@ def mock_settings() -> Generator[MagicMock, None, None]:
 
 
 @pytest.fixture
-def client() -> Generator[TestClient, None, None]:
-    user = User(id=1, username="gestao", email="gestao@mdca.org", roles=["management"], status="active")
-    with (
-        patch("management_service.core.auth.verify", return_value=user),
-        TestClient(app, headers={"Authorization": "Bearer test-token"}) as client,
-    ):
+def usuario() -> Generator[User, None, None]:
+    """Authenticate every request as USUARIO without calling auth-service."""
+    app.dependency_overrides[verificar_usuario] = lambda: USUARIO
+    yield USUARIO
+    app.dependency_overrides.pop(verificar_usuario, None)
+
+
+@pytest.fixture
+def client(usuario: User) -> Generator[TestClient, None, None]:
+    with TestClient(app) as client:
         yield client
 
 
 @pytest.fixture
 def unauthenticated_client() -> Generator[TestClient, None, None]:
-    """Exercise the real authentication dependency without a token or verifier stub."""
+    """Exercise the real authentication dependency without a token or auth-service stub."""
     with TestClient(app) as client:
         yield client
 
