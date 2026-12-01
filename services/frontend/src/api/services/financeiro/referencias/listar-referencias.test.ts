@@ -16,8 +16,8 @@ describe('services de referência do financeiro', () => {
     expect(categorias[5]).toEqual({ id: 6, nome: 'Pessoal', tipo: 'despesa' })
   })
 
-  it('contas, parceiros e projetos vêm como { id, nome }', async () => {
-    expect((await listarContas())[3]).toEqual({ id: 4, nome: 'Caixa físico' })
+  it('contas vêm com o projeto; parceiros e projetos, como { id, nome }', async () => {
+    expect((await listarContas())[3]).toEqual({ id: 4, nome: 'Caixa físico', projetoId: 5 })
     expect((await listarParceiros())[0]).toEqual({ id: 1, nome: 'Parceiro A' })
     expect((await listarProjetos())[0]).toEqual({ id: 5, nome: 'Geral' })
   })

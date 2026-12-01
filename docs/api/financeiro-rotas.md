@@ -250,7 +250,7 @@ Not page- or screen-specific; used by filter menus and the forms.
 | Route                | Response item                                            | Used by                                  |
 | -------------------- | -------------------------------------------------------- | ---------------------------------------- |
 | `GET /categories`    | `{ id, name, kind }` — `kind`: `receita` \| `despesa`    | Lançamentos filter and form, Pendências  |
-| `GET /accounts`      | `{ id, name }`                                           | Lançamentos form                         |
+| `GET /accounts`      | `{ id, name, projectId }` — the form offers only the accounts of the chosen project | Lançamentos form |
 | `GET /partners`      | `{ id, name }`                                           | Lançamentos form                         |
 | `GET /projects`      | `{ id, name }` — resolved from the `management-service`  | Lançamentos, Pendências, Orçamentos, Contas |
 

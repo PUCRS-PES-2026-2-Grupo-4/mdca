@@ -40,7 +40,7 @@ describe('services de contas', () => {
       numero: '0003',
     })
     expect(await listarContasDoProjeto(3)).toContainEqual(criada)
-    expect(await listarContas()).toContainEqual({ id: criada.id, nome: 'Caixa da oficina' })
+    expect(await listarContas()).toContainEqual({ id: criada.id, nome: 'Caixa da oficina', projetoId: 3 })
   })
 
   it('não repete banco, agência e número no mesmo projeto', async () => {

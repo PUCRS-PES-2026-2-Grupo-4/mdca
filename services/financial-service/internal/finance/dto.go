@@ -193,10 +193,18 @@ type CategoryLookupDTO struct {
 	Kind string `json:"kind"` // receita | despesa
 }
 
-// LookupDTO is the {id, name} item of /accounts, /partners and /projects.
+// LookupDTO is the {id, name} item of /partners and /projects.
 type LookupDTO struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
+}
+
+// AccountLookupDTO is the item of /accounts: the lookup plus the account's
+// project, so the transaction form offers only that project's accounts.
+type AccountLookupDTO struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	ProjectID int64  `json:"projectId"`
 }
 
 // TodayResponseDTO is GET /today — the server clock for the frontend.

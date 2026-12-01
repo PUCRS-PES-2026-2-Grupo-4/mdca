@@ -21,13 +21,13 @@ describe('mock server: rotas de referência (contrato 1.5)', () => {
     expect(corpo.at(-1)).toEqual({ id: 10, name: 'Material', kind: 'despesa' })
   })
 
-  it('GET /accounts, /partners e /projects devolvem arrays de { id, name }', async () => {
+  it('GET /accounts devolve { id, name, projectId }; /partners e /projects, { id, name }', async () => {
     const contas = await pedir('/accounts')
     const parceiros = await pedir('/partners')
     const projetos = await pedir('/projects')
 
     expect(contas.corpo).toHaveLength(7)
-    expect(contas.corpo[0]).toEqual({ id: 1, name: 'Conta Corrente — Banco do Brasil' })
+    expect(contas.corpo[0]).toEqual({ id: 1, name: 'Conta Corrente — Banco do Brasil', projectId: 5 })
     expect(parceiros.corpo).toHaveLength(5)
     expect(parceiros.corpo[3]).toEqual({ id: 4, name: 'Instituto Horizonte' })
     expect(projetos.corpo.map((projeto: { name: string }) => projeto.name)).toEqual([

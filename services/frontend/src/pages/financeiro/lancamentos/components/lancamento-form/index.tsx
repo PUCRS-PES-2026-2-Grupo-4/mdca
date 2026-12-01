@@ -9,6 +9,7 @@ import type {
 } from '../../../../../api/services/financeiro/lancamentos/types.ts'
 import type {
   Categoria,
+  ContaDeReferencia,
   Referencia,
   Referencias,
 } from '../../../../../api/services/financeiro/referencias/types.ts'
@@ -79,6 +80,11 @@ function categoriasDoTipo(categorias: Categoria[], tipo: TipoLancamento): Catego
   return categorias.filter((categoria) => categoria.tipo === tipoDaCategoria)
 }
 
+/** Todo lançamento usa uma conta do próprio projeto: o backend recusa as de outro (`422`). */
+function contasDoProjeto(contas: ContaDeReferencia[], projetoId: number): ContaDeReferencia[] {
+  return contas.filter((conta) => conta.projetoId === projetoId)
+}
+
 function estadoInicial(
   initial: Lancamento | undefined,
   dataPadrao: string,
@@ -86,6 +92,7 @@ function estadoInicial(
   parceiroIdInicial?: number,
 ): NovoLancamento {
   const tipo = initial?.tipo ?? 'entrada'
+  const projetoId = initial?.projetoId ?? referencias.projetos[0]?.id ?? 0
 
   return {
     descricao: initial?.descricao ?? '',
@@ -93,8 +100,8 @@ function estadoInicial(
     valor: initial?.valor ?? 0,
     data: initial?.data ?? dataPadrao,
     categoriaId: initial?.categoriaId ?? categoriasDoTipo(referencias.categorias, tipo)[0]?.id ?? 0,
-    projetoId: initial?.projetoId ?? referencias.projetos[0]?.id ?? 0,
-    contaId: initial?.contaId ?? referencias.contas[0]?.id ?? 0,
+    projetoId,
+    contaId: initial?.contaId ?? contasDoProjeto(referencias.contas, projetoId)[0]?.id ?? 0,
     parceiroId: initial?.parceiroId ?? parceiroIdInicial,
     recorrente: initial?.recorrente ?? false,
     frequencia: initial?.frequencia ?? 'mensal',
@@ -121,7 +128,13 @@ function LancamentoForm({
   const [form, setForm] = useState<NovoLancamento>(() =>
     estadoInicial(initial, dataPadrao, referencias, parceiroIdInicial),
   )
-  const [erros, setErros] = useState<{ descricao?: string; valor?: string; data?: string; categoria?: string }>({})
+  const [erros, setErros] = useState<{
+    descricao?: string
+    valor?: string
+    data?: string
+    categoria?: string
+    conta?: string
+  }>({})
   const anexos = useAnexos(initial)
   useEffect(() => onOcupadoChange?.(anexos.ocupado), [anexos.ocupado, onOcupadoChange])
   const novaCategoria = useNovaCategoria((categoria) => {
@@ -130,6 +143,7 @@ function LancamentoForm({
   })
 
   const categorias = categoriasDoTipo(referencias.categorias, form.tipo)
+  const contas = contasDoProjeto(referencias.contas, form.projetoId)
   const tipoDaCategoria = form.tipo === 'entrada' ? 'receita' : 'despesa'
 
   const alterar = <Campo extends keyof NovoLancamento>(campo: Campo, valor: NovoLancamento[Campo]) => {
@@ -146,6 +160,20 @@ function LancamentoForm({
         ? atual.categoriaId
         : (proximasCategorias[0]?.id ?? 0),
     }))
+  }
+
+  // A conta acompanha o projeto: se a escolhida é de outro, passa para a primeira do projeto novo.
+  const alterarProjeto = (valor: string) => {
+    const projetoId = Number(valor)
+    const proximasContas = contasDoProjeto(referencias.contas, projetoId)
+    setForm((atual) => ({
+      ...atual,
+      projetoId,
+      contaId: proximasContas.some((conta) => conta.id === atual.contaId)
+        ? atual.contaId
+        : (proximasContas[0]?.id ?? 0),
+    }))
+    setErros((atuais) => ({ ...atuais, conta: undefined }))
   }
 
   const alterarCategoria = (valor: string) => {
@@ -172,6 +200,7 @@ function LancamentoForm({
     if (!form.valor) novosErros.valor = 'Informe um valor maior que zero.'
     if (!form.data) novosErros.data = 'Informe a data.'
     if (!categorias.some((categoria) => categoria.id === form.categoriaId)) novosErros.categoria = 'Escolha uma categoria.'
+    if (!contas.some((conta) => conta.id === form.contaId)) novosErros.conta = 'Escolha uma conta deste projeto.'
 
     setErros(novosErros)
     if (Object.keys(novosErros).length > 0) return
@@ -262,7 +291,7 @@ function LancamentoForm({
           name="projeto"
           options={paraOpcoes(referencias.projetos)}
           value={String(form.projetoId)}
-          onChange={(event) => alterar('projetoId', Number(event.target.value))}
+          onChange={(event) => alterarProjeto(event.target.value)}
         />
       </div>
 
@@ -270,10 +299,19 @@ function LancamentoForm({
         <Select
           label="Conta / Caixa"
           name="conta"
-          options={paraOpcoes(referencias.contas)}
-          value={String(form.contaId)}
-          onChange={(event) => alterar('contaId', Number(event.target.value))}
-          hint={referencias.contas.length === 0 ? 'Nenhuma conta ainda: cadastre em Financeiro → Contas.' : undefined}
+          placeholder={contas.length === 0 ? 'Nenhuma conta neste projeto' : undefined}
+          options={paraOpcoes(contas)}
+          value={contas.length === 0 ? '' : String(form.contaId)}
+          error={erros.conta}
+          onChange={(event) => {
+            alterar('contaId', Number(event.target.value))
+            setErros((atuais) => ({ ...atuais, conta: undefined }))
+          }}
+          hint={
+            contas.length === 0 && !erros.conta
+              ? 'Este projeto ainda não tem conta: cadastre em Financeiro → Contas.'
+              : undefined
+          }
         />
         <Select
           label="Status"

@@ -205,6 +205,15 @@ definitions:
     required:
     - name
     type: object
+  finance.AccountLookupDTO:
+    properties:
+      id:
+        type: integer
+      name:
+        type: string
+      projectId:
+        type: integer
+    type: object
   finance.AttachmentDTO:
     properties:
       id:
@@ -732,7 +741,7 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/finance.LookupDTO'
+              $ref: '#/definitions/finance.AccountLookupDTO'
             type: array
         "500":
           description: Internal Server Error

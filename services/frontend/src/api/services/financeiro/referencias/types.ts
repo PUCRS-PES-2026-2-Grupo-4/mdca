@@ -4,6 +4,9 @@ export type Referencia = {
   nome: string
 }
 
+/** Conta no select do lançamento: todo lançamento usa uma conta do próprio projeto. */
+export type ContaDeReferencia = Referencia & { projetoId: number }
+
 export type TipoDeCategoria = 'receita' | 'despesa'
 
 export type Categoria = Referencia & {
@@ -14,7 +17,7 @@ export type Categoria = Referencia & {
 export type Referencias = {
   categorias: Categoria[]
   projetos: Referencia[]
-  contas: Referencia[]
+  contas: ContaDeReferencia[]
   parceiros: Referencia[]
 }
 

@@ -224,11 +224,11 @@ func (handler *Handler) delete(context *gin.Context) {
 	context.Status(http.StatusNoContent)
 }
 
-// listLookups is the flat {id, name} lookup of every account (form selects).
+// listLookups is the flat {id, name, projectId} lookup of every account (form selects).
 // @Summary Lista todas as contas (id e nome)
 // @Tags accounts
 // @Produce json
-// @Success 200 {array} finance.LookupDTO
+// @Success 200 {array} finance.AccountLookupDTO
 // @Failure 500 {object} ErrorResponse
 // @Router /api/v1/accounts [get]
 func (handler *Handler) listLookups(context *gin.Context) {
@@ -237,9 +237,9 @@ func (handler *Handler) listLookups(context *gin.Context) {
 		writeRepositoryError(context, err)
 		return
 	}
-	lookups := make([]finance.LookupDTO, 0, len(accounts))
+	lookups := make([]finance.AccountLookupDTO, 0, len(accounts))
 	for _, account := range accounts {
-		lookups = append(lookups, finance.LookupDTO{ID: account.ID, Name: account.Name})
+		lookups = append(lookups, finance.AccountLookupDTO{ID: account.ID, Name: account.Name, ProjectID: account.ProjectID})
 	}
 	context.JSON(http.StatusOK, lookups)
 }

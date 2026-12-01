@@ -249,7 +249,11 @@ func TestAccountFlatLookup(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &lookups); err != nil {
 		t.Fatal(err)
 	}
-	if len(lookups) != 2 || lookups[0]["name"] != "Caixa" || lookups[1]["name"] != "Corrente" || len(lookups[0]) != 2 {
+	if len(lookups) != 2 || lookups[0]["name"] != "Caixa" || lookups[1]["name"] != "Corrente" || len(lookups[0]) != 3 {
+		t.Fatalf("lookup: got %s", response.Body)
+	}
+	// The project lets the transaction form offer only that project's accounts.
+	if lookups[0]["projectId"] != float64(7) || lookups[1]["projectId"] != float64(8) {
 		t.Fatalf("lookup: got %s", response.Body)
 	}
 }
