@@ -78,6 +78,15 @@ export function mesDaData(iso: string): string {
   return iso.slice(0, 7)
 }
 
+/** Primeiro e último dia de um mês ISO (aaaa-mm), em ISO. */
+export function periodoDoMes(mes: string): { inicio: string; fim: string } {
+  const [ano, mesNumero] = mes.split('-').map(Number)
+  // Dia 0 do mês seguinte é o último dia deste.
+  const ultimoDia = new Date(ano, mesNumero, 0).getDate()
+
+  return { inicio: `${mes}-01`, fim: `${mes}-${String(ultimoDia).padStart(2, '0')}` }
+}
+
 /** Soma meses a um mês ISO (aaaa-mm), virando o ano quando precisa. */
 export function somarMeses(mes: string, passo: number): string {
   const [ano, mesNumero] = mes.split('-').map(Number)

@@ -13,7 +13,15 @@ import type { ColunaDeRelatorio, FormatoDeRelatorio } from '../../../api/service
 import { useToast } from '../../../components/feedback/toast/toast-context.ts'
 import { PageHeader } from '../../../components/layout/page-header'
 import { baixarArquivo } from '../../../lib/baixar-arquivo.ts'
-import { brParaIso, formatarMoeda, isoParaBR } from '../../../lib/format.ts'
+import {
+  brParaIso,
+  formatarMoeda,
+  isoParaBR,
+  mesDaData,
+  mesPorExtensoDoMes,
+  periodoDoMes,
+} from '../../../lib/format.ts'
+import { ComHoje } from '../com-hoje.tsx'
 import { useReferencias } from '../use-referencias.ts'
 
 type Opcao<T> = { valor: T; rotulo: string }
@@ -222,11 +230,17 @@ function CampoData({
   )
 }
 
-export default function FinanceiroRelatorios() {
+type FinanceiroRelatoriosProps = {
+  /** Data de hoje (ISO) segundo o backend: o período começa no mês dela. */
+  hoje: string
+}
+
+export function FinanceiroRelatorios({ hoje }: FinanceiroRelatoriosProps) {
   const { showToast } = useToast()
   const [passo, setPasso] = useState(0)
-  const [de, setDe] = useState('01/08/2026')
-  const [ate, setAte] = useState('31/08/2026')
+  // O relatório abre no mês de hoje, como a Visão geral e os Lançamentos.
+  const [de, setDe] = useState(() => isoParaBR(periodoDoMes(mesDaData(hoje)).inicio))
+  const [ate, setAte] = useState(() => isoParaBR(periodoDoMes(mesDaData(hoje)).fim))
   const [projetos, setProjetos] = useState<number[]>([])
   const [categorias, setCategorias] = useState<number[]>([])
   const [tipos, setTipos] = useState<TipoLancamento[]>([])
@@ -333,7 +347,7 @@ export default function FinanceiroRelatorios() {
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-10">
-      <PageHeader title="Relatórios" subtitle="Agosto 2026" />
+      <PageHeader title="Relatórios" subtitle={mesPorExtensoDoMes(mesDaData(hoje))} />
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 items-start">
         {/* Exportar Relatório */}
@@ -577,3 +591,9 @@ export default function FinanceiroRelatorios() {
     </div>
   )
 }
+
+function FinanceiroRelatoriosRota() {
+  return <ComHoje titulo="Relatórios">{(hoje) => <FinanceiroRelatorios hoje={hoje} />}</ComHoje>
+}
+
+export default FinanceiroRelatoriosRota
