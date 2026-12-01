@@ -101,7 +101,7 @@ export function FormularioConta({ projetos, inicial, projetoSugerido, salvando, 
         <TextField
           label="Agência *"
           id={`${id}-agencia`}
-        name="agencia"
+          name="agencia"
           placeholder="Ex: 1234-5"
           maxLength={LIMITES_DA_CONTA.agencia}
           value={form.agencia}
@@ -111,7 +111,7 @@ export function FormularioConta({ projetos, inicial, projetoSugerido, salvando, 
         <TextField
           label="Número *"
           id={`${id}-numero`}
-        name="numero"
+          name="numero"
           placeholder="Ex: 67890-1"
           maxLength={LIMITES_DA_CONTA.numero}
           value={form.numero}

@@ -8,9 +8,10 @@ export type Conta = {
   numero: string
 }
 
-/** O que o formulário envia. O projeto vai na URL e não muda depois de criada. */
+/** Os campos editáveis da conta. O projeto vai na URL e não muda depois de criada. */
 export type DadosDaConta = Omit<Conta, 'id' | 'projetoId'>
 
+/** O que o formulário envia: os dados e o projeto, que só conta na criação. */
 export type NovaConta = DadosDaConta & { projetoId: number }
 
 /** Limites do backend (colunas `VARCHAR`), contados em caracteres. */

@@ -17,7 +17,7 @@ export async function atualizarConta(conta: Pick<Conta, 'id' | 'projetoId'>, dad
   )
 }
 
-/** DELETE /projects/{projectId}/accounts/{id}: `409` quando algum lançamento ainda usa a conta. */
+/** DELETE /projects/{projectId}/accounts/{id}: `409` quando algum lançamento ou orçamento ainda usa a conta. */
 export async function removerConta(conta: Pick<Conta, 'id' | 'projetoId'>): Promise<void> {
   await api.delete(`${contasDo(conta.projetoId)}/${conta.id}`)
 }

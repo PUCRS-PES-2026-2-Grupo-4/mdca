@@ -98,8 +98,9 @@ export const contas = [
   http.patch(rota('/projects/:projectId/accounts/:id'), async ({ params, request }) => {
     await delay()
     const projectId = idDaUrl(params.projectId)
+    if (projectId === null) return erro(400, 'projectId must be a positive integer')
     const id = idDaUrl(params.id)
-    if (projectId === null || id === null) return erro(400, 'projectId and id must be positive integers')
+    if (id === null) return erro(400, 'id must be a positive integer')
 
     try {
       const campos = lerCampos(await request.json().catch(() => null), false)
@@ -117,10 +118,12 @@ export const contas = [
   http.delete(rota('/projects/:projectId/accounts/:id'), async ({ params }) => {
     await delay()
     const projectId = idDaUrl(params.projectId)
+    if (projectId === null) return erro(400, 'projectId must be a positive integer')
     const id = idDaUrl(params.id)
-    if (projectId === null || id === null) return erro(400, 'projectId and id must be positive integers')
+    if (id === null) return erro(400, 'id must be a positive integer')
     if (!contaDoProjeto(projectId, id)) return erro(404, 'account not found')
-    // No banco, a chave estrangeira dos lançamentos impede a exclusão (`ON DELETE RESTRICT`).
+    // No banco, as chaves estrangeiras de lançamentos e orçamentos impedem a exclusão
+    // (`ON DELETE RESTRICT`). Os orçamentos do mock não têm conta, então só os lançamentos contam.
     if (db.transacoes.listar().some((transacao) => transacao.accountId === id)) {
       return erro(409, 'account is in use')
     }

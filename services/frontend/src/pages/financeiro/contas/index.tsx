@@ -3,8 +3,11 @@ import { useState } from 'react'
 import { mensagemDeErro } from '../../../api/client/index.ts'
 import { atualizarConta, criarConta, removerConta } from '../../../api/services/financeiro/contas/escrever-conta.ts'
 import { contasDoProjetoQueryOptions } from '../../../api/services/financeiro/contas/listar-contas-do-projeto.ts'
-import { mensagemDeErroDaConta } from '../../../api/services/financeiro/contas/mensagem-de-erro.ts'
-import type { Conta, NovaConta } from '../../../api/services/financeiro/contas/types.ts'
+import {
+  contaNaoExisteMais,
+  mensagemDeErroDaConta,
+} from '../../../api/services/financeiro/contas/mensagem-de-erro.ts'
+import type { Conta, DadosDaConta, NovaConta } from '../../../api/services/financeiro/contas/types.ts'
 import { invalidarFinanceiro } from '../../../api/services/financeiro/invalidar.ts'
 import { projetosQueryOptions } from '../../../api/services/financeiro/referencias/listar-projetos.ts'
 import Button from '../../../components/buttons/button/index.tsx'
@@ -51,7 +54,15 @@ export default function FinanceiroContas() {
     .sort(porProjetoENome)
   const linhas = filtro ? todas.filter((conta) => String(conta.projetoId) === filtro) : todas
 
-  const falhaDasContas = contasQueries.find((query) => query.isError)
+  // Um projeto que falhou não esconde os outros: as contas que vieram aparecem, com um aviso.
+  const falhas = contasQueries.flatMap((query, indice) =>
+    query.isError && projetos ? [{ query, projeto: projetos[indice] }] : [],
+  )
+  const falhaDoFiltro = falhas.find((falha) => String(falha.projeto.id) === filtro)
+  const tentandoDeNovo = falhas.some((falha) => falha.query.isFetching)
+  const tentarDeNovo = () => {
+    for (const falha of falhas) void falha.query.refetch()
+  }
   const carregando = projetosQuery.isPending || contasQueries.some((query) => query.isPending)
 
   // O nome da conta aparece nos lançamentos e o lookup alimenta o select do formulário de lançamento.
@@ -70,8 +81,15 @@ export default function FinanceiroContas() {
     },
   })
 
+  // Conta excluída por outra pessoa: a lista recarrega para a linha sumir.
+  const seNaoExisteMais = (erro: Error) => {
+    if (contaNaoExisteMais(erro)) void invalidar()
+  }
+
+  // Só os dados: na edição, o projeto da conta não muda.
   const atualizar = useMutation({
-    mutationFn: ({ conta, dados }: { conta: LinhaDeConta; dados: NovaConta }) => atualizarConta(conta, dados),
+    mutationFn: ({ conta, dados }: { conta: LinhaDeConta; dados: DadosDaConta }) => atualizarConta(conta, dados),
+    onError: seNaoExisteMais,
     onSuccess: async () => {
       await invalidar()
       setEditando(null)
@@ -81,6 +99,7 @@ export default function FinanceiroContas() {
 
   const remover = useMutation({
     mutationFn: (conta: LinhaDeConta) => removerConta(conta),
+    onError: seNaoExisteMais,
     onSuccess: async () => {
       await invalidar()
       setExcluindo(null)
@@ -179,26 +198,39 @@ export default function FinanceiroContas() {
             </div>
           }
         >
-          {falhaDasContas ? (
+          {falhaDoFiltro ? (
             <ErrorState
               title="Não foi possível carregar as contas"
-              message={mensagemDeErro(falhaDasContas.error)}
-              retrying={falhaDasContas.isFetching}
-              onRetry={() => void falhaDasContas.refetch()}
+              message={mensagemDeErro(falhaDoFiltro.query.error)}
+              retrying={tentandoDeNovo}
+              onRetry={tentarDeNovo}
             />
           ) : (
-            <DataTable
-              columns={colunas}
-              rows={linhas}
-              loading={carregando}
-              getRowId={(conta) => conta.id}
-              emptyMessage={
-                filtro
-                  ? 'Nenhuma conta neste projeto.'
-                  : 'Nenhuma conta cadastrada. Cadastre uma para poder registrar lançamentos.'
-              }
-              zebra
-            />
+            <div className="space-y-4">
+              {falhas.length > 0 && (
+                <div role="alert" className="alert alert-warning alert-soft flex flex-wrap justify-between gap-3">
+                  <span>
+                    Não foi possível carregar as contas de{' '}
+                    <strong>{falhas.map((falha) => falha.projeto.nome).join(', ')}</strong>. As demais aparecem abaixo.
+                  </span>
+                  <Button size="sm" variant="outline" loading={tentandoDeNovo} onClick={tentarDeNovo}>
+                    Tentar de novo
+                  </Button>
+                </div>
+              )}
+              <DataTable
+                columns={colunas}
+                rows={linhas}
+                loading={carregando}
+                getRowId={(conta) => conta.id}
+                emptyMessage={
+                  filtro
+                    ? 'Nenhuma conta neste projeto.'
+                    : 'Nenhuma conta cadastrada. Cadastre uma para poder registrar lançamentos.'
+                }
+                zebra
+              />
+            </div>
           )}
         </Card>
       )}
@@ -239,7 +271,9 @@ export default function FinanceiroContas() {
             do projeto <strong className="text-base-content">{excluindo?.projeto}</strong>? Esta ação não poderá ser
             desfeita.
           </p>
-          <p className="text-sm text-base-content/60">Contas com lançamentos não podem ser excluídas.</p>
+          <p className="text-sm text-base-content/60">
+            Contas com lançamentos ou orçamentos vinculados não podem ser excluídas.
+          </p>
 
           {/* O erro fica no diálogo, que continua aberto: um toast ficaria atrás do fundo escurecido. */}
           {remover.error && (

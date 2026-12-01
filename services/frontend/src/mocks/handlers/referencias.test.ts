@@ -26,7 +26,7 @@ describe('mock server: rotas de referência (contrato 1.5)', () => {
     const parceiros = await pedir('/partners')
     const projetos = await pedir('/projects')
 
-    expect(contas.corpo).toHaveLength(4)
+    expect(contas.corpo).toHaveLength(7)
     expect(contas.corpo[0]).toEqual({ id: 1, name: 'Conta Corrente — Banco do Brasil' })
     expect(parceiros.corpo).toHaveLength(5)
     expect(parceiros.corpo[3]).toEqual({ id: 4, name: 'Instituto Horizonte' })

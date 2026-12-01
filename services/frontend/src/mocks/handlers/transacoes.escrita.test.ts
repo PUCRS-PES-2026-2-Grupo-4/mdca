@@ -127,6 +127,14 @@ describe('mock server: escrita de lançamentos (contrato 2.1)', () => {
       expect(resposta.status).toBe(422)
       expect(resposta.corpo).toEqual({ error: mensagem })
     })
+
+    it('responde 422 quando a conta é de outro projeto', async () => {
+      const resposta = await chamar('POST', '/transactions', { ...ENTRADA, accountId: 2 })
+
+      expect(resposta.status).toBe(422)
+      expect(resposta.corpo).toEqual({ error: 'Conta 2 não pertence ao projeto 5.' })
+      expect(db.transacoes.listar()).toHaveLength(21)
+    })
   })
 
   describe('PUT /transactions/{id}', () => {
@@ -138,7 +146,7 @@ describe('mock server: escrita de lançamentos (contrato 2.1)', () => {
         date: '2026-08-28',
         categoryId: 9,
         projectId: 2,
-        accountId: 4,
+        accountId: 5,
         status: 'pendente',
       })
 

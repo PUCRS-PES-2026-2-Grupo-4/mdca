@@ -108,15 +108,23 @@ export function validarTransactionInput(entrada: unknown): Omit<LinhaTransacao, 
       ? null
       : referencia(corpo, 'partnerId', db.parceiros.listar(), 'Parceiro')
 
+  const categoryId = referencia(corpo, 'categoryId', db.categorias.listar(), 'Categoria')
+  const projectId = referencia(corpo, 'projectId', db.projetos.listar(), 'Projeto')
+  const accountId = referencia(corpo, 'accountId', db.contas.listar(), 'Conta')
+  // A conta tem que ser do projeto do lançamento, como no backend (`writeAccountOutsideProject`).
+  if (db.contas.obter(accountId)?.projectId !== projectId) {
+    throw new EntradaInvalida(422, `Conta ${accountId} não pertence ao projeto ${projectId}.`)
+  }
+
   return {
     description: corpo.description.trim(),
     type: corpo.type as LinhaTransacao['type'],
     status: corpo.status,
     amountCents: Math.round(Number(corpo.amount) * 100),
     date: corpo.date,
-    categoryId: referencia(corpo, 'categoryId', db.categorias.listar(), 'Categoria'),
-    projectId: referencia(corpo, 'projectId', db.projetos.listar(), 'Projeto'),
-    accountId: referencia(corpo, 'accountId', db.contas.listar(), 'Conta'),
+    categoryId,
+    projectId,
+    accountId,
     partnerId,
     notes: typeof corpo.notes === 'string' ? corpo.notes : '',
     recurrence: recorrencia(corpo.recurrence),
