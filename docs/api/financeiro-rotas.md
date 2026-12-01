@@ -418,6 +418,10 @@ Rules the backend must enforce (today only the frontend "knows" them):
   status — the backend generates the actual transaction, inheriting amount, type, project, account,
   category, etc. from the pending item. The response must include the created transaction
   (and the updated pending item).
+- **Description** is required and may have at most 200 characters (`transactions.description` is
+  `VARCHAR(200)`), counted in characters (not bytes) after trimming surrounding spaces, on `POST` and
+  `PUT`. It is checked right after "required" and before `type`; a longer one is `400`
+  `description muito longa: máximo 200 caracteres.`, not truncated.
 - Edit/cancel do not apply to `cancelado` items (only Reactivate and Delete appear in the UI).
 - Every transaction mutation changes the aggregates of Visão geral, Pendências, Orçamentos and the metrics in Lançamentos;
   the frontend invalidates the whole `['financeiro', …]` key, so no extra route is needed.
@@ -455,7 +459,13 @@ for when there is a screen (or for initial seeding):
 | `/partners`    | `GET`, `POST` (seeding; `409` on duplicate name)                      | new (no table) |
 
 `POST /partners` takes only `{ "name": "…" }` and answers `201` with the created lookup
-(`{ "id": 6, "name": "Novo Parceiro" }`). A blank name is `400`; a duplicate name is `409`.
+(`{ "id": 6, "name": "Novo Parceiro" }`). A blank name is `400`; a duplicate name is `409`. The name is
+stored trimmed and may have at most 120 characters (`partners.name` is `VARCHAR(120)`), counted in
+characters, not bytes; a longer one is `400` `name muito longo: máximo 120 caracteres.`
+
+Account writes (`POST`/`PATCH /projects/{projectId}/accounts[/{id}]`) store every field trimmed and limit
+it the same way, in characters after trimming: `name` and `bank` up to 120, `number` and `agency` up to 40.
+A longer value is `400` `{field} exceeds maximum length of {n}` (e.g. `name exceeds maximum length of 120`).
 
 ### 2.4 Export `.ics` (Pendências)
 
@@ -612,6 +622,7 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `budgetUsage` (1.1) | `spent` = paid `saida` of the project inside the budget's window around `month` (same window as 1.4), so it is the same number as `realized` in `GET /budgets/search`; `pct` = `spent / total × 100`, one decimal, not capped at 100. `projectedBalance30d`, `latestTransactions`, `upcomingDue` and `activeRecurringCount` are relative to **today**, not to `month`. |
 | Export `.ics` (2.4) | One all-day `VEVENT` per pending item on its due date, `SUMMARY` = `A pagar`/`A receber` + description + amount. The file name comes from `Content-Disposition` (`<today>-<period>-<projects>.ics`); the frontend falls back to `pendencias.ics`. Same filters and same `400` as 1.3. |
 | Attachments (2.1) | `pdf`, `png`, `jpg` up to 5 MB; anything else is `400`. The type comes from the content (signature at byte 0), not from the part's `Content-Type`; the name's extension must match it (`.pdf`; `.png`; `.jpg`/`.jpeg`; case-insensitive), so a name without extension is `400` too. The name may have at most 255 characters, counted after cleanup (path removed, surrounding spaces trimmed, control characters dropped, invalid UTF-8 → U+FFFD); it is checked after the extension and before the size, and a longer name is `400`, not truncated. Messages: `O conteúdo do arquivo não é um PDF, PNG ou JPG válido.`, `A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG.`, `Nome do arquivo muito longo (máx. 255 caracteres).`, `Arquivo maior que 5 MB.` Creating a transaction with files is two steps (`POST /transactions`, then one upload per file), so partial success is possible. |
+| Text limits (2.1, 2.3) | Limits follow the `VARCHAR(n)` columns and count characters (Unicode code points, as Postgres does), not bytes, after trimming surrounding spaces; a longer value is `400`, never truncated. Transaction `description` ≤ 200 (`POST`/`PUT /transactions`, checked after "required" and before `type`): `description muito longa: máximo 200 caracteres.` Partner `name` ≤ 120 (`POST /partners`): `name muito longo: máximo 120 caracteres.` The mock counts the same way (`[...s].length`). The form fields use `maxLength` (200 for the description, 120 for the partner name), which counts UTF-16 units, so with characters outside the BMP (emoji) the form is stricter than the API, never looser. |
 | Audit log (1.7) | Proposed by the frontend (#102), not in the `financial-service` yet (#26, #187). It replaces decision 4.2's "validated but not persisted": the delete reason is stored in the entry. Delete becomes soft so "Restaurar" can work. The mock records one entry per write, with the user read from the token (`sub`); with the real auth-service (`npm run dev:auth`) the mock only knows its own seed users, so an unknown `sub` shows as `usuário {sub}`. Paying a pending item records `pago` on the pending item. |
 | "Geral" | Treated as a regular project row (the UI uses it as one), since `projectId` is required. |
 | Left as proposed | `/pages/*` prefix (4.3), recurrences only projected (4.5), Portuguese enum values end to end (4.7). |
