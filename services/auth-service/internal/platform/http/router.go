@@ -26,7 +26,7 @@ type HealthResponse struct {
 // it after the server stopped accepting requests.
 func NewRouter(cfg config.Config, db *bun.DB) (handler http.Handler, waitBackground func(), err error) {
 	router := gin.New()
-	router.Use(gin.Logger(), gin.Recovery())
+	router.Use(gin.Logger(), gin.Recovery(), cors)
 
 	router.GET("/health", health)
 
