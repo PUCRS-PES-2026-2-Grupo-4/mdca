@@ -116,9 +116,9 @@ func TestPartnerValidation(t *testing.T) {
 		want                     int
 		wantError                string
 	}{
-		{"missing name", http.MethodPost, "/api/v1/partners", `{}`, http.StatusBadRequest, "name é obrigatório."},
-		{"blank name", http.MethodPost, "/api/v1/partners", `{"name":"   "}`, http.StatusBadRequest, "name é obrigatório."},
-		{"name too long", http.MethodPost, "/api/v1/partners", tooLong, http.StatusBadRequest, "name muito longo: máximo 120 caracteres."},
+		{"missing name", http.MethodPost, "/api/v1/partners", `{}`, http.StatusBadRequest, "o nome do parceiro é obrigatório"},
+		{"blank name", http.MethodPost, "/api/v1/partners", `{"name":"   "}`, http.StatusBadRequest, "o nome do parceiro é obrigatório"},
+		{"name too long", http.MethodPost, "/api/v1/partners", tooLong, http.StatusBadRequest, "Nome muito longo: máximo 120 caracteres."},
 		{"malformed json", http.MethodPost, "/api/v1/partners", `{`, http.StatusBadRequest, "invalid JSON body"},
 		{"duplicate create", http.MethodPost, "/api/v1/partners", `{"name":"Doador Um"}`, http.StatusConflict, "Já existe um parceiro com esse nome."},
 	}
@@ -156,7 +156,7 @@ func TestPartnerNameCountsCharacters(t *testing.T) {
 				t.Fatalf("got %d, want %d (body %s)", response.Code, test.want, response.Body)
 			}
 			if test.want == http.StatusBadRequest {
-				if message := decodeError(t, response); message != "name muito longo: máximo 120 caracteres." {
+				if message := decodeError(t, response); message != "Nome muito longo: máximo 120 caracteres." {
 					t.Fatalf("got error %q", message)
 				}
 				return

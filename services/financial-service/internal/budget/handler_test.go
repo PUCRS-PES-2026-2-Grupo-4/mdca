@@ -325,6 +325,20 @@ func TestBudgetZeroAmountIsRejected(t *testing.T) {
 	}
 }
 
+// The frontend shows the message as is, so it names the form field ("Valor
+// total"), never the JSON one.
+func TestBudgetNegativeAmountMessage(t *testing.T) {
+	r := newTestRouter(newFakeStore())
+
+	rec := do(r, http.MethodPost, "/api/v1/budgets", `{"projectId":1,"amount":"-1200.00","period":"Mensal"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("got %d, want 400 (body %s)", rec.Code, rec.Body)
+	}
+	if message := decodeError(t, rec); message != "Valor total inválido. Use um valor maior que zero, como 1500.50." {
+		t.Fatalf("message %q", message)
+	}
+}
+
 // A write must answer with the amount as the database stores it, not with the
 // string the client sent: POST "7500" and GET must not disagree on "7500.00".
 func TestBudgetAmountIsReturnedAsStored(t *testing.T) {

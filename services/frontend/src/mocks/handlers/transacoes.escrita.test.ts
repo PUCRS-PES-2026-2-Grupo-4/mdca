@@ -92,22 +92,22 @@ describe('mock server: escrita de lançamentos (contrato 2.1)', () => {
 
     it.each([
       ['sem corpo', undefined, 'Corpo da requisição inválido.'],
-      ['descrição em branco', { ...ENTRADA, description: '   ' }, 'description é obrigatória.'],
-      ['descrição com 201 caracteres', { ...ENTRADA, description: 'ç'.repeat(201) }, 'description muito longa: máximo 200 caracteres.'],
+      ['descrição em branco', { ...ENTRADA, description: '   ' }, 'O campo Descrição é obrigatório.'],
+      ['descrição com 201 caracteres', { ...ENTRADA, description: 'ç'.repeat(201) }, 'Descrição muito longa: máximo 200 caracteres.'],
       // O tamanho é conferido logo depois do "obrigatória" e antes do type, como no backend.
-      ['descrição longa e tipo inválido', { ...ENTRADA, description: 'ç'.repeat(201), type: 'receita' }, 'description muito longa'],
-      ['tipo desconhecido', { ...ENTRADA, type: 'receita' }, 'type inválido'],
-      ['valor zero', { ...ENTRADA, amount: '0.00' }, 'amount inválido'],
-      ['valor com vírgula', { ...ENTRADA, amount: '1.000,00' }, 'amount inválido'],
-      ['valor como número', { ...ENTRADA, amount: 1000 }, 'amount inválido'],
-      ['data em outro formato', { ...ENTRADA, date: '25/08/2026' }, 'date inválida'],
-      ['data que não existe', { ...ENTRADA, date: '2026-13-40' }, 'date inválida'],
-      ['status desconhecido', { ...ENTRADA, status: 'aberto' }, 'status inválido'],
+      ['descrição longa e tipo inválido', { ...ENTRADA, description: 'ç'.repeat(201), type: 'receita' }, 'Descrição muito longa'],
+      ['tipo desconhecido', { ...ENTRADA, type: 'receita' }, 'Tipo inválido'],
+      ['valor zero', { ...ENTRADA, amount: '0.00' }, 'Valor inválido'],
+      ['valor com vírgula', { ...ENTRADA, amount: '1.000,00' }, 'Valor inválido'],
+      ['valor como número', { ...ENTRADA, amount: 1000 }, 'Valor inválido'],
+      ['data em outro formato', { ...ENTRADA, date: '25/08/2026' }, 'Data inválida'],
+      ['data que não existe', { ...ENTRADA, date: '2026-13-40' }, 'Data inválida'],
+      ['status desconhecido', { ...ENTRADA, status: 'aberto' }, 'Status inválido'],
       ['criar já cancelado', { ...ENTRADA, status: 'cancelado' }, 'use POST /transactions/{id}/cancellation'],
-      ['sem categoria', { ...ENTRADA, categoryId: undefined }, 'categoryId é obrigatório.'],
-      ['frequência inválida', { ...ENTRADA, recurrence: { frequency: 'diaria', end: { mode: 'nunca' } } }, 'recurrence.frequency inválida'],
+      ['sem categoria', { ...ENTRADA, categoryId: undefined }, 'O campo Categoria é obrigatório.'],
+      ['frequência inválida', { ...ENTRADA, recurrence: { frequency: 'diaria', end: { mode: 'nunca' } } }, 'Frequência inválida'],
       ['ocorrências sem número', { ...ENTRADA, recurrence: { frequency: 'mensal', end: { mode: 'ocorrencias' } } }, 'número de ocorrências'],
-      ['fim em data inválida', { ...ENTRADA, recurrence: { frequency: 'mensal', end: { mode: 'data', value: 'amanhã' } } }, 'uma data yyyy-mm-dd'],
+      ['fim em data inválida', { ...ENTRADA, recurrence: { frequency: 'mensal', end: { mode: 'data', value: 'amanhã' } } }, 'Data final inválida'],
     ])('responde 400: %s', async (_caso, corpo, mensagem) => {
       const resposta = await chamar('POST', '/transactions', corpo)
 
@@ -177,7 +177,7 @@ describe('mock server: escrita de lançamentos (contrato 2.1)', () => {
 
       const longa = await chamar('PUT', '/transactions/84', { ...ENTRADA, description: 'ç'.repeat(201) })
       expect(longa.status).toBe(400)
-      expect(longa.corpo).toEqual({ error: 'description muito longa: máximo 200 caracteres.' })
+      expect(longa.corpo).toEqual({ error: 'Descrição muito longa: máximo 200 caracteres.' })
       expect(db.transacoes.obter(84)?.description).toBe(antes)
 
       const limite = await chamar('PUT', '/transactions/84', { ...ENTRADA, description: 'ç'.repeat(200) })
@@ -203,7 +203,7 @@ describe('mock server: escrita de lançamentos (contrato 2.1)', () => {
       for (const caminho of ['/transactions/86', '/transactions/86?reason=', '/transactions/86?reason=%20%20']) {
         const { status, corpo } = await chamar('DELETE', caminho)
         expect(status).toBe(400)
-        expect(corpo).toEqual({ error: 'Informe o motivo (reason).' })
+        expect(corpo).toEqual({ error: 'Informe o motivo.' })
       }
       expect(db.transacoes.obter(86)).toBeDefined()
     })

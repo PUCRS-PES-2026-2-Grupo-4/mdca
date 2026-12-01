@@ -22,18 +22,18 @@ import (
 // frontend surfaces them (mock: validacao.ts and handlers/*.ts).
 const (
 	msgBodyInvalid     = "Corpo da requisição inválido."
-	msgDescriptionReq  = "description é obrigatória."
-	msgDescriptionLong = "description muito longa: máximo 200 caracteres."
-	msgTypeInvalid     = "type inválido. Use entrada, saida, planejado."
+	msgDescriptionReq  = "O campo Descrição é obrigatório."
+	msgDescriptionLong = "Descrição muito longa: máximo 200 caracteres."
+	msgTypeInvalid     = "Tipo inválido. Use entrada, saida, planejado."
 	msgCancelByRoute   = "Para cancelar, use POST /transactions/{id}/cancellation com o motivo."
-	msgStatusInvalid   = "status inválido. Use pago, pendente."
-	msgAmountInvalid   = "amount inválido. Use um decimal maior que zero, como \"1500.50\"."
-	msgDateInvalid     = "date inválida. Use yyyy-mm-dd."
-	msgFreqInvalid     = "recurrence.frequency inválida. Use mensal, quinzenal, semanal."
-	msgEndCountInvalid = "recurrence.end.value deve ser o número de ocorrências."
-	msgEndDateInvalid  = "recurrence.end.value deve ser uma data yyyy-mm-dd."
-	msgEndModeInvalid  = "recurrence.end.mode inválido. Use nunca, ocorrencias, data."
-	msgDeleteReasonReq = "Informe o motivo (reason)."
+	msgStatusInvalid   = "Status inválido. Use pago, pendente."
+	msgAmountInvalid   = "Valor inválido. Use um valor maior que zero, como 1500.50."
+	msgDateInvalid     = "Data inválida. Use aaaa-mm-dd."
+	msgFreqInvalid     = "Frequência inválida. Use mensal, quinzenal, semanal."
+	msgEndCountInvalid = "Informe um número de ocorrências maior que zero."
+	msgEndDateInvalid  = "Data final inválida. Use aaaa-mm-dd."
+	msgEndModeInvalid  = "Término da recorrência inválido. Use nunca, ocorrencias, data."
+	msgDeleteReasonReq = "Informe o motivo."
 	msgTxNotFound      = "Lançamento não encontrado."
 	msgTxCancelledEdit = "Lançamento cancelado não pode ser editado. Reative antes."
 	msgCancelAlready   = "Lançamento já está cancelado."
@@ -227,7 +227,7 @@ func (h *Handler) readInput(c *gin.Context) (input, bool) {
 func (h *Handler) readReference(c *gin.Context, fields map[string]json.RawMessage, name, label string) (int64, bool) {
 	id, found := idNumber(fields[name])
 	if !found {
-		writeBadRequest(c, name+" é obrigatório.")
+		writeBadRequest(c, "O campo "+label+" é obrigatório.")
 		return 0, false
 	}
 	exists, err := h.store.ExistsCategory(c.Request.Context(), id)
@@ -247,7 +247,7 @@ func (h *Handler) readReference(c *gin.Context, fields map[string]json.RawMessag
 func (h *Handler) readAccount(c *gin.Context, fields map[string]json.RawMessage, projectID int64) (int64, bool) {
 	id, found := idNumber(fields["accountId"])
 	if !found {
-		writeBadRequest(c, "accountId é obrigatório.")
+		writeBadRequest(c, "O campo Conta é obrigatório.")
 		return 0, false
 	}
 	accountProject, exists, err := h.store.AccountProject(c.Request.Context(), id)
@@ -274,7 +274,7 @@ func (h *Handler) readPartner(c *gin.Context, fields map[string]json.RawMessage)
 	}
 	id, found := idNumber(raw)
 	if !found {
-		writeBadRequest(c, "partnerId é obrigatório.")
+		writeBadRequest(c, "O campo Parceiro é obrigatório.")
 		return nil, false
 	}
 	exists, err := h.store.ExistsPartner(c.Request.Context(), id)
@@ -294,7 +294,7 @@ func (h *Handler) readPartner(c *gin.Context, fields map[string]json.RawMessage)
 func (h *Handler) readProject(c *gin.Context, fields map[string]json.RawMessage) (int64, bool) {
 	id, found := idNumber(fields["projectId"])
 	if !found {
-		writeBadRequest(c, "projectId é obrigatório.")
+		writeBadRequest(c, "O campo Projeto é obrigatório.")
 		return 0, false
 	}
 	exists, err := h.projects.Exists(c.Request.Context(), id)

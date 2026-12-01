@@ -74,7 +74,7 @@ describe('mock server: rotas de referência (contrato 1.5)', () => {
 
     it.each([
       ['nome em branco', { name: '   ' }, 400, 'o nome da categoria é obrigatório'],
-      ['kind inválido', { name: 'Transporte', kind: 'outro' }, 400, 'kind inválido. Use receita, despesa.'],
+      ['kind inválido', { name: 'Transporte', kind: 'outro' }, 400, 'Tipo inválido. Use receita, despesa.'],
       ['nome repetido', { name: 'Doações', kind: 'despesa' }, 409, 'já existe uma categoria com esse nome'],
     ])('recusa %s', async (_caso, corpo, status, mensagem) => {
       expect(await criar(corpo)).toEqual({ status, corpo: { error: mensagem } })

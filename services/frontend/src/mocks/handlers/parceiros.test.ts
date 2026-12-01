@@ -128,7 +128,7 @@ describe('mock server: tela de Parceiros (contrato 1.6)', () => {
       ['sem nome', {}, 400, 'o nome do parceiro é obrigatório'],
       ['nome em branco', { name: '   ' }, 400, 'o nome do parceiro é obrigatório'],
       ['nome repetido', { name: 'Parceiro A' }, 409, 'já existe um parceiro com esse nome'],
-      ['nome com 121 caracteres', { name: 'ç'.repeat(121) }, 400, 'name muito longo: máximo 120 caracteres.'],
+      ['nome com 121 caracteres', { name: 'ç'.repeat(121) }, 400, 'Nome muito longo: máximo 120 caracteres.'],
     ])('recusa %s', async (_caso, corpo, status, mensagem) => {
       expect(await chamar('POST', '/partners', corpo)).toEqual({ status, corpo: { error: mensagem } })
     })

@@ -418,32 +418,32 @@ func TestTransactionValidation(t *testing.T) {
 		want       int
 		contains   string
 	}{
-		{"missing fields", `{"accountId":1}`, http.StatusBadRequest, "description é obrigatória."},
+		{"missing fields", `{"accountId":1}`, http.StatusBadRequest, "O campo Descrição é obrigatório."},
 		{"empty body", ``, http.StatusBadRequest, msgBodyInvalid},
 		{"null body", `null`, http.StatusBadRequest, msgBodyInvalid},
 		{"malformed json", `{`, http.StatusBadRequest, msgBodyInvalid},
-		{"array body", `[1]`, http.StatusBadRequest, "description é obrigatória."},
-		{"blank description", with(`"Aluguel"`, `"   "`), http.StatusBadRequest, "description é obrigatória."},
-		{"invalid type", with(`"saida"`, `"receita"`), http.StatusBadRequest, "type inválido"},
+		{"array body", `[1]`, http.StatusBadRequest, "O campo Descrição é obrigatório."},
+		{"blank description", with(`"Aluguel"`, `"   "`), http.StatusBadRequest, "O campo Descrição é obrigatório."},
+		{"invalid type", with(`"saida"`, `"receita"`), http.StatusBadRequest, "Tipo inválido"},
 		{"cancelado on create", with(`"pendente"`, `"cancelado"`), http.StatusBadRequest, "use POST /transactions/{id}/cancellation"},
-		{"invalid status", with(`"pendente"`, `"aberto"`), http.StatusBadRequest, "status inválido"},
-		{"zero amount", with(`"1500.50"`, `"0.00"`), http.StatusBadRequest, "amount inválido"},
-		{"comma amount", with(`"1500.50"`, `"1.000,00"`), http.StatusBadRequest, "amount inválido"},
-		{"numeric amount", with(`"amount":"1500.50"`, `"amount":1000`), http.StatusBadRequest, "amount inválido"},
-		{"date format", with(`"2026-08-22"`, `"25/08/2026"`), http.StatusBadRequest, "date inválida"},
-		{"date calendar", with(`"2026-08-22"`, `"2026-13-40"`), http.StatusBadRequest, "date inválida"},
-		{"missing categoryId", with(`"categoryId":2`, `"categoryId":null`), http.StatusBadRequest, "categoryId é obrigatório."},
-		{"string projectId", with(`"projectId":1`, `"projectId":"1"`), http.StatusBadRequest, "projectId é obrigatório."},
+		{"invalid status", with(`"pendente"`, `"aberto"`), http.StatusBadRequest, "Status inválido"},
+		{"zero amount", with(`"1500.50"`, `"0.00"`), http.StatusBadRequest, "Valor inválido"},
+		{"comma amount", with(`"1500.50"`, `"1.000,00"`), http.StatusBadRequest, "Valor inválido"},
+		{"numeric amount", with(`"amount":"1500.50"`, `"amount":1000`), http.StatusBadRequest, "Valor inválido"},
+		{"date format", with(`"2026-08-22"`, `"25/08/2026"`), http.StatusBadRequest, "Data inválida"},
+		{"date calendar", with(`"2026-08-22"`, `"2026-13-40"`), http.StatusBadRequest, "Data inválida"},
+		{"missing categoryId", with(`"categoryId":2`, `"categoryId":null`), http.StatusBadRequest, "O campo Categoria é obrigatório."},
+		{"string projectId", with(`"projectId":1`, `"projectId":"1"`), http.StatusBadRequest, "O campo Projeto é obrigatório."},
 		{"unknown category", with(`"categoryId":2`, `"categoryId":99`), http.StatusUnprocessableEntity, "Categoria 99 não existe."},
 		{"unknown project", with(`"projectId":1`, `"projectId":99`), http.StatusUnprocessableEntity, "Projeto 99 não existe."},
 		{"unknown account", with(`"accountId":1`, `"accountId":99`), http.StatusUnprocessableEntity, "Conta 99 não existe."},
 		{"account from another project", with(`"projectId":1`, `"projectId":2`), http.StatusUnprocessableEntity, "Conta 1 não pertence ao projeto 2."},
 		{"unknown partner", with(`"accountId":1`, `"accountId":1,"partnerId":99`), http.StatusUnprocessableEntity, "Parceiro 99 não existe."},
-		{"string partner", with(`"accountId":1`, `"accountId":1,"partnerId":"1"`), http.StatusBadRequest, "partnerId é obrigatório."},
-		{"bad frequency", with(`"accountId":1`, `"accountId":1,"recurrence":{"frequency":"diaria","end":{"mode":"nunca"}}`), http.StatusBadRequest, "recurrence.frequency inválida"},
+		{"string partner", with(`"accountId":1`, `"accountId":1,"partnerId":"1"`), http.StatusBadRequest, "O campo Parceiro é obrigatório."},
+		{"bad frequency", with(`"accountId":1`, `"accountId":1,"recurrence":{"frequency":"diaria","end":{"mode":"nunca"}}`), http.StatusBadRequest, "Frequência inválida"},
 		{"occurrences without value", with(`"accountId":1`, `"accountId":1,"recurrence":{"frequency":"mensal","end":{"mode":"ocorrencias"}}`), http.StatusBadRequest, "número de ocorrências"},
-		{"bad end date", with(`"accountId":1`, `"accountId":1,"recurrence":{"frequency":"mensal","end":{"mode":"data","value":"amanhã"}}`), http.StatusBadRequest, "uma data yyyy-mm-dd"},
-		{"bad end mode", with(`"accountId":1`, `"accountId":1,"recurrence":{"frequency":"mensal","end":{"mode":"vezes"}}`), http.StatusBadRequest, "recurrence.end.mode inválido"},
+		{"bad end date", with(`"accountId":1`, `"accountId":1,"recurrence":{"frequency":"mensal","end":{"mode":"data","value":"amanhã"}}`), http.StatusBadRequest, "Data final inválida"},
+		{"bad end mode", with(`"accountId":1`, `"accountId":1,"recurrence":{"frequency":"mensal","end":{"mode":"vezes"}}`), http.StatusBadRequest, "Término da recorrência inválido"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -455,6 +455,21 @@ func TestTransactionValidation(t *testing.T) {
 				t.Fatalf("message %q does not contain %q", message, testCase.contains)
 			}
 		})
+	}
+}
+
+// The frontend shows the message as is ("Não foi possível salvar: ..."), so it
+// names the field the user sees, never the JSON path.
+func TestTransactionZeroOccurrencesMessage(t *testing.T) {
+	router := newTestRouter(newFakeStore(), newFakeProjects())
+	body := strings.Replace(validBody, `"accountId":1`, `"accountId":1,"recurrence":{"frequency":"mensal","end":{"mode":"ocorrencias","value":"0"}}`, 1)
+
+	rec := do(router, http.MethodPost, "/api/v1/transactions", body)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("got %d, want 400 (body %s)", rec.Code, rec.Body)
+	}
+	if message := decodeError(t, rec); message != "Informe um número de ocorrências maior que zero." {
+		t.Fatalf("message %q", message)
 	}
 }
 

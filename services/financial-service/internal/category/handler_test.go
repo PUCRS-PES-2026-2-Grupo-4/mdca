@@ -182,14 +182,14 @@ func TestCategoryKind(t *testing.T) {
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("post got %d, want 400 (body %s)", rec.Code, rec.Body)
 			}
-			if !strings.Contains(rec.Body.String(), "kind inválido. Use receita, despesa.") {
+			if !strings.Contains(rec.Body.String(), "Tipo inválido. Use receita, despesa.") {
 				t.Fatalf("post body %s", rec.Body)
 			}
 			rec = do(r, http.MethodPut, "/api/v1/categories/1", test.body)
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("put got %d, want 400 (body %s)", rec.Code, rec.Body)
 			}
-			if !strings.Contains(rec.Body.String(), "kind inválido. Use receita, despesa.") {
+			if !strings.Contains(rec.Body.String(), "Tipo inválido. Use receita, despesa.") {
 				t.Fatalf("put body %s", rec.Body)
 			}
 		})
