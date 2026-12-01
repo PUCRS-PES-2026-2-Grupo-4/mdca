@@ -19,7 +19,7 @@ const docTemplate = `{
     "paths": {
         "/api/v1/login": {
             "post": {
-                "description": "Validates the credentials and returns a JWT access token plus a refresh token. A new refresh token is issued on every login.",
+                "description": "Validates the credentials and returns a JWT access token plus a refresh token. A new refresh token is issued on every login. Only users with status \"active\" may log in: an inactive or banned user with the right password gets 401 \"Usuário inativo ou bloqueado.\".",
                 "consumes": [
                     "application/json"
                 ],
@@ -55,7 +55,7 @@ const docTemplate = `{
                         }
                     },
                     "401": {
-                        "description": "Invalid credentials",
+                        "description": "Invalid credentials, or user inactive or banned",
                         "schema": {
                             "$ref": "#/definitions/auth.ErrorResponse"
                         }
@@ -330,7 +330,7 @@ const docTemplate = `{
         },
         "/api/v1/refresh": {
             "post": {
-                "description": "Issues a new access token when the provided refresh token is valid and still matches the one stored for the user.",
+                "description": "Issues a new access token when the provided refresh token is valid and still matches the one stored for the user. If the user is no longer \"active\" (inactive or banned), the stored refresh token is revoked and the call returns 401 \"Usuário inativo ou bloqueado.\", which ends the session.",
                 "consumes": [
                     "application/json"
                 ],
@@ -366,7 +366,7 @@ const docTemplate = `{
                         }
                     },
                     "401": {
-                        "description": "Invalid or expired refresh token",
+                        "description": "Invalid or expired refresh token, or user inactive or banned",
                         "schema": {
                             "$ref": "#/definitions/auth.ErrorResponse"
                         }

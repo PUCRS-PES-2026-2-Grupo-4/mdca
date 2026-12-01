@@ -71,14 +71,22 @@ Todo erro vem no formato `{ "error": "mensagem" }`. O cliente HTTP já converte 
 
 | Rota | Método | Corpo | Sucesso | Erros |
 | --- | --- | --- | --- | --- |
-| `/login` | POST | `{ email, password }` | 200 `{ access_token, refresh_token }` | 400 corpo inválido, 401 `"Credenciais inválidas."` |
-| `/refresh` | POST | `{ refresh_token }` | 200 `{ access_token }` | 400, 401 refresh inválido/expirado |
+| `/login` | POST | `{ email, password }` | 200 `{ access_token, refresh_token }` | 400 corpo inválido, 401 `"Credenciais inválidas."`, 401 `"Usuário inativo ou bloqueado."` |
+| `/refresh` | POST | `{ refresh_token }` | 200 `{ access_token }` | 400, 401 refresh inválido/expirado, 401 `"Usuário inativo ou bloqueado."` (revoga o refresh) |
 | `/logout` | POST | `{ refresh_token }` | 200 `{ message }` | 400, 401 |
 | `/register` | POST | `{ username, email, password, role? }` | 201 `{ message, access_token, refresh_token, user }` | 400, 409 e-mail/usuário já existe |
 | `/me` | GET | — (header `Authorization: Bearer`) | 200 `{ id, username, email, roles: string[], status, created_at, updated_at }` | 401 token ausente/inválido/expirado |
 | `/users` | GET | query `limit`, `offset` | 200 `{ users, total, limit, offset }` | 401, 403 (só `admin`) |
 
 Roles são strings: `finance`, `management`, `admin` (vêm de `/me`, não do JWT).
+
+Só usuário com `status` `active` entra e renova a sessão. Para `inactive` ou `banned`, o login
+responde 401 `"Usuário inativo ou bloqueado."` (só com a senha certa; com a errada continua
+`"Credenciais inválidas."`) e o refresh responde o mesmo 401 e revoga o refresh token. Assim, quem
+é desativado com a sessão aberta sai no próximo refresh (até 15 min, a validade do access). O
+`/me` continua respondendo 200 com o `status`. A tela de login troca esse 401 por "Seu usuário
+está inativo ou bloqueado. Procure um administrador." e mostra "Credenciais inválidas." nos
+demais 400/401 (`src/pages/login/mensagem-de-falha.ts`).
 
 Recuperação de senha (`/password-reset/*`) e configurações de SMTP (`/settings/smtp`): veja a
 seção 8.
@@ -190,7 +198,9 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
 }
 ```
 
-401 no login = e-mail/senha errados → mostre `erro.message` (`"Credenciais inválidas."`).
+401 no login = e-mail/senha errados (`"Credenciais inválidas."`) ou, com a senha certa, usuário
+inativo/banido (`"Usuário inativo ou bloqueado."`). A tela atual traduz os dois com
+`mensagemDeFalhaNoLogin` (`src/pages/login/mensagem-de-falha.ts`; veja a seção 6).
 
 ### 4.3 Renovar o access token — `src/api/services/auth/renovar.ts`
 
@@ -468,7 +478,9 @@ No botão "Sair": `await sair(); navigate({ to: '/login' })`.
 | Status | Quando | O que fazer |
 | --- | --- | --- |
 | 400 | Corpo malformado | Bug do front. Em dev, olhe a resposta no console do Vite. |
-| 401 | Credenciais erradas no login | Mostre `erro.message` no formulário. |
+| 401 | Credenciais erradas no login | Mostre "Credenciais inválidas." no formulário (também para 400). |
+| 401 | Usuário inativo/banido no login (`"Usuário inativo ou bloqueado."`, só com a senha certa) | Mostre "Seu usuário está inativo ou bloqueado. Procure um administrador." (`mensagemDeFalhaNoLogin`). |
+| 401 | Usuário desativado/banido no refresh | O refresh falha e o cliente encerra a sessão (seção 4.4). |
 | 401 | Token expirado em outra rota | O cliente renova e repete sozinho (seção 4.4). Se falhar, o usuário cai em `/login`. |
 | 403 | Role insuficiente | Use `/me` para esconder o item de menu antes. Mostre mensagem de "acesso negado". |
 | 409 | E-mail/usuário já existe (register) | Mostre `erro.message`. |

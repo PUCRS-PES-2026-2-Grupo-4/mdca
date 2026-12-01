@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CODIGO_DO_MOCK, resolverDesafio, type DesafioAltcha } from '../recuperacao-de-senha.ts'
 import { servidor } from '../node.ts'
-import { criarToken, lerToken, SENHA_DO_MOCK, tokenValido } from '../usuarios.ts'
+import { criarToken, lerToken, MENSAGEM_USUARIO_INATIVO, SENHA_DO_MOCK, tokenValido } from '../usuarios.ts'
 import { exigirToken } from './exigir-token.ts'
 
 const AUTH = 'http://localhost/api/auth'
@@ -55,6 +55,36 @@ describe('mock do auth-service', () => {
 
     expect((await post('/logout', { refresh_token: tokens.refresh_token })).status).toBe(200)
     expect((await post('/refresh', { refresh_token: tokens.refresh_token })).status).toBe(401)
+  })
+
+  it('login de usuário inativo ou banido responde 401, sem revelar o status com a senha errada', async () => {
+    for (const email of ['inativo@mdca.org', 'banido@mdca.org']) {
+      const resposta = await post('/login', { email, password: SENHA_DO_MOCK })
+      expect(resposta.status).toBe(401)
+      expect(await resposta.json()).toEqual({ error: MENSAGEM_USUARIO_INATIVO })
+
+      const senhaErrada = await post('/login', { email, password: 'errada' })
+      expect(await senhaErrada.json()).toEqual({ error: 'Credenciais inválidas.' })
+    }
+  })
+
+  it('refresh de usuário inativo ou banido responde 401 e revoga o refresh token', async () => {
+    for (const id of [4, 5]) {
+      const refreshToken = criarToken(id, 'refresh')
+
+      const resposta = await post('/refresh', { refresh_token: refreshToken })
+      expect(resposta.status).toBe(401)
+      expect(await resposta.json()).toEqual({ error: MENSAGEM_USUARIO_INATIVO })
+      expect(tokenValido(refreshToken, 'refresh')).toBeNull()
+    }
+  })
+
+  it('me continua informando o status do usuário inativo', async () => {
+    const access = criarToken(4, 'access')
+
+    const resposta = await fetch(`${AUTH}/me`, { headers: { Authorization: `Bearer ${access}` } })
+    expect(resposta.status).toBe(200)
+    expect(await resposta.json()).toMatchObject({ id: 4, status: 'inactive' })
   })
 
   it('rota de auth que o mock não cobre responde 501', async () => {

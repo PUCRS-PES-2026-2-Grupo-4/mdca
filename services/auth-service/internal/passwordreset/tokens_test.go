@@ -72,6 +72,15 @@ func (f *fakeUsers) ClearRefreshToken(_ context.Context, id int64) error {
 	return nil
 }
 
+func (f *fakeUsers) RevokeRefreshToken(_ context.Context, id int64, token string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if u, ok := f.byID[id]; ok && u.RefreshToken != nil && *u.RefreshToken == token {
+		u.RefreshToken = nil
+	}
+	return nil
+}
+
 func (f *fakeUsers) AddRole(context.Context, int64, string) (*user.User, error) { return nil, nil }
 
 func (f *fakeUsers) SetStatus(context.Context, int64, string) (*user.User, error) { return nil, nil }

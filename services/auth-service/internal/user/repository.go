@@ -21,13 +21,18 @@ type Repository interface {
 	// methods below: a whole-row write from a stale copy undoes concurrent
 	// changes (e.g. a ban or a cleared refresh token).
 	Update(ctx context.Context, u *User) error
-	// StoreRefreshToken sets the refresh token only while the password hash
-	// is still passwordHash (the one the caller checked the password
-	// against). It reports false when no row matched, i.e. the password
-	// changed in the meantime or the user is gone.
+	// StoreRefreshToken sets the refresh token only while the user is still
+	// active and the password hash is still passwordHash (the one the caller
+	// checked the password against). It reports false when no row matched:
+	// the user was deactivated or banned meanwhile, the password changed, or
+	// the user is gone. Only refresh_token and updated_at are written.
 	StoreRefreshToken(ctx context.Context, id int64, passwordHash, token string) (bool, error)
 	// ClearRefreshToken ends the user's session.
 	ClearRefreshToken(ctx context.Context, id int64) error
+	// RevokeRefreshToken clears the refresh token only while it is still
+	// token, so a newer session (a later login) is left untouched. Only
+	// refresh_token and updated_at are written.
+	RevokeRefreshToken(ctx context.Context, id int64, token string) error
 	// SetPassword sets a new password hash and clears the refresh token, for active
 	// users only, through db (which may be a transaction). It reports false
 	// when no active user with that id exists.
@@ -128,6 +133,7 @@ func (r *repository) StoreRefreshToken(ctx context.Context, id int64, passwordHa
 		Set("updated_at = ?", time.Now()).
 		Where("id = ?", id).
 		Where("password_hash = ?", passwordHash).
+		Where("status = ?", StatusActive).
 		Exec(ctx)
 	return affected(res, err)
 }
@@ -138,6 +144,17 @@ func (r *repository) ClearRefreshToken(ctx context.Context, id int64) error {
 		Set("refresh_token = NULL").
 		Set("updated_at = ?", time.Now()).
 		Where("id = ?", id).
+		Exec(ctx)
+	return err
+}
+
+func (r *repository) RevokeRefreshToken(ctx context.Context, id int64, token string) error {
+	_, err := r.db.NewUpdate().
+		Model((*User)(nil)).
+		Set("refresh_token = NULL").
+		Set("updated_at = ?", time.Now()).
+		Where("id = ?", id).
+		Where("refresh_token = ?", token).
 		Exec(ctx)
 	return err
 }

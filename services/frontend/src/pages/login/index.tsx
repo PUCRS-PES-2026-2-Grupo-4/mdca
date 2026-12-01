@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link, useRouter } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { ApiError, mensagemDeErro } from '../../api/client/index.ts'
 import { entrar } from '../../api/services/auth/entrar.ts'
 import { modulosPermitidos, moduloDoCaminho } from '../../api/services/auth/modulos.ts'
 import { usuarioQueryOptions } from '../../api/services/auth/obter-usuario.ts'
@@ -14,6 +13,7 @@ import MoneyIcon from '../../components/icons/money-icon/index.tsx'
 import TextField from '../../components/inputs/text-field/index.tsx'
 import AuthLayout from '../../components/layout/auth-layout/index.tsx'
 import { INICIO_DO_MODULO } from '../exigir-sessao.ts'
+import { mensagemDeFalhaNoLogin } from './mensagem-de-falha.ts'
 import './styles.css'
 
 const rota = getRouteApi('/login')
@@ -58,13 +58,7 @@ function Login() {
     },
     onError: (falha) => {
       if (falha instanceof SemAcessoAoModulo) return setErro(falha.message)
-      // O auth-service responde 400 quando o e-mail não tem formato válido: para quem digita, dá no mesmo.
-      if (falha instanceof ApiError && (falha.status === 400 || falha.status === 401)) {
-        return setErro('Credenciais inválidas.')
-      }
-      // 5xx no login é o auth-service (ou o proxy até ele) fora do ar.
-      if (falha instanceof ApiError && falha.status >= 500) return setErro('Não foi possível falar com o servidor.')
-      setErro(mensagemDeErro(falha))
+      setErro(mensagemDeFalhaNoLogin(falha))
     },
   })
 

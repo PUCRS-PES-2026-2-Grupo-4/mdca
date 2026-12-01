@@ -18,6 +18,7 @@ import {
   buscarUsuarioPorId,
   definirSenha,
   criarToken,
+  MENSAGEM_USUARIO_INATIVO,
   revogarRefreshToken,
   tokenDoCabecalho,
   tokenValido,
@@ -67,6 +68,8 @@ const login = http.post(rotaDeAuth('/login'), async ({ request }) => {
 
   const usuario = buscarUsuarioPorCredenciais(email, senha)
   if (!usuario) return erro(401, 'Credenciais inválidas.')
+  // Como no auth-service: só depois de conferir a senha, para não revelar o status a quem não a sabe.
+  if (usuario.status !== 'active') return erro(401, MENSAGEM_USUARIO_INATIVO)
 
   return HttpResponse.json({
     access_token: criarToken(usuario.id, 'access'),
@@ -85,6 +88,11 @@ const refresh = http.post(rotaDeAuth('/refresh'), async ({ request }) => {
   const conteudo = tokenValido(refreshToken, 'refresh')
   const usuario = conteudo && buscarUsuarioPorId(Number(conteudo.sub))
   if (!usuario) return erro(401, 'Token de refresh inválido.')
+  // Desativado ou banido depois do login: o refresh token é revogado e a sessão acaba aqui.
+  if (usuario.status !== 'active') {
+    revogarRefreshToken(refreshToken)
+    return erro(401, MENSAGEM_USUARIO_INATIVO)
+  }
 
   return HttpResponse.json({ access_token: criarToken(usuario.id, 'access') })
 })

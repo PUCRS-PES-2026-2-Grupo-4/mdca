@@ -85,14 +85,14 @@ func (h *Handler) register(c *gin.Context) {
 
 // login godoc
 // @Summary		Authenticate and obtain a token pair
-// @Description	Validates the credentials and returns a JWT access token plus a refresh token. A new refresh token is issued on every login.
+// @Description	Validates the credentials and returns a JWT access token plus a refresh token. A new refresh token is issued on every login. Only users with status "active" may log in: an inactive or banned user with the right password gets 401 "Usuário inativo ou bloqueado.".
 // @Tags			auth
 // @Accept			json
 // @Produce		json
 // @Param			payload	body		LoginRequest	true	"Credentials"
 // @Success		200		{object}	TokenPair
 // @Failure		400		{object}	ErrorResponse	"Missing email or password"
-// @Failure		401		{object}	ErrorResponse	"Invalid credentials"
+// @Failure		401		{object}	ErrorResponse	"Invalid credentials, or user inactive or banned"
 // @Failure		500		{object}	ErrorResponse
 // @Router			/api/v1/login [post]
 func (h *Handler) login(c *gin.Context) {
@@ -136,14 +136,14 @@ func (h *Handler) logout(c *gin.Context) {
 
 // refresh godoc
 // @Summary		Exchange a refresh token for a new access token
-// @Description	Issues a new access token when the provided refresh token is valid and still matches the one stored for the user.
+// @Description	Issues a new access token when the provided refresh token is valid and still matches the one stored for the user. If the user is no longer "active" (inactive or banned), the stored refresh token is revoked and the call returns 401 "Usuário inativo ou bloqueado.", which ends the session.
 // @Tags			auth
 // @Accept			json
 // @Produce		json
 // @Param			payload	body		TokenRequest	true	"Refresh token"
 // @Success		200		{object}	AccessTokenResponse
 // @Failure		400		{object}	ErrorResponse	"Missing refresh token"
-// @Failure		401		{object}	ErrorResponse	"Invalid or expired refresh token"
+// @Failure		401		{object}	ErrorResponse	"Invalid or expired refresh token, or user inactive or banned"
 // @Failure		500		{object}	ErrorResponse
 // @Router			/api/v1/refresh [post]
 func (h *Handler) refresh(c *gin.Context) {

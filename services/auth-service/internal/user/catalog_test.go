@@ -34,3 +34,14 @@ func TestValidStatuses(t *testing.T) {
 		t.Error("expected nope to be an invalid status")
 	}
 }
+
+func TestIsActive(t *testing.T) {
+	if !(&User{Status: StatusActive}).IsActive() {
+		t.Error("expected active user to be active")
+	}
+	for _, status := range []string{"inactive", "banned", "", "ACTIVE"} {
+		if (&User{Status: status}).IsActive() {
+			t.Errorf("expected status %q to be refused", status)
+		}
+	}
+}
