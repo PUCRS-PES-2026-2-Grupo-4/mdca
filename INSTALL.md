@@ -4,7 +4,7 @@ Três formas de rodar o MDCA:
 
 | Ambiente | Front | Back | Banco | Anexos |
 |---|---|---|---|---|
-| [Local](#1-ambiente-local) | `vite preview` (Docker) | Docker Compose | Postgres no Compose | RustFS no Compose |
+| [Local (desenvolvimento)](#1-ambiente-local-de-desenvolvimento) | `vite preview` (Docker) | Docker Compose | Postgres no Compose | RustFS no Compose |
 | [Servidor único](#2-produção-em-servidor-único) | `vite preview` atrás do Caddy | Docker Compose | Postgres no Compose | RustFS no Compose |
 | [Nuvem](#3-produção-em-nuvem-cloudflare--cloud-run--neon) | Cloudflare Pages + Pages Function | Google Cloud Run (imagens no Artifact Registry) | Neon, um banco por serviço | Cloudflare R2 (ou outro S3) |
 
@@ -19,9 +19,14 @@ O front chama `/api/auth/*`, `/api/gestao/*` e `/api/financeiro/*`. Um proxy rep
 
 ---
 
-## 1. Ambiente local
+## 1. Ambiente local de desenvolvimento
+
+Para desenvolver e testar na própria máquina. Não use em produção: as senhas e segredos são os padrões públicos do `docker-compose.yml`.
 
 Requisitos: Docker com Compose v2, `make`, Git. Para desenvolver fora do Docker: Node 24, Go 1.26, Python 3.11 + `uv`.
+
+- Docker: [instalação](https://docs.docker.com/get-started/get-docker/) (Docker Desktop no Windows e no macOS, Docker Engine no Linux). No Linux, o Compose v2 é um [plugin à parte](https://docs.docker.com/compose/install/linux/); o Docker Desktop já o inclui.
+- `make` e Git no Debian e no Ubuntu: `sudo apt install make git`. Git em outros sistemas: [downloads](https://git-scm.com/downloads).
 
 ```bash
 git clone <url-do-repo> mdca && cd mdca
@@ -67,10 +72,12 @@ O ambiente local não precisa de arquivo de variáveis: os padrões ficam em `do
 
 ### 2.1 Requisitos
 
-- Linux com Docker Engine e Compose **≥ 2.24.4** (necessário para `!reset`), `make` e Git. Mínimo sugerido: 2 vCPU, 4 GB RAM.
-- Docker habilitado no boot: `sudo systemctl enable --now docker`. Algumas distros não habilitam na instalação; sem isso, a stack não volta após reboot.
+- Linux com Docker Engine e Compose **≥ 2.24.4** (necessário para [`!reset`](https://docs.docker.com/reference/compose-file/merge/)), `make` e Git. Mínimo sugerido: 2 vCPU, 4 GB RAM.
+  - Docker Engine e Compose: [repositório oficial do Docker](https://docs.docker.com/engine/install/); o comando de instalação já inclui o plugin do Compose. Os pacotes da distro podem trazer um Compose antigo (Debian 12: v1, 1.29.2).
+  - `make` e Git no Debian e no Ubuntu: `sudo apt install make git`.
+- Docker habilitado no boot: `sudo systemctl enable --now docker` ([pós-instalação](https://docs.docker.com/engine/install/linux-postinstall/)). Algumas distros não habilitam na instalação; sem isso, a stack não volta após reboot.
 - Dois domínios apontando (registro A/AAAA) para o servidor: um para a aplicação (`app.exemplo.org`) e um para os anexos (`arquivos.exemplo.org`).
-- Caminho padrão (`CADDY_TLS=acme`): **IP público**, com as portas 80 e 443 abertas para a internet. Nenhuma outra porta precisa ficar aberta. Com IP de tailnet, LAN ou VPN, veja a [seção 2.3](#23-certificado-https).
+- Caminho padrão (`CADDY_TLS=acme`): **IP público**, com as portas 80 e 443 abertas para a internet. Nenhuma outra porta precisa ficar aberta. Com IP de LAN ou VPN, veja a [seção 2.3](#23-certificado-https).
 
 ### 2.2 Instalar
 
@@ -90,10 +97,10 @@ Na primeira subida, o Caddy emite os certificados. Para isso, o DNS já precisa 
 | `CADDY_TLS` | IP do servidor | Certificado |
 |---|---|---|
 | `acme` (padrão) | Público, 80/443 abertas | Let's Encrypt via HTTP-01/TLS-ALPN-01 |
-| `cloudflare` | Não público (tailnet, LAN, VPN), DNS na Cloudflare | Let's Encrypt via DNS-01, válido sem expor portas |
+| `cloudflare` | Não público (LAN, VPN), DNS na Cloudflare | Let's Encrypt via DNS-01, válido sem expor portas |
 | `internal` | Não público, sem API de DNS, ou só teste | CA própria do Caddy; o navegador avisa até confiar no root |
 
-Com IP privado (RFC 1918) ou de CGNAT (`100.64.0.0/10`, faixa do Tailscale), a Let's Encrypt recusa o modo `acme` antes de tentar conectar: `no valid A records found for <domínio>`.
+Com IP privado (RFC 1918) ou de CGNAT (`100.64.0.0/10`), a Let's Encrypt recusa o modo `acme` antes de tentar conectar: `no valid A records found for <domínio>`.
 
 <details>
 <summary><b>A — IP público (<code>CADDY_TLS=acme</code>)</b></summary>
@@ -108,11 +115,11 @@ Com IP privado (RFC 1918) ou de CGNAT (`100.64.0.0/10`, faixa do Tailscale), a L
 <summary><b>B — IP não público com DNS na Cloudflare (<code>CADDY_TLS=cloudflare</code>)</b></summary>
 
 1. **Cloudflare → My Profile → API Tokens → Create Token → Custom token**: permissão *Zone → DNS → Edit*, com *Zone Resources* restrito à zona do domínio.
-2. Deixe os registros dos dois domínios como **DNS only** (nuvem cinza). O proxy da Cloudflare não alcança IP de tailnet ou LAN.
+2. Deixe os registros dos dois domínios como **DNS only** (nuvem cinza). O proxy da Cloudflare não alcança IP de LAN ou VPN.
 3. Em `prod/.env`: `CADDY_TLS=cloudflare` e `CLOUDFLARE_API_TOKEN=<token>`.
 4. `make up:prod`. O comando inclui `prod/docker-compose.caddy-cloudflare.yml` e faz o build do Caddy 2.11.9 com `caddy-dns/cloudflare` v0.2.4. O primeiro build leva alguns minutos e precisa de internet.
 
-- O Caddy confere o registro TXT do desafio em `1.1.1.1`, porque o resolver local (ex.: MagicDNS do Tailscale, `100.100.100.100`) pode não enxergar o registro.
+- O Caddy confere o registro TXT do desafio em `1.1.1.1`, porque o resolver local (ex.: o DNS de uma VPN) pode não enxergar o registro.
 - Não validado com certificado real: a validação deste guia não teve um token da Cloudflare. O build da imagem e a configuração gerada (desafio DNS nos dois domínios) foram conferidos.
 - Servidor numa VM atrás de outro host: veja a nota de rede abaixo.
 
@@ -135,13 +142,13 @@ Com IP privado (RFC 1918) ou de CGNAT (`100.64.0.0/10`, faixa do Tailscale), a L
 </details>
 
 <details>
-<summary><b>Nota de rede (B e C) — servidor numa VM atrás de um host na tailnet</b></summary>
+<summary><b>Nota de rede (B e C) — servidor numa VM atrás de outro host</b></summary>
 
-Topologia: o DNS aponta para o IP de tailnet do host. O host repassa 80/443 para a VM, que fica na rede NAT do libvirt e não roda Tailscale. No host, com `socat` instalado:
+Topologia: o DNS aponta para o IP do host na LAN ou VPN. O host repassa 80/443 para a VM, que fica na rede NAT do libvirt. No host, com `socat` instalado:
 
 ```bash
-sudo systemd-run --unit=mdca-socat-80  socat TCP-LISTEN:80,bind=<IP_TAILNET_HOST>,fork,reuseaddr  TCP:<IP_VM>:80
-sudo systemd-run --unit=mdca-socat-443 socat TCP-LISTEN:443,bind=<IP_TAILNET_HOST>,fork,reuseaddr TCP:<IP_VM>:443
+sudo systemd-run --unit=mdca-socat-80  socat TCP-LISTEN:80,bind=<IP_HOST>,fork,reuseaddr  TCP:<IP_VM>:80
+sudo systemd-run --unit=mdca-socat-443 socat TCP-LISTEN:443,bind=<IP_HOST>,fork,reuseaddr TCP:<IP_VM>:443
 ```
 
 - As unidades são transitórias: somem no reboot do host. Para persistir, use unit files ou DNAT com nftables. O DNAT conflita com as regras do libvirt para a rede NAT.
@@ -244,7 +251,7 @@ Outro provedor compatível com S3 também serve, por exemplo GCS com chaves HMAC
 
 ### 3.4 Google Cloud (Cloud Run + Artifact Registry)
 
-Com o [gcloud CLI](https://cloud.google.com/sdk/docs/install) instalado:
+Com o [gcloud CLI](https://docs.cloud.google.com/sdk/docs/install-sdk) instalado:
 
 ```bash
 PROJECT=mdca-prod            # ID do projeto (único no GCP)
@@ -278,7 +285,7 @@ Os serviços sobem públicos (`--allow-unauthenticated`), porque a aplicação f
 
 ### 3.5 Cloudflare Pages (front)
 
-1. Crie o projeto, com produção na `main`:
+1. Crie o projeto, com produção na `main` ([Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/)):
    ```bash
    npx wrangler login
    npx wrangler pages project create mdca --production-branch main
@@ -313,7 +320,7 @@ O build do front não precisa de variável. `services/frontend/.env.production` 
 
 Se a organização não aceitar fine-grained tokens, um admin precisa liberar em *Settings → Personal access tokens*. Sem esse secret, o workflow usa o `GITHUB_TOKEN`, e o PR de release continua sem checks.
 
-Cadastre tudo em **Settings → Secrets and variables → Actions**, ou pelo `gh`:
+Cadastre tudo em **Settings → Secrets and variables → Actions**, ou pelo [`gh`](https://cli.github.com/):
 
 ```bash
 gh secret set AUTH_DATABASE_URL          # cola o valor quando pedir
@@ -416,7 +423,7 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 | `wrangler pages deploy`: projeto não encontrado | Projeto do Pages não criado | Etapa 3.5, passo 1 |
 | PR de release sem checks | Secret `RELEASE_PLEASE_TOKEN` ausente | Etapa 3.6 |
 | `make up:prod`: `required variable ... is missing a value` | Campo vazio em `prod/.env` | Preencha o campo indicado |
-| Log do Caddy: `no valid A records found for <domínio>` | `CADDY_TLS=acme` com IP de tailnet, LAN ou privado | `CADDY_TLS=cloudflare` ou `internal` (seção 2.3) |
+| Log do Caddy: `no valid A records found for <domínio>` | `CADDY_TLS=acme` com IP de LAN, VPN ou privado | `CADDY_TLS=cloudflare` ou `internal` (seção 2.3) |
 | Servidor único: 443 com `tlsv1 alert internal error`, 80 só responde `308` | O Caddy não obteve certificado | `docker compose ... logs caddy`; seção 2.3 |
 | Log do Caddy: `module not registered: dns.providers.cloudflare` | Compose rodado sem `prod/docker-compose.caddy-cloudflare.yml` | Suba com `make up:prod`; defina `$PROD` de novo (seção 2.4) |
 | `CADDY_TLS=internal`: download de anexo falha | Aviso do certificado não aceito em `FILES_DOMAIN` | Instale o root da CA ou abra `https://<FILES_DOMAIN>/` uma vez |
