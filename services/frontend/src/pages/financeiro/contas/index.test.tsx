@@ -61,6 +61,11 @@ describe('Contas', () => {
 
     await usuario.selectOptions(screen.getByLabelText('Projeto'), 'Saúde em Movimento')
     expect(screen.getByText('Nenhuma conta neste projeto.')).toBeTruthy()
+
+    // Dá para tirar o filtro sem sair da tela.
+    await usuario.selectOptions(screen.getByLabelText('Projeto'), 'Todos os projetos')
+    expect(screen.getByText('Caixa físico')).toBeTruthy()
+    expect(screen.getByText('Poupança — Caixa')).toBeTruthy()
   })
 
   it('se um projeto falha ao carregar, mostra as contas dos outros e tenta de novo só o que falhou', async () => {

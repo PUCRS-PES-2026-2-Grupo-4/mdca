@@ -25,6 +25,9 @@ import { FormularioConta } from './formulario-conta.tsx'
 
 type LinhaDeConta = Conta & { projeto: string }
 
+/** Valor do filtro sem projeto escolhido. */
+const TODOS_OS_PROJETOS = ''
+
 const iniciais = (nome: string) => nome.trim().slice(0, 2).toUpperCase()
 
 const porProjetoENome = (a: LinhaDeConta, b: LinhaDeConta) =>
@@ -33,7 +36,7 @@ const porProjetoENome = (a: LinhaDeConta, b: LinhaDeConta) =>
 export default function FinanceiroContas() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
-  const [filtro, setFiltro] = useState('')
+  const [filtro, setFiltro] = useState(TODOS_OS_PROJETOS)
   const [criando, setCriando] = useState(false)
   // Cada abertura da criação remonta o formulário: ele não volta com o que foi digitado antes.
   const [aberturasDaCriacao, setAberturasDaCriacao] = useState(0)
@@ -52,7 +55,8 @@ export default function FinanceiroContas() {
     .flatMap((query) => query.data ?? [])
     .map((conta) => ({ ...conta, projeto: nomeDoProjeto.get(conta.projetoId) ?? '—' }))
     .sort(porProjetoENome)
-  const linhas = filtro ? todas.filter((conta) => String(conta.projetoId) === filtro) : todas
+  const filtrando = filtro !== TODOS_OS_PROJETOS
+  const linhas = filtrando ? todas.filter((conta) => String(conta.projetoId) === filtro) : todas
 
   // Um projeto que falhou não esconde os outros: as contas que vieram aparecem, com um aviso.
   const falhas = contasQueries.flatMap((query, indice) =>
@@ -182,8 +186,12 @@ export default function FinanceiroContas() {
                   label="Projeto"
                   name="filtroProjeto"
                   size="sm"
-                  placeholder="Todos os projetos"
-                  options={(projetos ?? []).map((projeto) => ({ value: String(projeto.id), label: projeto.nome }))}
+                  // Opção de verdade, e não placeholder: o placeholder do Select fica desabilitado
+                  // e não daria para voltar a ver todos depois de filtrar.
+                  options={[
+                    { value: TODOS_OS_PROJETOS, label: 'Todos os projetos' },
+                    ...(projetos ?? []).map((projeto) => ({ value: String(projeto.id), label: projeto.nome })),
+                  ]}
                   value={filtro}
                   onChange={(evento) => setFiltro(evento.target.value)}
                 />
@@ -224,7 +232,7 @@ export default function FinanceiroContas() {
                 loading={carregando}
                 getRowId={(conta) => conta.id}
                 emptyMessage={
-                  filtro
+                  filtrando
                     ? 'Nenhuma conta neste projeto.'
                     : 'Nenhuma conta cadastrada. Cadastre uma para poder registrar lançamentos.'
                 }
@@ -241,7 +249,7 @@ export default function FinanceiroContas() {
           <FormularioConta
             key={aberturasDaCriacao}
             projetos={projetos}
-            projetoSugerido={filtro ? Number(filtro) : undefined}
+            projetoSugerido={filtrando ? Number(filtro) : undefined}
             salvando={criar.isPending}
             erro={criar.error ? mensagemDeErroDaConta(criar.error, 'salvar') : undefined}
             onSalvar={(dados) => criar.mutate(dados)}
