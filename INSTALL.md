@@ -6,7 +6,7 @@ Três formas de rodar o MDCA:
 |---|---|---|---|---|
 | [Local (desenvolvimento)](#1-ambiente-local-de-desenvolvimento) | `vite preview` (Docker) | Docker Compose | Postgres no Compose | RustFS no Compose |
 | [Servidor único](#2-produção-em-servidor-único) | `vite preview` atrás do Caddy | Docker Compose | Postgres no Compose | RustFS no Compose |
-| [Nuvem](#3-produção-em-nuvem-cloudflare--cloud-run--neon) | Cloudflare Pages + Pages Function | Google Cloud Run (imagens no Artifact Registry) | Neon, um banco por serviço | Cloudflare R2 (ou outro S3) |
+| [Nuvem](#3-produção-em-nuvem-vercel--cloud-run--neon) | Vercel (estáticos + rewrites `/api`) | Google Cloud Run (imagens no Artifact Registry) | Neon, um banco por serviço | Cloudflare R2 (ou outro S3) |
 
 | Serviço | Porta | Stack | Comando de migração |
 |---|---|---|---|
@@ -15,7 +15,7 @@ Três formas de rodar o MDCA:
 | `financial-service` | 8080 | Go | `/app/financial-migrate up` |
 | `frontend` | 3000 | React/Vite | — |
 
-O front chama `/api/auth/*`, `/api/gestao/*` e `/api/financeiro/*`. Um proxy repassa cada prefixo ao serviço certo: o Vite no Compose, a Pages Function (`services/frontend/functions/api/[[path]].ts`) na nuvem.
+O front chama `/api/auth/*`, `/api/gestao/*` e `/api/financeiro/*`. Um proxy repassa cada prefixo ao serviço certo: o Vite no Compose, as rewrites da Vercel (`services/frontend/vercel.json`) na nuvem.
 
 ---
 
@@ -183,14 +183,15 @@ Os links de anexo saem como `http://<FILES_DOMAIN>/...`, porque o storage intern
 
 ---
 
-## 3. Produção em nuvem (Cloudflare + Cloud Run + Neon)
+## 3. Produção em nuvem (Vercel + Cloud Run + Neon)
 
 Fluxo automático depois da configuração:
 
 ```mermaid
 flowchart LR
   REL[merge do PR de release] --> RP[CI/CD: release-please]
-  RP -->|release do front| PAGES[deploy-frontend → Cloudflare Pages]
+  RP -->|release do front| VERCEL[deploy-frontend → Vercel]
+  DEP -.->|URLs dos serviços| VERCEL
   RP -->|release de algum serviço do back| DEP[Deploy Backend]
   DEP -->|docker build + push| AR[(Artifact Registry)]
   DEP -->|docker run ... migrate up| NEON[(Neon)]
@@ -214,7 +215,8 @@ Faça as etapas na ordem. Guarde cada valor marcado com 🔑: ele vira um secret
 | GitHub (acesso de admin ao repo) | CI/CD, secrets | — |
 | Google Cloud, com faturamento ativo | Cloud Run e Artifact Registry | Camada gratuita cobre uso baixo |
 | Neon | Postgres | Plano Free |
-| Cloudflare | Pages e R2 | Plano Free |
+| Vercel | Front | Plano Hobby (uso não comercial) |
+| Cloudflare | R2 | Plano Free |
 
 ### 3.2 Neon (bancos)
 
@@ -283,31 +285,36 @@ gcloud projects describe $PROJECT --format='value(projectNumber)'   # anote: usa
 
 Os serviços sobem públicos (`--allow-unauthenticated`), porque a aplicação faz a própria autenticação com JWT. Se a organização do GCP bloquear `allUsers` ou a criação de chaves, peça ao admin da organização uma exceção para o projeto.
 
-### 3.5 Cloudflare Pages (front)
+### 3.5 Vercel (front)
 
-1. Crie o projeto, com produção na `main` ([Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/)):
+A Vercel serve o `dist` e faz o papel do proxy do Vite: as rewrites de `services/frontend/vercel.json` repassam `/api/<serviço>/*` ao Cloud Run. O navegador só fala com o domínio do front, então os serviços não precisam de CORS.
+
+1. Crie o projeto e ligue a pasta do front a ele ([Vercel CLI](https://vercel.com/docs/cli)):
    ```bash
-   npx wrangler login
-   npx wrangler pages project create mdca --production-branch main
+   cd services/frontend
+   npx vercel@68 login
+   npx vercel@68 link        # "Link to existing project?" → No; nome: mdca
+   cat .vercel/project.json  # orgId e projectId
    ```
-2. **Workers & Pages → mdca → Settings → Variables and Secrets** (ambiente *Production*). Use a URL determinística do Cloud Run, `https://<serviço>-<PROJECT_NUMBER>.<REGION>.run.app`:
-
-   | Variável | Valor |
-   |---|---|
-   | `AUTH_API_URL` | `https://auth-service-<PROJECT_NUMBER>.southamerica-east1.run.app` |
-   | `GESTAO_API_URL` | `https://management-service-<PROJECT_NUMBER>.southamerica-east1.run.app` |
-   | `FINANCEIRO_API_URL` | `https://financial-service-<PROJECT_NUMBER>.southamerica-east1.run.app` |
-
-   Depois do primeiro deploy do back, confira com `gcloud run services list --format='value(URL)'`. Uma mudança nessas variáveis só vale a partir do próximo deploy do Pages (**Deployments → Retry deployment**).
-3. **My Profile → API Tokens → Create Token → Custom token**: permissão *Account → Cloudflare Pages → Edit*.
+   Não conecte o repositório do GitHub ao projeto. O deploy é só pelo CI/CD: um build da Vercel a partir do Git sairia com as rewrites sem as URLs. Deixe *Root Directory* vazio; framework, build e saída vêm do `vercel.json`.
+2. **Account Settings → Tokens → Create Token**, com escopo no time (ou conta) do projeto.
+3. URLs dos serviços: use a URL determinística do Cloud Run, `https://<serviço>-<PROJECT_NUMBER>.<REGION>.run.app`. Depois do primeiro deploy do back, confira com `gcloud run services list --format='value(URL)'`.
 
 | Secret 🔑 | Valor |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | O token |
-| `CLOUDFLARE_ACCOUNT_ID` | Account ID (lateral direita do dashboard) |
-| `CLOUDFLARE_PROJECT_NAME` | `mdca` |
+| `VERCEL_TOKEN` | O token do passo 2 |
+| `VERCEL_ORG_ID` | `orgId` de `.vercel/project.json` |
+| `VERCEL_PROJECT_ID` | `projectId` de `.vercel/project.json` |
 
-O build do front não precisa de variável. `services/frontend/.env.production` já desliga o mock, e o padrão `VITE_API_URL=/api` aponta para a Pages Function.
+| Variable 🔑 | Valor |
+|---|---|
+| `AUTH_API_URL` | `https://auth-service-<PROJECT_NUMBER>.southamerica-east1.run.app` |
+| `GESTAO_API_URL` | `https://management-service-<PROJECT_NUMBER>.southamerica-east1.run.app` |
+| `FINANCEIRO_API_URL` | `https://financial-service-<PROJECT_NUMBER>.southamerica-east1.run.app` |
+
+No deploy, o job `deploy-frontend` grava as três URLs no `vercel.json` e roda `vercel pull`, `vercel build` e `vercel deploy --prebuilt`. Quando o Deploy Backend roda no mesmo merge, as URLs vêm dele; senão, das variables. Uma mudança nelas só vale a partir do próximo deploy do front (**Actions → CI/CD → Re-run jobs**).
+
+O build do front não precisa de variável. `services/frontend/.env.production` já desliga o mock, e o padrão `VITE_API_URL=/api` aponta para as rewrites.
 
 ### 3.6 Secrets e variables do GitHub
 
@@ -340,9 +347,9 @@ gh variable set GCP_REGION --body southamerica-east1
 | `ADMIN_USERNAME` | Sim | Deploy Backend (migração do auth) | ex.: `admin` |
 | `ADMIN_EMAIL` | Sim | Deploy Backend (migração do auth) | e-mail de login do primeiro admin |
 | `ADMIN_PASSWORD` | Sim | Deploy Backend (migração do auth) | senha forte; só vale enquanto não houver usuários |
-| `CLOUDFLARE_API_TOKEN` | Sim | CI/CD | 3.5 |
-| `CLOUDFLARE_ACCOUNT_ID` | Sim | CI/CD | 3.5 |
-| `CLOUDFLARE_PROJECT_NAME` | Sim | CI/CD | 3.5 |
+| `VERCEL_TOKEN` | Sim | CI/CD | 3.5 |
+| `VERCEL_ORG_ID` | Sim | CI/CD | 3.5 |
+| `VERCEL_PROJECT_ID` | Sim | CI/CD | 3.5 |
 | `RELEASE_PLEASE_TOKEN` | Recomendado | CI/CD (release-please) | token descrito acima |
 | `S3_ENDPOINT` | Não | Deploy Backend | 3.3. Vazio desliga o armazenamento de anexos. |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_REGION` | Se `S3_ENDPOINT` existir | Deploy Backend | 3.3 |
@@ -353,12 +360,13 @@ gh variable set GCP_REGION --body southamerica-east1
 |---|---|
 | `GCP_PROJECT_ID` | `mdca-prod` |
 | `GCP_REGION` | `southamerica-east1` |
+| `AUTH_API_URL`, `GESTAO_API_URL`, `FINANCEIRO_API_URL` | 3.5 |
 
 ### 3.7 Primeiro deploy
 
 1. Confirme que todos os secrets e variables da etapa 3.6 existem: `gh secret list` e `gh variable list`.
 2. Back: **Actions → Deploy Backend → Run workflow**. Ele constrói, migra e sobe os 3 serviços na versão atual do manifest.
-3. Front: faça o merge do PR **chore: release main** (aberto pelo release-please). O CI/CD publica o front no Pages.
+3. Front: faça o merge do PR **chore: release main** (aberto pelo release-please). O CI/CD publica o front na Vercel.
 4. Faça a verificação abaixo.
 
 Os deploys seguintes acontecem a cada PR de release mergeado. O release-please só abre esse PR para commits `feat`/`fix` com o escopo do serviço (veja o README).
@@ -371,7 +379,7 @@ for s in auth-service management-service financial-service; do
 done
 ```
 
-1. Abra `https://mdca.pages.dev` (ou o domínio customizado do Pages).
+1. Abra `https://mdca.vercel.app` (ou o domínio customizado do projeto na Vercel).
 2. Entre com `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 3. Abra uma tela da gestão (ex.: projetos) e uma do financeiro (ex.: lançamentos). As duas devem carregar sem erro.
 4. Com R2 configurado: anexe um arquivo a um lançamento e abra o link do anexo.
@@ -407,7 +415,7 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 | financial | `S3_PUBLIC_ENDPOINT` | Não | host dos links de download, quando diferente de `S3_ENDPOINT` |
 | financial | `ATTACHMENT_CLEANUP_INTERVAL` | Não | `5m` |
 | financial | `GIN_MODE` | Não | `debug`; use `release` |
-| Pages Function | `AUTH_API_URL` / `GESTAO_API_URL` / `FINANCEIRO_API_URL` | Sim | URLs do Cloud Run, sem caminho |
+| front (variables do GitHub → `vercel.json`) | `AUTH_API_URL` / `GESTAO_API_URL` / `FINANCEIRO_API_URL` | Sim | URLs do Cloud Run, sem caminho |
 
 ---
 
@@ -417,10 +425,10 @@ O Deploy Backend preenche estas variáveis no Cloud Run. No Compose, elas vêm d
 |---|---|---|
 | auth ou financial não sobe; o log cita `channel_binding` | Parâmetro da string do Neon que o driver Go não trata | Remova `&channel_binding=require` do secret |
 | financial: `prepare attachments bucket: ... AccessDenied` | Token do R2 sem acesso ao bucket | Recrie o token restrito ao bucket certo; se persistir, use *Admin Read & Write* |
-| Front responde `500` com `{"error": ...}` em `/api/*` | Variável da Pages Function ausente | Etapa 3.5, passo 2, e *Retry deployment* |
-| Front carrega, mas o login falha com `404` | URL do Cloud Run errada na Pages Function | Compare com `gcloud run services list` |
+| `deploy-frontend` falha em *Fill /api proxy destinations* | Variable `*_API_URL` ausente no GitHub | Etapa 3.5, passo 3 |
+| Front carrega, mas o login falha com `404` ou `ROUTER_EXTERNAL_TARGET_ERROR` | URL do Cloud Run errada nas variables | Compare com `gcloud run services list` e rode o `deploy-frontend` de novo |
 | Deploy Backend: `denied` no `docker push` | Repositório `mdca` ausente, ou falta `roles/artifactregistry.writer` | Etapa 3.4 |
-| `wrangler pages deploy`: projeto não encontrado | Projeto do Pages não criado | Etapa 3.5, passo 1 |
+| `vercel pull`: projeto não encontrado | `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` errados, ou token sem acesso ao time | Etapa 3.5, passos 1 e 2 |
 | PR de release sem checks | Secret `RELEASE_PLEASE_TOKEN` ausente | Etapa 3.6 |
 | `make up:prod`: `required variable ... is missing a value` | Campo vazio em `prod/.env` | Preencha o campo indicado |
 | Log do Caddy: `no valid A records found for <domínio>` | `CADDY_TLS=acme` com IP de LAN, VPN ou privado | `CADDY_TLS=cloudflare` ou `internal` (seção 2.3) |

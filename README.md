@@ -84,7 +84,7 @@ O pipeline é definido em `.github/workflows/ci-cd.yml` e opera em 4 etapas:
 1. **Detecção de mudanças** — Identifica quais serviços foram alterados via análise de paths
 2. **Build de teste** — Compila a imagem Docker dos serviços alterados **sem fazer push** (valida que o Dockerfile funciona)
 3. **Release Please** — Cria/atualiza automaticamente um PR de release com changelog e bump de versão para cada serviço alterado
-4. **Deploy do frontend** — Ao mergear o PR de release, publica o frontend no Cloudflare Pages
+4. **Deploy do frontend** — Ao mergear o PR de release, publica o frontend na Vercel
 
 O backend é implantado por `.github/workflows/deploy-backend.yml`, chamado pelo CI/CD quando o PR de release cria release de algum serviço do back: build da imagem, push no Artifact Registry, migrações e deploy no Cloud Run. Configuração completa em [INSTALL.md](INSTALL.md).
 
