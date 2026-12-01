@@ -12,6 +12,7 @@ export type PeriodoDeOrcamento = 'Mensal' | 'Semestral' | 'Anual'
 export type LinhaCategoria = { id: number; name: string; kind: 'receita' | 'despesa' }
 export type LinhaReferencia = { id: number; name: string }
 export type LinhaParceiro = LinhaReferencia & { type: string; email: string; phone: string }
+export type LinhaConta = LinhaReferencia & { projectId: number; bank: string; agency: string; number: string }
 
 export type LinhaRecorrencia = {
   frequency: 'mensal' | 'quinzenal' | 'semanal'
@@ -87,11 +88,12 @@ export const PROJETOS: LinhaReferencia[] = [
   { id: 4, name: 'Saúde em Movimento' },
 ]
 
-export const CONTAS: LinhaReferencia[] = [
-  { id: 1, name: 'Conta Corrente — Banco do Brasil' },
-  { id: 2, name: 'Poupança — Caixa' },
-  { id: 3, name: 'Conta PJ — Sicredi' },
-  { id: 4, name: 'Caixa físico' },
+/** Cada conta é de um projeto; o lookup `GET /accounts` devolve só `{ id, name }`. */
+export const CONTAS: LinhaConta[] = [
+  { id: 1, name: 'Conta Corrente — Banco do Brasil', projectId: 5, bank: 'Banco do Brasil', agency: '1234-5', number: '67890-1' },
+  { id: 2, name: 'Poupança — Caixa', projectId: 1, bank: 'Caixa Econômica Federal', agency: '0456', number: '00012345-6' },
+  { id: 3, name: 'Conta PJ — Sicredi', projectId: 5, bank: 'Sicredi', agency: '0101', number: '55555-0' },
+  { id: 4, name: 'Caixa físico', projectId: 2, bank: 'Caixa interno', agency: '—', number: '—' },
 ]
 
 export const PARCEIROS: LinhaParceiro[] = [

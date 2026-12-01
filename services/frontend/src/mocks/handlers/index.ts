@@ -3,6 +3,7 @@ import { consumirFalha } from '../falhas.ts'
 import { anexos } from './anexos.ts'
 import { auditoria } from './auditoria.ts'
 import { auth } from './auth.ts'
+import { contas } from './contas.ts'
 import { exigirToken } from './exigir-token.ts'
 import { orcamentos } from './orcamentos.ts'
 import { paginas } from './paginas.ts'
@@ -45,6 +46,7 @@ export function montarHandlers(opcoes: OpcoesDosHandlers = {}): RequestHandler[]
     falhasForcadas,
     ...(opcoes.exigirToken ? [exigirToken] : []),
     ...referencias,
+    ...contas,
     ...paginas,
     ...parceiros,
     ...pendencias,

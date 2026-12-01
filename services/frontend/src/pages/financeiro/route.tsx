@@ -5,6 +5,7 @@ import { protegidaPor } from '../../sessao-encerrada.ts'
 import ErroDeSessao from '../erro-de-sessao.tsx'
 import { exigirSessao } from '../exigir-sessao.ts'
 import FinanceiroAuditoria from './auditoria/index.tsx'
+import FinanceiroContas from './contas/index.tsx'
 import FinanceiroLancamentos from './lancamentos/index.tsx'
 import FinanceiroOrcamento from './orcamento/index.tsx'
 import FinanceiroParceiros from './parceiros/index.tsx'
@@ -92,6 +93,12 @@ const parceirosRoute = createRoute({
   component: FinanceiroParceiros,
 })
 
+const contasRoute = createRoute({
+  getParentRoute: () => financeiroLayoutRoute,
+  path: 'contas',
+  component: FinanceiroContas,
+})
+
 const relatoriosRoute = createRoute({
   getParentRoute: () => financeiroLayoutRoute,
   path: 'relatorios',
@@ -111,6 +118,7 @@ const financeiroRoute = financeiroLayoutRoute.addChildren([
   pendenciasRoute,
   orcamentoRoute,
   parceirosRoute,
+  contasRoute,
   relatoriosRoute,
   auditoriaRoute,
 ])

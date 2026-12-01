@@ -42,7 +42,8 @@ export const referencias = [
   http.get(rota('/accounts'), async () => {
     await delay()
 
-    return HttpResponse.json(db.contas.listar())
+    // Lookup (1.5): só `{ id, name }`. Os dados completos ficam em `/projects/{projectId}/accounts`.
+    return HttpResponse.json(db.contas.listar().map(({ id, name }) => ({ id, name })))
   }),
 
   http.get(rota('/partners'), async () => {

@@ -50,6 +50,19 @@ export type CategoryInputDto = { name: string; kind?: CategoryDto['kind'] }
 /** Item das demais rotas de referência (contas, parceiros, projetos). */
 export type LookupDto = { id: number; name: string }
 
+/** Conta (ou caixa) de um projeto, como `/projects/{projectId}/accounts` devolve (2.3). */
+export type AccountDto = {
+  id: number
+  projectId: number
+  name: string
+  bank: string
+  agency: string
+  number: string
+}
+
+/** Corpo de `POST`/`PATCH /projects/{projectId}/accounts[/{id}]`: os quatro campos são obrigatórios no `POST`. */
+export type AccountInputDto = Pick<AccountDto, 'name' | 'bank' | 'agency' | 'number'>
+
 /** Corpo de `POST /partners` (2.3): por enquanto o parceiro é cadastrado só pelo nome. */
 export type PartnerInputDto = { name: string }
 

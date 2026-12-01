@@ -447,15 +447,15 @@ Screen: `orcamento`, `BudgetForm` (Project, Total amount, Period) and the delete
   This is intentionally left undecided; `BudgetInput` may gain an `accountId` field or the schema may change.
 - The UI has no per-category items (`budget_items`) today; the route stays out until there's a screen.
 
-### 2.3 Categories, accounts, partners (no edit screen today)
+### 2.3 Categories, accounts, partners
 
-They only appear as select options. The reads are the lookup routes in 1.5. Maintenance routes,
-for when there is a screen (or for initial seeding):
+Categories and partners only appear as select options; accounts also have their own screen (Contas, below).
+The reads for the selects are the lookup routes in 1.5. Maintenance routes:
 
 | Resource       | Routes                                                                | Status |
 | -------------- | --------------------------------------------------------------------- | ------ |
 | `/categories`  | `GET`, `POST`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`               | exists on `feature/19-…` |
-| `/accounts`    | `GET` (flat lookup); writes stay on `/projects/{projectId}/accounts`  | lookup new; CRUD exists |
+| `/accounts`    | `GET` (flat lookup); reads and writes with details on `/projects/{projectId}/accounts` | exists; used by the Contas screen |
 | `/partners`    | `GET`, `POST` (seeding; `409` on duplicate name)                      | new (no table) |
 
 `POST /partners` takes only `{ "name": "…" }` and answers `201` with the created lookup
@@ -466,6 +466,21 @@ characters, not bytes; a longer one is `400` `name muito longo: máximo 120 cara
 Account writes (`POST`/`PATCH /projects/{projectId}/accounts[/{id}]`) store every field trimmed and limit
 it the same way, in characters after trimming: `name` and `bank` up to 120, `number` and `agency` up to 40.
 A longer value is `400` `{field} exceeds maximum length of {n}` (e.g. `name exceeds maximum length of 120`).
+
+**Contas screen** (`/financeiro/contas`). Every transaction needs an account of its own project, so this
+screen is where a fresh install gets its accounts. It uses:
+
+| Route | Body / response | Notes |
+| --- | --- | --- |
+| `GET /projects/{projectId}/accounts` | `Account[]` = `{ id, projectId, name, bank, agency, number }` | Called once per project from `GET /projects`; the screen merges the lists. |
+| `POST /projects/{projectId}/accounts` | `{ name, bank, agency, number }`, all required → `201` `Account` | Blank field: `400` `{field} is required`. |
+| `PATCH /projects/{projectId}/accounts/{id}` | any of the four fields → `200` `Account` | The screen sends all four. An account never moves to another project. |
+| `DELETE /projects/{projectId}/accounts/{id}` | → `204` | `409` `account is in use` while a transaction still points to it. |
+
+`bank` + `agency` + `number` are unique per project: a repeat is `409` `account already exists`. The backend
+answers in English; the screen shows both `409`s in Portuguese. The backend does not check that
+`projectId` exists in the `management-service`; the screen only offers projects from `GET /projects`.
+After a write the screen refreshes the `GET /accounts` lookup, so the Lançamentos form sees the change.
 
 ### 2.4 Export `.ics` (Pendências)
 
@@ -600,6 +615,8 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `auditoria/buscar-auditoria.ts`                 | `GET /audit-log/search`                  |
 | `parceiros/listar-parceiros.ts`                 | `GET /pages/parceiros`                   |
 | `parceiros/criar-parceiro.ts`                   | `POST /partners`                         |
+| `contas/listar-contas-do-projeto.ts`            | `GET /projects/{projectId}/accounts`     |
+| `contas/escrever-conta.ts`                      | `POST`, `PATCH`, `DELETE /projects/{projectId}/accounts[/{id}]` |
 
 ## 6. Readings assumed by the frontend and the mock server
 

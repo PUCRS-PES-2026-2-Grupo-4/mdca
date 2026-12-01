@@ -12,6 +12,7 @@ import {
   type LinhaAnexo,
   type LinhaAuditoria,
   type LinhaCategoria,
+  type LinhaConta,
   type LinhaOrcamento,
   type LinhaParceiro,
   type LinhaReferencia,
@@ -100,7 +101,7 @@ const excluidas = criarTabela<LinhaTransacao>(TRANSACOES_EXCLUIDAS)
 export const db = {
   categorias: criarTabela<LinhaCategoria>(CATEGORIAS),
   projetos: criarTabela<LinhaReferencia>(PROJETOS),
-  contas: criarTabela<LinhaReferencia>(CONTAS),
+  contas: criarTabela<LinhaConta>(CONTAS),
   parceiros: criarTabela<LinhaParceiro>(PARCEIROS),
   transacoes: {
     ...transacoes,

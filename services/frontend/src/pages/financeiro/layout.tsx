@@ -9,6 +9,7 @@ const financeiroItems = [
   { label: 'Pendências', to: '/financeiro/pendencias' },
   { label: 'Orçamento', to: '/financeiro/orcamento' },
   { label: 'Parceiros', to: '/financeiro/parceiros' },
+  { label: 'Contas', to: '/financeiro/contas' },
   { label: 'Relatórios', to: '/financeiro/relatorios' },
   { label: 'Auditoria', to: '/financeiro/auditoria' },
 ];
