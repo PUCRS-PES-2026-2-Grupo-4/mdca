@@ -371,6 +371,17 @@ def test_leitura_exige_token_e_preflight_nao(unauthenticated_client: TestClient)
     listar.assert_not_called()
 
 
+def test_preflight_aceita_qualquer_origem_sem_credenciais(unauthenticated_client: TestClient) -> None:
+    # A sessão vai no header Authorization, nunca em cookie: o front no Pages chama de outra origem.
+    result = unauthenticated_client.options(
+        DELETE_PATH,
+        headers={"Origin": "https://mdca.pages.dev", "Access-Control-Request-Method": "DELETE"},
+    )
+    assert result.status_code == 200
+    assert result.headers["Access-Control-Allow-Origin"] == "*"
+    assert "Access-Control-Allow-Credentials" not in result.headers
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail", [False, True])
 async def test_contexto_restaurado_apos_sucesso_ou_falha(fail: bool) -> None:
