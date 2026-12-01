@@ -191,6 +191,23 @@ jobs:
         run: npm run build
         working-directory: services/frontend
 
+      # The browser calls each Cloud Run service directly: the URLs go in dist/config.js.
+      - name: Write runtime config
+        working-directory: services/frontend
+        env:
+          AUTH_API_URL: ${{ vars.AUTH_API_URL }}
+          GESTAO_API_URL: ${{ vars.GESTAO_API_URL }}
+          FINANCEIRO_API_URL: ${{ vars.FINANCEIRO_API_URL }}
+        run: |
+          : "${AUTH_API_URL:?set the AUTH_API_URL repository variable}"
+          : "${GESTAO_API_URL:?set the GESTAO_API_URL repository variable}"
+          : "${FINANCEIRO_API_URL:?set the FINANCEIRO_API_URL repository variable}"
+          node -e '
+            const { AUTH_API_URL, GESTAO_API_URL, FINANCEIRO_API_URL } = process.env
+            const config = { AUTH_API_URL, GESTAO_API_URL, FINANCEIRO_API_URL }
+            require("fs").writeFileSync("dist/config.js", `window.__MDCA_CONFIG__ = ${JSON.stringify(config)}\n`)
+          '
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4
         with:
