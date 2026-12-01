@@ -32,6 +32,7 @@ Requisitos: Docker com Compose v2, `make`, Git. Para desenvolver fora do Docker:
 git clone <url-do-repo> mdca && cd mdca
 make up                      # build + sobe tudo; migrações rodam sozinhas
 make seed-management         # opcional: dados de exemplo da gestão
+make seed-financial          # opcional: dados de exemplo do financeiro (depois do anterior)
 ```
 
 | URL | Conteúdo |
@@ -175,7 +176,7 @@ PROD="docker compose $(make -s prod-compose-args)"
 | Status das migrações da gestão | `$PROD run --rm --no-deps management-migrate status` |
 
 - Faça backup também do volume `storage_data` (anexos).
-- Com `prod/.env` presente, o `make` recusa os alvos de dev, que usam o mesmo projeto Compose da produção: `up`, `down`, `restart`, `reset-database`, `seed-management`, `migrate`, `migrate-auth`, `migrate-management` (e os `-down`), `migrate-management-status`. Use o `$PROD` da tabela. `logs`, `ps`, `db-shell` e `build` continuam liberados.
+- Com `prod/.env` presente, o `make` recusa os alvos de dev, que usam o mesmo projeto Compose da produção: `up`, `down`, `restart`, `reset-database`, `seed-management`, `seed-financial`, `migrate`, `migrate-auth`, `migrate-management` (e os `-down`), `migrate-management-status`. Use o `$PROD` da tabela. `logs`, `ps`, `db-shell` e `build` continuam liberados.
 - Não rode o seed em produção. O `management-seed` do `$PROD` usa `APP_ENV=production`, que bloqueia o seed antes de conectar no banco, e não depende de nenhum serviço, então não roda migrações.
 - `prod/.env` define `APP_ENV=production`, que também bloqueia o seed sem o override de prod. Num servidor já configurado, acrescente essa linha ao `prod/.env`.
 
