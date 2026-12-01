@@ -74,8 +74,10 @@ export function ModalNovaContribuicao({ parceiro, onFechar }: Props) {
           <button
             type="button"
             onClick={onFechar}
+            // Fechar no meio do salvamento deixaria o fim dele fechar uma contribuição aberta depois.
+            disabled={criar.isPending}
             aria-label="Fechar"
-            className="cursor-pointer px-2 text-base-content/60 hover:text-base-content"
+            className="cursor-pointer px-2 text-base-content/60 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-40"
           >
             ✕
           </button>
