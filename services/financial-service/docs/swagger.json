@@ -950,6 +950,35 @@
                 }
             }
         },
+        "/api/v1/pages/parceiros": {
+            "get": {
+                "description": "Cada parceiro com total, contribuições, última contribuição, projetos,\ncontribuições dos últimos seis meses e histórico, calculados sobre as\nentradas pagas ligadas a ele.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Dados da tela Parceiros",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/page.PartnerPageResponseDTO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/pages/visao-geral": {
             "get": {
                 "produces": [
@@ -1512,6 +1541,59 @@
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/finance.TransactionDetailDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/finance.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transactions/export": {
+            "post": {
+                "description": "Gera um arquivo CSV ou XLSX com os lançamentos que atendem aos filtros, nas colunas e na ordem pedidas. Com includeTotals (padrão true), acrescenta os totais por categoria e por projeto (lançamentos cancelados não entram nos totais). Limite de 50000 lançamentos por arquivo.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "text/csv",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ],
+                "tags": [
+                    "transactions"
+                ],
+                "summary": "Exporta lançamentos (relatório)",
+                "parameters": [
+                    {
+                        "description": "Filtros, colunas e formato",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/transaction.ExportInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Arquivo do relatório (Content-Disposition: attachment)",
+                        "schema": {
+                            "type": "file"
                         }
                     },
                     "400": {
@@ -3126,6 +3208,108 @@
                 }
             }
         },
+        "page.MonthlyContributionDTO": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string",
+                    "example": "15000.00"
+                },
+                "month": {
+                    "type": "string",
+                    "example": "2026-08"
+                }
+            }
+        },
+        "page.PartnerContributionDTO": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string",
+                    "example": "15000.00"
+                },
+                "date": {
+                    "type": "string",
+                    "example": "2026-08-20"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Doação mensal — Parceiro A"
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 90
+                }
+            }
+        },
+        "page.PartnerPageItemDTO": {
+            "type": "object",
+            "properties": {
+                "contributions": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "contributionsByMonth": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/page.MonthlyContributionDTO"
+                    }
+                },
+                "email": {
+                    "type": "string"
+                },
+                "history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/page.PartnerContributionDTO"
+                    }
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "lastContribution": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-08-20"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Parceiro A"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "projects": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "recurring": {
+                    "type": "boolean"
+                },
+                "total": {
+                    "type": "string",
+                    "example": "15000.00"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "Outro"
+                }
+            }
+        },
+        "page.PartnerPageResponseDTO": {
+            "type": "object",
+            "properties": {
+                "partners": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/page.PartnerPageItemDTO"
+                    }
+                }
+            }
+        },
         "partner.CreateRequest": {
             "type": "object",
             "properties": {
@@ -3143,6 +3327,74 @@
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "transaction.ExportInput": {
+            "type": "object",
+            "properties": {
+                "categoryIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "columns": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "date",
+                        "description",
+                        "type",
+                        "amount"
+                    ]
+                },
+                "format": {
+                    "type": "string",
+                    "enum": [
+                        "csv",
+                        "xlsx"
+                    ],
+                    "example": "xlsx"
+                },
+                "from": {
+                    "type": "string",
+                    "example": "2026-08-01"
+                },
+                "includeTotals": {
+                    "description": "IncludeTotals defaults to true, like the screen's checkbox.",
+                    "type": "boolean"
+                },
+                "projectIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "statuses": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "pago"
+                    ]
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2026-08-31"
+                },
+                "types": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "entrada",
+                        "saida"
+                    ]
                 }
             }
         }

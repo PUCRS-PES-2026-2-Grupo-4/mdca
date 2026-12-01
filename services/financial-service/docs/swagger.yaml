@@ -585,6 +585,77 @@ definitions:
       status:
         type: string
     type: object
+  page.MonthlyContributionDTO:
+    properties:
+      amount:
+        example: "15000.00"
+        type: string
+      month:
+        example: 2026-08
+        type: string
+    type: object
+  page.PartnerContributionDTO:
+    properties:
+      amount:
+        example: "15000.00"
+        type: string
+      date:
+        example: "2026-08-20"
+        type: string
+      description:
+        example: Doação mensal — Parceiro A
+        type: string
+      id:
+        example: 90
+        type: integer
+    type: object
+  page.PartnerPageItemDTO:
+    properties:
+      contributions:
+        example: 1
+        type: integer
+      contributionsByMonth:
+        items:
+          $ref: '#/definitions/page.MonthlyContributionDTO'
+        type: array
+      email:
+        type: string
+      history:
+        items:
+          $ref: '#/definitions/page.PartnerContributionDTO'
+        type: array
+      id:
+        example: 1
+        type: integer
+      lastContribution:
+        example: "2026-08-20"
+        type: string
+        x-nullable: true
+      name:
+        example: Parceiro A
+        type: string
+      phone:
+        type: string
+      projects:
+        items:
+          type: string
+        type: array
+      recurring:
+        type: boolean
+      total:
+        example: "15000.00"
+        type: string
+      type:
+        example: Outro
+        type: string
+    type: object
+  page.PartnerPageResponseDTO:
+    properties:
+      partners:
+        items:
+          $ref: '#/definitions/page.PartnerPageItemDTO'
+        type: array
+    type: object
   partner.CreateRequest:
     properties:
       name:
@@ -597,6 +668,54 @@ definitions:
         type: integer
       name:
         type: string
+    type: object
+  transaction.ExportInput:
+    properties:
+      categoryIds:
+        items:
+          type: integer
+        type: array
+      columns:
+        example:
+        - date
+        - description
+        - type
+        - amount
+        items:
+          type: string
+        type: array
+      format:
+        enum:
+        - csv
+        - xlsx
+        example: xlsx
+        type: string
+      from:
+        example: "2026-08-01"
+        type: string
+      includeTotals:
+        description: IncludeTotals defaults to true, like the screen's checkbox.
+        type: boolean
+      projectIds:
+        items:
+          type: integer
+        type: array
+      statuses:
+        example:
+        - pago
+        items:
+          type: string
+        type: array
+      to:
+        example: "2026-08-31"
+        type: string
+      types:
+        example:
+        - entrada
+        - saida
+        items:
+          type: string
+        type: array
     type: object
 info:
   contact: {}
@@ -1232,6 +1351,28 @@ paths:
       summary: Atualiza uma categoria
       tags:
       - categories
+  /api/v1/pages/parceiros:
+    get:
+      description: |-
+        Cada parceiro com total, contribuições, última contribuição, projetos,
+        contribuições dos últimos seis meses e histórico, calculados sobre as
+        entradas pagas ligadas a ele.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/page.PartnerPageResponseDTO'
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Dados da tela Parceiros
+      tags:
+      - pages
   /api/v1/pages/visao-geral:
     get:
       parameters:
@@ -1922,6 +2063,44 @@ paths:
           schema:
             $ref: '#/definitions/finance.ErrorResponse'
       summary: Registra o pagamento de um lançamento pendente
+      tags:
+      - transactions
+  /api/v1/transactions/export:
+    post:
+      consumes:
+      - application/json
+      description: Gera um arquivo CSV ou XLSX com os lançamentos que atendem aos
+        filtros, nas colunas e na ordem pedidas. Com includeTotals (padrão true),
+        acrescenta os totais por categoria e por projeto (lançamentos cancelados não
+        entram nos totais). Limite de 50000 lançamentos por arquivo.
+      parameters:
+      - description: Filtros, colunas e formato
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/transaction.ExportInput'
+      produces:
+      - text/csv
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        "200":
+          description: 'Arquivo do relatório (Content-Disposition: attachment)'
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/finance.ErrorResponse'
+      summary: Exporta lançamentos (relatório)
       tags:
       - transactions
   /api/v1/transactions/pending/export.ics:

@@ -136,9 +136,14 @@ func (s *Service) Login(ctx context.Context, email, password string) (TokenPair,
 		return TokenPair{}, err
 	}
 
-	u.RefreshToken = &refreshToken
-	if err := s.users.Update(ctx, u); err != nil {
+	// Store the session only if the password is still the one just checked:
+	// a password reset that committed meanwhile must win.
+	stored, err := s.users.StoreRefreshToken(ctx, u.ID, u.PasswordHash, refreshToken)
+	if err != nil {
 		return TokenPair{}, err
+	}
+	if !stored {
+		return TokenPair{}, errAuthentication("Credenciais inválidas.")
 	}
 
 	return TokenPair{AccessToken: accessToken, RefreshToken: refreshToken}, nil
@@ -153,22 +158,16 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	if err != nil {
 		return err
 	}
+	// Only session tokens end a session; a password reset token must not.
+	if token.Type != tokenTypeRefresh && token.Type != tokenTypeAccess {
+		return errAuthentication("Token inválido")
+	}
 	userID, err := parseID(token.Sub)
 	if err != nil {
 		return errAuthentication("Token inválido")
 	}
 
-	u, err := s.users.GetByID(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if u != nil {
-		u.RefreshToken = nil
-		if err := s.users.Update(ctx, u); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.users.ClearRefreshToken(ctx, userID)
 }
 
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, error) {
@@ -299,9 +298,12 @@ func (s *Service) UpdateUserRole(ctx context.Context, id int64, role string, aut
 	}
 
 	if !user.HasRole(u.Roles, role) {
-		u.Roles = append(u.Roles, role)
-		if err := s.users.Update(ctx, u); err != nil {
+		u, err = s.users.AddRole(ctx, id, role)
+		if err != nil {
 			return UpdateResult{}, err
+		}
+		if u == nil {
+			return UpdateResult{}, errNotFound("Usuário não encontrado.")
 		}
 	}
 
@@ -325,17 +327,12 @@ func (s *Service) UpdateUserStatus(ctx context.Context, id int64, status string,
 		return UpdateResult{}, errInvalidInput("Status inválido. Valores permitidos: %s", strings.Join(user.ValidStatuses, ", "))
 	}
 
-	u, err := s.users.GetByID(ctx, id)
+	u, err := s.users.SetStatus(ctx, id, status)
 	if err != nil {
 		return UpdateResult{}, err
 	}
 	if u == nil {
 		return UpdateResult{}, errNotFound("Usuário não encontrado.")
-	}
-
-	u.Status = status
-	if err := s.users.Update(ctx, u); err != nil {
-		return UpdateResult{}, err
 	}
 
 	return UpdateResult{Message: "Status do usuário atualizado com sucesso.", User: u.ToDTO()}, nil

@@ -4,6 +4,7 @@ from management_service.api.atividades import (
 from management_service.api.atividades import (
     router as atividades_router,
 )
+from management_service.api.auditoria import router as auditoria_router
 from management_service.api.educandos import (
     responsabilidade_router,
     responsavel_router,
@@ -20,7 +21,12 @@ from management_service.api.projetos import (
     router as financiadores_router,
 )
 
+from management_service.api.autenticacao import (
+    AuthService
+)
+
 __all__ = [
+    "auditoria_router",
     "funcionarios_router",
     "educandos_router",
     "responsavel_router",

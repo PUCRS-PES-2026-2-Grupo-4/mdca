@@ -1,7 +1,8 @@
 from datetime import date
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, status, Depends
 
+from management_service.core.audit import require_delete_reason
 from management_service.schemas import (
     FinanciadorCreate,
     FinanciadorInput,
@@ -17,6 +18,7 @@ from management_service.services import (
     ParticipacaoPessoaProjetoService,
     ProjetoService,
 )
+from management_service.api.autenticacao import exigir_perfil, verificar_gestao
 
 
 def _lista(valor: str | None) -> list[str]:
@@ -25,7 +27,7 @@ def _lista(valor: str | None) -> list[str]:
 
 
 # Financiadores
-router = APIRouter(prefix="/financiadores", tags=["Financiadores"])
+router = APIRouter(prefix="/financiadores", tags=["Financiadores"], dependencies=[Depends(verificar_gestao)])
 
 
 @router.get("/", response_model=list[FinanciadorResponse])
@@ -51,16 +53,21 @@ def atualizar_financiador(cnpj: str, financiador: FinanciadorInput) -> dict:
     return FinanciadorService.buscar_financiador_por_cnpj(cnpj)
 
 
-@router.delete("/{cnpj}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{cnpj}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_delete_reason)])
 def deletar_financiador(cnpj: str) -> None:
     FinanciadorService.deletar_financiador(so_digitos(cnpj))
 
 
 # Projetos
+# Perfil por rota: só GET / aceita finance (o financial-service repassa o Bearer do usuário, #264).
+# Toda rota nova deste router precisa declarar o seu.
 projeto_router = APIRouter(prefix="/projetos", tags=["Projetos"])
 
 
-@projeto_router.get("/", response_model=list[ProjetoResponse])
+@projeto_router.get(
+    "/", response_model=list[ProjetoResponse],
+    dependencies=[Depends(exigir_perfil("management", "admin", "finance"))],
+)
 def listar_projetos(
     nome: str | None = None,
     tipo: str | None = None,
@@ -76,30 +83,36 @@ def listar_projetos(
     )
 
 
-@projeto_router.get("/{projeto_id}", response_model=ProjetoResponse)
+@projeto_router.get("/{projeto_id}", response_model=ProjetoResponse, dependencies=[Depends(verificar_gestao)])
 def buscar_projeto(projeto_id: int) -> dict:
     return ProjetoService.buscar_projeto_por_id(projeto_id)
 
 
-@projeto_router.post("/", response_model=ProjetoResponse, status_code=status.HTTP_201_CREATED)
+@projeto_router.post(
+    "/", response_model=ProjetoResponse, status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verificar_gestao)],
+)
 def criar_projeto(projeto: ProjetoInput) -> dict:
     projeto_id = ProjetoService.criar_projeto(projeto.model_dump())
     return ProjetoService.buscar_projeto_por_id(projeto_id)
 
 
-@projeto_router.put("/{projeto_id}", response_model=ProjetoResponse)
+@projeto_router.put("/{projeto_id}", response_model=ProjetoResponse, dependencies=[Depends(verificar_gestao)])
 def atualizar_projeto(projeto_id: int, projeto: ProjetoInput) -> dict:
     ProjetoService.atualizar_projeto(projeto_id, projeto.model_dump())
     return ProjetoService.buscar_projeto_por_id(projeto_id)
 
 
-@projeto_router.delete("/{projeto_id}", status_code=status.HTTP_204_NO_CONTENT)
+@projeto_router.delete(
+    "/{projeto_id}", status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verificar_gestao), Depends(require_delete_reason)],
+)
 def deletar_projeto(projeto_id: int) -> None:
     ProjetoService.deletar_projeto(projeto_id)
 
 
 # Participação Pessoa-Projeto (rota auxiliar)
-participacao_projeto_router = APIRouter(prefix="/participacoes-projeto", tags=["Participações em Projetos"])
+participacao_projeto_router = APIRouter(prefix="/participacoes-projeto", tags=["Participações em Projetos"], dependencies=[Depends(verificar_gestao)])
 
 
 @participacao_projeto_router.post("/", response_model=ParticipacaoPessoaProjetoResponse, status_code=status.HTTP_201_CREATED)
@@ -113,6 +126,10 @@ def listar_pessoas_do_projeto(projeto_id: int) -> list[dict]:
     return ParticipacaoPessoaProjetoService.listar_pessoas_do_projeto(projeto_id)
 
 
-@participacao_projeto_router.delete("/{pessoa_cpf}/{projeto_id}", status_code=status.HTTP_204_NO_CONTENT)
+@participacao_projeto_router.delete(
+    "/{pessoa_cpf}/{projeto_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_delete_reason)],
+)
 def desvincular_pessoa_projeto(pessoa_cpf: str, projeto_id: int) -> None:
     ParticipacaoPessoaProjetoService.desvincular_pessoa_projeto(so_digitos(pessoa_cpf), projeto_id)

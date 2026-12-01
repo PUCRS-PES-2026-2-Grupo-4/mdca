@@ -56,6 +56,7 @@ func NewRouter(
 	partner.NewHandler(partner.NewRepository(db)).RegisterRoutes(api)
 	reference.NewHandler(resolver).RegisterRoutes(api)
 	page.NewHandler(page.NewRepository(db), resolver).RegisterRoutes(api)
+	page.NewParceirosHandler(page.NewPartnersRepository(db), resolver).RegisterRoutes(api)
 	attachment.NewHandler(attachment.NewRepository(db), objects).RegisterRoutes(api)
 	audit.NewHandler(audit.NewRepository(db), resolver).RegisterRoutes(api)
 

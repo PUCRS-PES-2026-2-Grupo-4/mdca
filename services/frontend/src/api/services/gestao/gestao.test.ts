@@ -8,12 +8,14 @@ import { lerParticipantes, participantesQueryOptions } from './atividades/listar
 import { adicionarParticipante } from './atividades/adicionar-participante.ts'
 import { marcarPresenca } from './atividades/marcar-presenca.ts'
 import { removerParticipante } from './atividades/remover-participante.ts'
+import { removerAtividade } from './atividades/remover-atividades.ts'
 import { criarEducando } from './educandos/criar-educandos.ts'
 import { atualizarEducando, paraEntrada as educandoParaEntrada } from './educandos/atualizar-educandos.ts'
 import { removerEducando } from './educandos/remover-educandos.ts'
 import { criarFuncionario } from './equipe/criar-equipe.ts'
 import { atualizarFuncionario, paraEntrada as funcionarioParaEntrada } from './equipe/atualizar-equipe.ts'
 import { lerEquipe } from './equipe/listar-equipe.ts'
+import { removerFuncionario } from './equipe/remover-equipe.ts'
 import { criarProjeto } from './projetos/criar-projetos.ts'
 import { atualizarProjeto } from './projetos/atualizar-projetos.ts'
 import { lerProjetos, projetosQueryOptions } from './projetos/listar-projetos.ts'
@@ -104,11 +106,11 @@ describe('projetos', () => {
     expect(recebidas[0]).toMatchObject({ metodo: 'PUT', corpo: { dataFim: null, financiadorCnpj: null } })
   })
 
-  it('remove com DELETE', async () => {
+  it('remove com DELETE, levando o motivo na query', async () => {
     const recebidas = responder('delete', '/projetos/7', null, 204)
 
-    await expect(removerProjeto(7)).resolves.toBeUndefined()
-    expect(recebidas[0].metodo).toBe('DELETE')
+    await expect(removerProjeto(7, 'duplicado')).resolves.toBeUndefined()
+    expect(recebidas[0]).toMatchObject({ metodo: 'DELETE', query: '?reason=duplicado' })
   })
 
   it('propaga a mensagem de erro do contrato', async () => {
@@ -186,10 +188,10 @@ describe('educandos', () => {
     const removida = responder('delete', '/educandos/11122233344', null, 204)
 
     await atualizarEducando('11122233344', { nome: 'Maria', nascimento: '2013-04-18' })
-    await removerEducando('11122233344')
+    await removerEducando('11122233344', 'duplicado')
 
     expect(atualizada[0].metodo).toBe('PUT')
-    expect(removida[0].metodo).toBe('DELETE')
+    expect(removida[0]).toMatchObject({ metodo: 'DELETE', query: '?reason=duplicado' })
   })
 })
 
@@ -256,11 +258,29 @@ describe('participantes de atividade', () => {
     expect(recebidas[0].metodo).toBe('PATCH')
   })
 
-  it('remove com DELETE', async () => {
+  it('remove com DELETE, levando o motivo na query', async () => {
     const recebidas = responder('delete', '/participacoes-atividade/11122233344/4', null, 204)
 
-    await removerParticipante(4, '11122233344')
+    await removerParticipante(4, '11122233344', 'duplicado')
 
-    expect(recebidas[0].metodo).toBe('DELETE')
+    expect(recebidas[0]).toMatchObject({ metodo: 'DELETE', query: '?reason=duplicado' })
+  })
+})
+
+describe('exclusões', () => {
+  it('atividade: DELETE pelo id, com o motivo na query', async () => {
+    const recebidas = responder('delete', '/atividades/4', null, 204)
+
+    await removerAtividade(4, 'cancelada')
+
+    expect(recebidas[0]).toMatchObject({ metodo: 'DELETE', query: '?reason=cancelada' })
+  })
+
+  it('funcionário: DELETE pelo CPF, com o motivo na query', async () => {
+    const recebidas = responder('delete', '/funcionarios/11122233344', null, 204)
+
+    await removerFuncionario('11122233344', 'desligamento')
+
+    expect(recebidas[0]).toMatchObject({ metodo: 'DELETE', query: '?reason=desligamento' })
   })
 })

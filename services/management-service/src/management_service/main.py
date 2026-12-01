@@ -9,6 +9,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from management_service.api import (
     atividades_router,
+    auditoria_router,
     educandos_router,
     financiadores_router,
     funcionarios_router,
@@ -18,6 +19,7 @@ from management_service.api import (
     responsabilidade_router,
     responsavel_router,
 )
+from management_service.api.autenticacao import verificar_usuario
 from management_service.core.audit import audit_actor
 from management_service.core.config import settings
 from management_service.core.exceptions import (
@@ -25,6 +27,7 @@ from management_service.core.exceptions import (
 )
 from management_service.core.logging import configure_logging, get_logger
 from management_service.db.connection import close_pool
+from management_service.api.autenticacao import auth_service
 
 configure_logging()
 logger = get_logger(__name__)
@@ -33,7 +36,9 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("application_startup")
+    await auth_service.start()
     yield
+    await auth_service.stop()
     logger.info("application_shutdown")
     close_pool()
 
@@ -43,8 +48,9 @@ app = FastAPI(
     description="API para gerenciamento de educandos, funcionários, projetos e atividades",
     version="1.0.0",
     lifespan=lifespan,
-    dependencies=[Depends(audit_actor)],
 )
+
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -66,8 +72,8 @@ STATUS_POR_CODIGO = {
 MENSAGEM_ERRO_INTERNO = "Erro interno do servidor."
 
 
-def _erro(status_code: int, mensagem: str) -> JSONResponse:
-    return JSONResponse(status_code=status_code, content={"error": mensagem})
+def _erro(status_code: int, mensagem: str, headers: dict[str, str] | None = None) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content={"error": mensagem}, headers=headers)
 
 
 def _mensagem_de_validacao(exc: RequestValidationError) -> str:
@@ -95,7 +101,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-    return _erro(exc.status_code, str(exc.detail))
+    return _erro(exc.status_code, str(exc.detail), exc.headers)
 
 
 @app.exception_handler(Exception)
@@ -110,15 +116,20 @@ async def health_check() -> dict[str, str]:
     return {"status": "healthy", "service": "management-service"}
 
 
-app.include_router(funcionarios_router)
-app.include_router(educandos_router)
-app.include_router(responsavel_router)
-app.include_router(responsabilidade_router)
-app.include_router(financiadores_router)
-app.include_router(projeto_router)
-app.include_router(participacao_projeto_router)
-app.include_router(atividades_router)
-app.include_router(participacao_atividade_router)
+# audit_actor exige Bearer; fica só nos routers para /health responder sem token (#265).
+for router in (
+    funcionarios_router,
+    educandos_router,
+    responsavel_router,
+    responsabilidade_router,
+    financiadores_router,
+    projeto_router,
+    participacao_projeto_router,
+    atividades_router,
+    participacao_atividade_router,
+    auditoria_router,
+):
+    app.include_router(router, dependencies=[Depends(audit_actor)])
 
 
 if __name__ == "__main__":

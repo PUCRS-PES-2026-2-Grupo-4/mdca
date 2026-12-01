@@ -92,8 +92,8 @@ func TestSwaggerDocumentsAllRoutes(t *testing.T) {
 	for _, methods := range document.Paths {
 		operations += len(methods)
 	}
-	if operations != 42 {
-		t.Errorf("unexpected number of documented operations: got %d, want 42", operations)
+	if operations != 44 {
+		t.Errorf("unexpected number of documented operations: got %d, want 44", operations)
 	}
 	for _, route := range router.Routes() {
 		if strings.HasPrefix(route.Path, "/swagger/") {
@@ -107,7 +107,7 @@ func TestSwaggerDocumentsAllRoutes(t *testing.T) {
 			t.Errorf("route %s %s is missing from Swagger", route.Method, route.Path)
 		}
 	}
-	if len(document.Paths) != 25 {
-		t.Errorf("unexpected number of documented paths: got %d, want 25", len(document.Paths))
+	if len(document.Paths) != 27 {
+		t.Errorf("unexpected number of documented paths: got %d, want 27", len(document.Paths))
 	}
 }

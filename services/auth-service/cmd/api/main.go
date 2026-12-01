@@ -45,7 +45,7 @@ func main() {
 		log.Fatalf("connect to database: %v", err)
 	}
 
-	handler, err := httpserver.NewRouter(cfg, db)
+	handler, waitBackground, err := httpserver.NewRouter(cfg, db)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -63,5 +63,16 @@ func main() {
 	defer cancel()
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		log.Printf("shutdown HTTP server: %v", err)
+	}
+	// Let e-mails already being sent finish, within the same deadline.
+	drained := make(chan struct{})
+	go func() {
+		waitBackground()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-shutdownCtx.Done():
+		log.Printf("shutdown: gave up waiting for e-mails still being sent")
 	}
 }

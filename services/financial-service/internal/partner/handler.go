@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/PUCRS-PES-2026-2-Grupo-4/mdca/services/financial-service/internal/finance"
 	"github.com/gin-gonic/gin"
@@ -87,7 +88,8 @@ func bindName(context *gin.Context) (string, bool) {
 		writeError(context, http.StatusBadRequest, "name é obrigatório.")
 		return "", false
 	}
-	if len(name) > maxNameLength {
+	// partners.name is VARCHAR(120): Postgres counts characters, not bytes.
+	if utf8.RuneCountInString(name) > maxNameLength {
 		writeError(context, http.StatusBadRequest, fmt.Sprintf("name muito longo: máximo %d caracteres.", maxNameLength))
 		return "", false
 	}

@@ -8,6 +8,8 @@
 #   make install-python   Install Python/uv workspace deps only
 #
 #   make up               docker compose up (build + detach)
+#   make up:prod          Single-server production (prod/, reads prod/.env)
+#   make prod-compose-args Print the compose args of up:prod (used by $PROD)
 #   make down             docker compose down
 #   make build            docker compose build
 #   make logs             docker compose logs -f
@@ -28,7 +30,7 @@
 # ─────────────────────────────────────────────
 
 .PHONY: install install-go install-npm install-python \
-        up down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management db-shell dbconsole reset-database swagger-auth clean
+        up up\:prod prod-compose-args down build logs restart ps migrate migrate-down migrate-auth migrate-auth-down migrate-management migrate-management-down migrate-management-status seed-management db-shell reset-database swagger-auth clean
 
 # ──── Dependencies ──────────────────────────
 
@@ -53,12 +55,34 @@ install-python:
 
 # ──── Docker Compose ───────────────────────
 
+# prod/.env só existe no servidor de produção (make up:prod exige). Os alvos de dev usam o
+# mesmo projeto Compose da prod: recusa antes de chamar o Compose. O `docker compose run`
+# recria as dependências com a config de dev (ex.: db com a porta 5432 exposta).
+GUARDA_DEV = @test ! -f prod/.env || { echo "prod/.env existe (servidor de produção): $@ recusado; em dev, remova ou renomeie prod/.env"; exit 1; }
+
 ## Build and start all containers in detached mode
 up:
+	$(GUARDA_DEV)
 	docker compose up --build -d
+
+## Build and start the single-server production stack (see INSTALL.md)
+# CADDY_TLS=cloudflare (prod/.env) precisa do Caddy com o módulo DNS: inclui o override.
+PROD_CADDY_TLS = $(shell sed -n 's/^CADDY_TLS=//p' prod/.env 2>/dev/null | tr -d '"'"'"' ')
+PROD_COMPOSE_ARGS = --env-file prod/.env -f docker-compose.yml -f prod/docker-compose.prod.yml \
+	$(if $(filter cloudflare,$(PROD_CADDY_TLS)),-f prod/docker-compose.caddy-cloudflare.yml)
+
+up\:prod:
+	@test -f prod/.env || { echo "prod/.env não existe: cp prod/.env.example prod/.env e preencha"; exit 1; }
+	@case "$(or $(PROD_CADDY_TLS),acme)" in acme|internal|cloudflare) ;; *) echo "CADDY_TLS inválido em prod/.env: use acme, internal ou cloudflare"; exit 1;; esac
+	docker compose $(PROD_COMPOSE_ARGS) up --build -d
+
+## Print the compose args of up:prod (for $PROD in INSTALL.md)
+prod-compose-args:
+	@echo $(PROD_COMPOSE_ARGS)
 
 ## Stop and remove containers, networks
 down:
+	$(GUARDA_DEV)
 	docker compose down
 
 ## Build (or rebuild) images without starting containers
@@ -78,34 +102,42 @@ ps:
 
 ## Apply pending financial-service migrations
 migrate:
+	$(GUARDA_DEV)
 	docker compose run --rm financial-migrate up
 
 ## Roll back the last financial-service migration group
 migrate-down:
+	$(GUARDA_DEV)
 	docker compose run --rm financial-migrate down
 
 ## Apply pending auth-service migrations
 migrate-auth:
+	$(GUARDA_DEV)
 	docker compose run --rm auth-migrate up
 
 ## Roll back the last auth-service migration group
 migrate-auth-down:
+	$(GUARDA_DEV)
 	docker compose run --rm auth-migrate down
 
 ## Apply pending management-service migrations
 migrate-management:
+	$(GUARDA_DEV)
 	docker compose run --rm management-migrate up
 
 ## Roll back the last management-service migration
 migrate-management-down:
+	$(GUARDA_DEV)
 	docker compose run --rm management-migrate down
 
 ## Show management-service migration status
 migrate-management-status:
+	$(GUARDA_DEV)
 	docker compose run --rm management-migrate status
 
 ## Populate management-service with example data (development only)
 seed-management:
+	$(GUARDA_DEV)
 	docker compose --profile seed run --rm management-seed
 
 ## Open a PostgreSQL shell using the configured Compose credentials
@@ -114,6 +146,7 @@ db-shell:
 
 ## Drop every table (all services share the public schema) and re-run all migrations
 reset-database:
+	$(GUARDA_DEV)
 	@echo "──▶ Resetting database…"
 	docker compose up -d --wait db
 	docker compose exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"'

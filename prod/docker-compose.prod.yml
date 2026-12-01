@@ -1,0 +1,60 @@
+# Produção em servidor único: sobrepõe o docker-compose.yml da raiz.
+# Uso: make up:prod (lê prod/.env). Caminhos relativos partem da raiz do repo.
+services:
+  db:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em prod/.env}
+  storage:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY:?defina STORAGE_ACCESS_KEY em prod/.env}
+      RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY:?defina STORAGE_SECRET_KEY em prod/.env}
+  auth-service:
+    ports: !reset []
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET em prod/.env}
+      GIN_MODE: release
+  auth-migrate:
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET em prod/.env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?defina ADMIN_EMAIL em prod/.env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?defina ADMIN_PASSWORD em prod/.env}
+  management-service:
+    ports: !reset []
+    environment:
+      APP_ENV: production
+  management-seed:
+    environment:
+      APP_ENV: production
+    # Sem dependências: o seed é recusado sem subir o management-migrate.
+    depends_on: !reset {}
+  financial-service:
+    ports: !reset []
+    environment:
+      # Host dos links de download: o navegador chega nele pelo Caddy.
+      S3_PUBLIC_ENDPOINT: ${FILES_DOMAIN:?defina FILES_DOMAIN em prod/.env}
+      GIN_MODE: release
+  frontend:
+    ports: !reset []
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?defina APP_DOMAIN em prod/.env}
+      FILES_DOMAIN: ${FILES_DOMAIN:?defina FILES_DOMAIN em prod/.env}
+      CADDY_TLS: ${CADDY_TLS:-acme}
+    volumes:
+      - ./prod/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [frontend, storage]
+
+volumes:
+  caddy_data:
+  caddy_config:
