@@ -30,7 +30,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/finance.LookupDTO"
+                                "$ref": "#/definitions/finance.AccountLookupDTO"
                             }
                         }
                     },
@@ -2634,6 +2634,20 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "maxLength": 120
+                }
+            }
+        },
+        "finance.AccountLookupDTO": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "projectId": {
+                    "type": "integer"
                 }
             }
         },

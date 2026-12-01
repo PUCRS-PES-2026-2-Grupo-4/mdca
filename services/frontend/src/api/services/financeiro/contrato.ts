@@ -47,8 +47,11 @@ export type CategoryDto = { id: number; name: string; kind: 'receita' | 'despesa
 /** Corpo de `POST /categories`. Sem `kind`, o backend cria como despesa. */
 export type CategoryInputDto = { name: string; kind?: CategoryDto['kind'] }
 
-/** Item das demais rotas de referência (contas, parceiros, projetos). */
+/** Item das demais rotas de referência (parceiros, projetos). */
 export type LookupDto = { id: number; name: string }
+
+/** Item de `GET /accounts`: a conta e o projeto dela, para o formulário só oferecer as do projeto. */
+export type AccountLookupDto = LookupDto & { projectId: number }
 
 /** Conta (ou caixa) de um projeto, como `/projects/{projectId}/accounts` devolve (2.3). */
 export type AccountDto = {
