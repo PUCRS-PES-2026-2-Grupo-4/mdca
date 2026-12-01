@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dataHoraBrParaIso, formatarCpf, isoParaDataHoraBr } from './format.ts'
+import { dataHoraBrParaIso, formatarCpf, isoParaDataHoraBr, periodoDoMes } from './format.ts'
 
 describe('dataHoraBrParaIso / isoParaDataHoraBr', () => {
   it('converte a hora local para UTC e volta', () => {
@@ -21,5 +21,16 @@ describe('formatarCpf', () => {
   it('põe a máscara em 11 dígitos e deixa o resto como veio', () => {
     expect(formatarCpf('11122233344')).toBe('111.222.333-44')
     expect(formatarCpf('123')).toBe('123')
+  })
+})
+
+describe('periodoDoMes', () => {
+  it.each([
+    ['2026-08', '2026-08-01', '2026-08-31'],
+    ['2026-11', '2026-11-01', '2026-11-30'],
+    ['2028-02', '2028-02-01', '2028-02-29'],
+    ['2026-02', '2026-02-01', '2026-02-28'],
+  ])('%s vai de %s a %s', (mes, inicio, fim) => {
+    expect(periodoDoMes(mes)).toEqual({ inicio, fim })
   })
 })
