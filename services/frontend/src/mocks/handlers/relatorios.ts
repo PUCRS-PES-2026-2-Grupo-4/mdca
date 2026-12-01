@@ -83,6 +83,8 @@ function lerCorpo(corpo: unknown): Required<Omit<ReportExportInputDto, 'from' | 
   }
 }
 
+// Planilhas em pt-BR leem "," como decimal, por isso o CSV separa campos com ";".
+const decimal = (centavos: number) => dinheiro(centavos).replace('.', ',')
 const nomeDe = (linhas: { id: number; name: string }[], id: number) => linhas.find((l) => l.id === id)?.name ?? ''
 const nomeDoProjeto = (id: number) => nomeDe(db.projetos.listar(), id) || `Projeto ${id}`
 
@@ -95,7 +97,8 @@ function celula(linha: LinhaTransacao, coluna: ReportColumnDto): string {
     case 'type':
       return TIPOS[linha.type]
     case 'amount':
-      return dinheiro(linha.amountCents)
+      // O sinal fica no valor: a coluna Tipo pode não ser exportada.
+      return decimal(linha.type === 'entrada' ? linha.amountCents : -linha.amountCents)
     case 'category':
       return nomeDe(db.categorias.listar(), linha.categoryId)
     case 'project':
@@ -113,37 +116,50 @@ function celula(linha: LinhaTransacao, coluna: ReportColumnDto): string {
   }
 }
 
-/** Totais por grupo; cancelados não contam e Saldo = Entradas − Saídas. */
+/**
+ * Totais por grupo: Entradas e Saídas só com pagos, A receber e A pagar só com pendentes
+ * (planejado é sempre a pagar); cancelados não contam e Saldo = Entradas − Saídas.
+ */
 function totais(cabecalho: string, linhas: LinhaTransacao[], grupo: (linha: LinhaTransacao) => [number, string]) {
-  type Somas = { nome: string; entrada: number; saida: number; planejado: number }
+  type Somas = { nome: string; entrada: number; saida: number; aReceber: number; aPagar: number }
+  const zeros = { entrada: 0, saida: 0, aReceber: 0, aPagar: 0 }
   const porId = new Map<number, Somas>()
-  const geral: Somas = { nome: 'Total geral', entrada: 0, saida: 0, planejado: 0 }
+  const geral: Somas = { nome: 'Total geral', ...zeros }
   for (const linha of linhas) {
     if (linha.status === 'cancelado') continue
     const [id, nome] = grupo(linha)
-    const somas = porId.get(id) ?? { nome, entrada: 0, saida: 0, planejado: 0 }
+    const somas = porId.get(id) ?? { nome, ...zeros }
     porId.set(id, somas)
-    somas[linha.type] += linha.amountCents
-    geral[linha.type] += linha.amountCents
+    const entra = linha.type === 'entrada'
+    const coluna = linha.status === 'pago' ? (entra ? 'entrada' : 'saida') : entra ? 'aReceber' : 'aPagar'
+    somas[coluna] += linha.amountCents
+    geral[coluna] += linha.amountCents
   }
   const ordenadas = [...porId.entries()]
     .sort(([idA, a], [idB, b]) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }) || idA - idB)
     .map(([, somas]) => somas)
-  const linhaDe = (s: Somas) => [s.nome, dinheiro(s.entrada), dinheiro(s.saida), dinheiro(s.planejado), dinheiro(s.entrada - s.saida)]
+  const linhaDe = (s: Somas) => [
+    s.nome,
+    decimal(s.entrada),
+    decimal(s.saida),
+    decimal(s.aReceber),
+    decimal(s.aPagar),
+    decimal(s.entrada - s.saida),
+  ]
 
-  return [[cabecalho, 'Entradas', 'Saídas', 'Planejado', 'Saldo'], ...ordenadas.map(linhaDe), linhaDe(geral)]
+  return [[cabecalho, 'Entradas', 'Saídas', 'A receber', 'A pagar', 'Saldo'], ...ordenadas.map(linhaDe), linhaDe(geral)]
 }
 
 /** Campo CSV: aspas quando preciso e apóstrofo antes de algo que o Excel leria como fórmula. */
 function campo(valor: string): string {
-  const seguro = /^[=+\-@\t\r]/.test(valor) && !/^-?\d+\.\d{2}$/.test(valor) ? `'${valor}` : valor
+  const seguro = /^[=+\-@\t\r]/.test(valor) && !/^-?\d+,\d{2}$/.test(valor) ? `'${valor}` : valor
 
-  return /[",\n\r]/.test(seguro) ? `"${seguro.replaceAll('"', '""')}"` : seguro
+  return /[";\n\r]/.test(seguro) ? `"${seguro.replaceAll('"', '""')}"` : seguro
 }
 
 function paraCsv(tabelas: string[][][]): string {
   const linhas = tabelas.map((tabela) =>
-    tabela.map((linha) => (linha.length === 1 && linha[0] === '' ? '""' : linha.map(campo).join(','))).join('\n'),
+    tabela.map((linha) => (linha.length === 1 && linha[0] === '' ? '""' : linha.map(campo).join(';'))).join('\n'),
   )
 
   return `\uFEFF${linhas.join('\n\n')}\n`

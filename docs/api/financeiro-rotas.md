@@ -537,14 +537,16 @@ button sends the screen's choices; the response is the file itself.
   use the screen's labels (`Data`, `Descrição`, `Entrada`, `Saída`, `Pago`, …); `recurrence` is the
   frequency (`Mensal`, …) or `Não`; `attachments` is the file count; `project` falls back to
   `Projeto <id>` when the management service is down.
-- CSV: UTF-8 with BOM, comma-separated, amounts as decimal strings (`1500.50`), dates `dd/mm/yyyy`;
+- `Valor` carries the sign: `entrada` positive, `saida`/`planejado` negative (the `Tipo` column may be
+  left out).
+- CSV: UTF-8 with BOM, `;`-separated, amounts with a decimal comma (`-1300,00`), dates `dd/mm/yyyy`;
   text cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading `'` (formula injection).
   XLSX (`excelize`): one sheet `Relatório`, amounts as numbers (`#,##0.00`), dates as date cells.
 - With `includeTotals`, two tables follow the rows, each after a blank row: totals by category and by
-  project (grouped by id, sorted by name in pt-BR collation), with `Entradas`, `Saídas`, `Planejado`,
-  `Saldo` (= Entradas − Saídas) and a `Total geral` line. The totals sum every listed status except
-  `cancelado` (listed, but counts for nothing, as everywhere in the service); unlike the Lançamentos
-  cards, pending rows are included — send `statuses: ["pago"]` for realized totals.
+  project (grouped by id, sorted by name in pt-BR collation), with a `Total geral` line and positive
+  amounts: `Entradas` (paid `entrada`), `Saídas` (paid `saida`), `A receber` (pending `entrada`),
+  `A pagar` (pending `saida` + `planejado`) and `Saldo` (= Entradas − Saídas, paid only). `cancelado`
+  rows are listed but count for nothing, as everywhere in the service.
 - At most 50 000 transactions per file: a larger result answers `422` ("Refine os filtros").
 - Errors: `400 { "error": … }` for a malformed body (including trailing content) or any rule above;
   `422` over the row cap.
