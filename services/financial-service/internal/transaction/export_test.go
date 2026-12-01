@@ -111,6 +111,7 @@ func csvTables(t *testing.T, body string) [][][]string {
 	var tables [][][]string
 	for _, chunk := range strings.Split(body, "\n\n") {
 		reader := csv.NewReader(strings.NewReader(chunk))
+		reader.Comma = ';'
 		reader.FieldsPerRecord = -1
 		records, err := reader.ReadAll()
 		if err != nil {
@@ -229,10 +230,10 @@ func TestExportDefaultColumns(t *testing.T) {
 	}
 	assertTable(t, "default columns", tables[0], [][]string{
 		{"Data", "Descrição", "Tipo", "Valor", "Categoria", "Projeto", "Status"},
-		{"20/08/2026", "Oficina", "Planejado", "200.00", "Categoria 2", "Projeto 3", "Pendente"},
-		{"15/08/2026", "Cancelado", "Saída", "999.00", "Categoria 1", "Reforço Escolar", "Cancelado"},
-		{"10/08/2026", "'=Conta de luz", "Saída", "300.00", "Categoria 2", "Futsal Comunitário", "Pendente"},
-		{"05/08/2026", "Doação", "Entrada", "1500.50", "Categoria 1", "Reforço Escolar", "Pago"},
+		{"20/08/2026", "Oficina", "Planejado", "-200,00", "Categoria 2", "Projeto 3", "Pendente"},
+		{"15/08/2026", "Cancelado", "Saída", "-999,00", "Categoria 1", "Reforço Escolar", "Cancelado"},
+		{"10/08/2026", "'=Conta de luz", "Saída", "-300,00", "Categoria 2", "Futsal Comunitário", "Pendente"},
+		{"05/08/2026", "Doação", "Entrada", "1500,50", "Categoria 1", "Reforço Escolar", "Pago"},
 	})
 }
 
@@ -252,8 +253,8 @@ func TestExportColumnsInRequestedOrder(t *testing.T) {
 	mustOK(t, rec)
 	assertTable(t, "custom columns", csvTables(t, rec.Body.String())[0], [][]string{
 		{"Valor", "Recorrência", "Data", "Parceiro", "Conta", "Anexos", "Tipo", "Status", "Categoria", "Projeto", "Descrição"},
-		{"300.00", "Não", "10/08/2026", "", "Conta 2", "1", "Saída", "Pendente", "Categoria 2", "Futsal Comunitário", "'=Conta de luz"},
-		{"1500.50", "Mensal", "05/08/2026", "Parceiro A", "Conta 1", "2", "Entrada", "Pago", "Categoria 1", "Reforço Escolar", "Doação"},
+		{"-300,00", "Não", "10/08/2026", "", "Conta 2", "1", "Saída", "Pendente", "Categoria 2", "Futsal Comunitário", "'=Conta de luz"},
+		{"1500,50", "Mensal", "05/08/2026", "Parceiro A", "Conta 1", "2", "Entrada", "Pago", "Categoria 1", "Reforço Escolar", "Doação"},
 	})
 }
 
@@ -299,17 +300,17 @@ func TestExportProjectFallbackOnOutage(t *testing.T) {
 
 var (
 	wantCategoryTotals = [][]string{
-		{"Categoria", "Entradas", "Saídas", "Planejado", "Saldo"},
-		{"Categoria 1", "1500.50", "0.00", "0.00", "1500.50"},
-		{"Categoria 2", "0.00", "300.00", "200.00", "-300.00"},
-		{"Total geral", "1500.50", "300.00", "200.00", "1200.50"},
+		{"Categoria", "Entradas", "Saídas", "A receber", "A pagar", "Saldo"},
+		{"Categoria 1", "1500,50", "0,00", "0,00", "0,00", "1500,50"},
+		{"Categoria 2", "0,00", "0,00", "0,00", "500,00", "0,00"},
+		{"Total geral", "1500,50", "0,00", "0,00", "500,00", "1500,50"},
 	}
 	wantProjectTotals = [][]string{
-		{"Projeto", "Entradas", "Saídas", "Planejado", "Saldo"},
-		{"Futsal Comunitário", "0.00", "300.00", "0.00", "-300.00"},
-		{"Projeto 3", "0.00", "0.00", "200.00", "0.00"},
-		{"Reforço Escolar", "1500.50", "0.00", "0.00", "1500.50"},
-		{"Total geral", "1500.50", "300.00", "200.00", "1200.50"},
+		{"Projeto", "Entradas", "Saídas", "A receber", "A pagar", "Saldo"},
+		{"Futsal Comunitário", "0,00", "0,00", "0,00", "300,00", "0,00"},
+		{"Projeto 3", "0,00", "0,00", "0,00", "200,00", "0,00"},
+		{"Reforço Escolar", "1500,50", "0,00", "0,00", "0,00", "1500,50"},
+		{"Total geral", "1500,50", "0,00", "0,00", "500,00", "1500,50"},
 	}
 )
 
@@ -338,11 +339,11 @@ func TestExportIncludeTotalsProjectFallback(t *testing.T) {
 	mustOK(t, rec)
 	tables := csvTables(t, rec.Body.String())
 	assertTable(t, "project totals", tables[2], [][]string{
-		{"Projeto", "Entradas", "Saídas", "Planejado", "Saldo"},
-		{"Projeto 1", "1500.50", "0.00", "0.00", "1500.50"},
-		{"Projeto 2", "0.00", "300.00", "0.00", "-300.00"},
-		{"Projeto 3", "0.00", "0.00", "200.00", "0.00"},
-		{"Total geral", "1500.50", "300.00", "200.00", "1200.50"},
+		{"Projeto", "Entradas", "Saídas", "A receber", "A pagar", "Saldo"},
+		{"Projeto 1", "1500,50", "0,00", "0,00", "0,00", "1500,50"},
+		{"Projeto 2", "0,00", "0,00", "0,00", "300,00", "0,00"},
+		{"Projeto 3", "0,00", "0,00", "0,00", "200,00", "0,00"},
+		{"Total geral", "1500,50", "0,00", "0,00", "500,00", "1500,50"},
 	})
 }
 
@@ -355,7 +356,7 @@ func TestExportEmptyResult(t *testing.T) {
 		t.Fatalf("want 3 tables, got %q", tables)
 	}
 	assertTable(t, "rows", tables[0], [][]string{{"Data", "Valor"}})
-	zeros := []string{"Total geral", "0.00", "0.00", "0.00", "0.00"}
+	zeros := []string{"Total geral", "0,00", "0,00", "0,00", "0,00", "0,00"}
 	assertTable(t, "category totals", tables[1], [][]string{wantCategoryTotals[0], zeros})
 	assertTable(t, "project totals", tables[2], [][]string{wantProjectTotals[0], zeros})
 }
@@ -400,6 +401,9 @@ func TestExportXLSX(t *testing.T) {
 	if got, _ := file.GetCellValue(sheet, "C5", raw); got != "1500.5" {
 		t.Errorf("amount C5 raw = %q, want numeric 1500.5", got)
 	}
+	if got, _ := file.GetCellValue(sheet, "C4", raw); got != "-300" {
+		t.Errorf("saída amount C4 raw = %q, want signed numeric -300", got)
+	}
 	if got, _ := file.GetCellValue(sheet, "A5", raw); got != "46239" {
 		t.Errorf("date A5 raw = %q, want Excel serial 46239 (2026-08-05)", got)
 	}
@@ -413,8 +417,11 @@ func TestExportXLSX(t *testing.T) {
 	if rows[8][0] != "Categoria 2" {
 		t.Errorf("row 9 = %q", rows[8])
 	}
-	if got, _ := file.GetCellValue(sheet, "E9", raw); got != "-300" {
-		t.Errorf("category 2 balance E9 raw = %q, want -300", got)
+	if got, _ := file.GetCellValue(sheet, "E9", raw); got != "500" {
+		t.Errorf("category 2 payables E9 raw = %q, want 500", got)
+	}
+	if got, _ := file.GetCellValue(sheet, "F9", raw); got != "0" {
+		t.Errorf("category 2 balance F9 raw = %q, want 0", got)
 	}
 	if len(rows[10]) != 0 {
 		t.Errorf("row 11 should be blank, got %q", rows[10])
@@ -425,8 +432,8 @@ func TestExportXLSX(t *testing.T) {
 	if !reflect.DeepEqual(rows[15][:1], []string{"Total geral"}) {
 		t.Errorf("last row = %q", rows[15])
 	}
-	if got, _ := file.GetCellValue(sheet, "E16", raw); got != "1200.5" {
-		t.Errorf("overall balance E16 raw = %q, want 1200.5", got)
+	if got, _ := file.GetCellValue(sheet, "F16", raw); got != "1500.5" {
+		t.Errorf("overall balance F16 raw = %q, want 1500.5", got)
 	}
 }
 
@@ -456,12 +463,54 @@ func TestExportTotalsGroupByIDAndSortInPortuguese(t *testing.T) {
 	rec := postExport(t, &exportStore{fakeStore: store}, projects, `{"format":"csv","columns":["amount"]}`)
 	mustOK(t, rec)
 	assertTable(t, "project totals", csvTables(t, rec.Body.String())[2], [][]string{
-		{"Projeto", "Entradas", "Saídas", "Planejado", "Saldo"},
-		{"Água Limpa", "30.00", "0.00", "0.00", "30.00"},
-		{"esporte", "40.00", "0.00", "0.00", "40.00"},
-		{"Horta", "10.00", "0.00", "0.00", "10.00"},
-		{"Horta", "20.00", "0.00", "0.00", "20.00"},
-		{"Total geral", "100.00", "0.00", "0.00", "100.00"},
+		{"Projeto", "Entradas", "Saídas", "A receber", "A pagar", "Saldo"},
+		{"Água Limpa", "30,00", "0,00", "0,00", "0,00", "30,00"},
+		{"esporte", "40,00", "0,00", "0,00", "0,00", "40,00"},
+		{"Horta", "10,00", "0,00", "0,00", "0,00", "10,00"},
+		{"Horta", "20,00", "0,00", "0,00", "0,00", "20,00"},
+		{"Total geral", "100,00", "0,00", "0,00", "0,00", "100,00"},
+	})
+}
+
+// Regressão do relatório de nov/2026 a jan/2027 (Pago + Pendente): o
+// aluguel de 2000.00 pago em dezembro e o de janeiro ainda pendente davam
+// "Saídas 4000.00" e o Saldo misturava pago e pendente.
+func TestExportTotalsSeparatePaidFromPending(t *testing.T) {
+	store := newFakeStore()
+	for _, tx := range []Transaction{
+		{Date: date.MustParse("2026-11-05"), Type: finance.TypeEntrada, Status: finance.StatusPago, Amount: "800.00", CategoryID: 2, Description: "Doação"},
+		{Date: date.MustParse("2026-12-10"), Type: finance.TypeSaida, Status: finance.StatusPago, Amount: "2000.00", CategoryID: 1, Description: "Aluguel"},
+		{Date: date.MustParse("2027-01-05"), Type: finance.TypeEntrada, Status: finance.StatusPendente, Amount: "500.00", CategoryID: 2, Description: "Rifa"},
+		{Date: date.MustParse("2027-01-10"), Type: finance.TypeSaida, Status: finance.StatusPendente, Amount: "2000.00", CategoryID: 1, Description: "Aluguel"},
+		{Date: date.MustParse("2027-01-20"), Type: finance.TypePlanejado, Status: finance.StatusPendente, Amount: "1300.00", CategoryID: 3, Description: "Oficina"},
+	} {
+		tx.AccountID, tx.ProjectID = 1, 1
+		store.seed(tx)
+	}
+	body := `{"format":"csv","from":"2026-11-01","to":"2027-01-31","statuses":["pago","pendente"],` +
+		`"columns":["description","type","amount","status"],"includeTotals":true}`
+	rec := postExport(t, &exportStore{fakeStore: store}, newFakeProjects(), body)
+	mustOK(t, rec)
+
+	// Separador ";" e vírgula decimal; saída e planejado com sinal negativo.
+	if !strings.Contains(rec.Body.String(), "Oficina;Planejado;-1300,00;Pendente\n") {
+		t.Fatalf("CSV must use ';' and decimal comma with signed amounts:\n%s", rec.Body)
+	}
+	tables := csvTables(t, rec.Body.String())
+	assertTable(t, "rows", tables[0], [][]string{
+		{"Descrição", "Tipo", "Valor", "Status"},
+		{"Oficina", "Planejado", "-1300,00", "Pendente"},
+		{"Aluguel", "Saída", "-2000,00", "Pendente"},
+		{"Rifa", "Entrada", "500,00", "Pendente"},
+		{"Aluguel", "Saída", "-2000,00", "Pago"},
+		{"Doação", "Entrada", "800,00", "Pago"},
+	})
+	assertTable(t, "category totals", tables[1], [][]string{
+		{"Categoria", "Entradas", "Saídas", "A receber", "A pagar", "Saldo"},
+		{"Categoria 1", "0,00", "2000,00", "0,00", "2000,00", "-2000,00"},
+		{"Categoria 2", "800,00", "0,00", "500,00", "0,00", "800,00"},
+		{"Categoria 3", "0,00", "0,00", "0,00", "1300,00", "0,00"},
+		{"Total geral", "800,00", "2000,00", "500,00", "3300,00", "-1200,00"},
 	})
 }
 

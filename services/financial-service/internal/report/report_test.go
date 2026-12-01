@@ -45,13 +45,13 @@ func TestWriteCSV(t *testing.T) {
 		t.Fatalf("CSV must start with the UTF-8 BOM: %q", out)
 	}
 	want := "\xEF\xBB\xBF" +
-		"Data,Descrição,Valor,Anexos\n" +
-		"05/08/2026,Aluguel,1500.50,2\n" +
-		"31/12/2026,Estorno,-19.99,0\n" +
+		"Data;Descrição;Valor;Anexos\n" +
+		"05/08/2026;Aluguel;1500,50;2\n" +
+		"31/12/2026;Estorno;-19,99;0\n" +
 		"\n" +
-		"Categoria,Saldo\n" +
-		"Doações,1000.00\n" +
-		"Total,-0.05\n"
+		"Categoria;Saldo\n" +
+		"Doações;1000,00\n" +
+		"Total;-0,05\n"
 	if out != want {
 		t.Fatalf("CSV mismatch:\n got %q\nwant %q", out, want)
 	}
@@ -66,7 +66,7 @@ func TestWriteCSVSingleTableHasNoBlankLine(t *testing.T) {
 
 func TestWriteCSVHeaderOnlyTable(t *testing.T) {
 	out := writeString(t, FormatCSV, []Table{{Headers: []string{"Data", "Valor"}}})
-	if out != "\xEF\xBB\xBFData,Valor\n" {
+	if out != "\xEF\xBB\xBFData;Valor\n" {
 		t.Fatalf("got %q", out)
 	}
 }
@@ -107,7 +107,7 @@ func TestWriteCSVEmptyCells(t *testing.T) {
 		Rows:    [][]any{{"Rifa", "", Money(0)}, {nil, nil, Money(5)}},
 	}}
 	out := writeString(t, FormatCSV, tables)
-	want := "\xEF\xBB\xBFDescrição,Parceiro,Valor\nRifa,,0.00\n,,0.05\n"
+	want := "\xEF\xBB\xBFDescrição;Parceiro;Valor\nRifa;;0,00\n;;0,05\n"
 	if out != want {
 		t.Fatalf("got %q want %q", out, want)
 	}
@@ -119,7 +119,7 @@ func TestWriteCSVSingleEmptyCellIsNotABlankLine(t *testing.T) {
 		{Headers: []string{"Total"}, Rows: [][]any{{Money(100)}}},
 	}
 	out := writeString(t, FormatCSV, tables)
-	want := "\xEF\xBB\xBFParceiro\n\"\"\nParceiro A\n\"\"\n\nTotal\n1.00\n"
+	want := "\xEF\xBB\xBFParceiro\n\"\"\nParceiro A\n\"\"\n\nTotal\n1,00\n"
 	if out != want {
 		t.Fatalf("got %q want %q", out, want)
 	}
@@ -128,10 +128,10 @@ func TestWriteCSVSingleEmptyCellIsNotABlankLine(t *testing.T) {
 func TestWriteCSVQuotesSpecialCharacters(t *testing.T) {
 	tables := []Table{{
 		Headers: []string{"Descrição", "Obs"},
-		Rows:    [][]any{{`Festa, "junina"`, "linha1\nlinha2"}},
+		Rows:    [][]any{{`Festa; "junina"`, "linha1\nlinha2"}, {"a; b", "1,5"}},
 	}}
 	out := writeString(t, FormatCSV, tables)
-	want := "\xEF\xBB\xBFDescrição,Obs\n\"Festa, \"\"junina\"\"\",\"linha1\nlinha2\"\n"
+	want := "\xEF\xBB\xBFDescrição;Obs\n\"Festa; \"\"junina\"\"\";\"linha1\nlinha2\"\n\"a; b\";1,5\n"
 	if out != want {
 		t.Fatalf("got %q want %q", out, want)
 	}

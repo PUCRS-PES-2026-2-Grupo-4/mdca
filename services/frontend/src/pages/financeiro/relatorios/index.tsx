@@ -280,7 +280,10 @@ export function FinanceiroRelatorios({ hoje }: FinanceiroRelatoriosProps) {
   })
   const lancamentosDaPrevia = previa.data?.lancamentos ?? []
   const totalDaPrevia = previa.data?.total ?? 0
-  const valorTotalDaPrevia = lancamentosDaPrevia.reduce((soma, lancamento) => soma + lancamento.valor, 0)
+  const somarDaPrevia = (entrada: boolean) =>
+    lancamentosDaPrevia
+      .filter((lancamento) => (lancamento.tipo === 'entrada') === entrada)
+      .reduce((soma, lancamento) => soma + lancamento.valor, 0)
 
   const exportar = useMutation({
     mutationFn: exportarRelatorio,
@@ -510,7 +513,7 @@ export function FinanceiroRelatorios({ hoje }: FinanceiroRelatoriosProps) {
                 <h3 className="text-sm font-medium text-base-content/50">
                   {previa.isPending
                     ? 'Carregando prévia…'
-                    : `Prévia (${Math.min(LIMITE_DA_PREVIA, totalDaPrevia)} de ${totalDaPrevia} lançamentos · total ${formatarMoeda(valorTotalDaPrevia)})`}
+                    : `Prévia (${Math.min(LIMITE_DA_PREVIA, totalDaPrevia)} de ${totalDaPrevia} lançamentos · entradas ${formatarMoeda(somarDaPrevia(true))} · saídas ${formatarMoeda(somarDaPrevia(false))})`}
                 </h3>
 
                 {previa.isError ? (
