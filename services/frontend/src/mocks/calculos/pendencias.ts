@@ -76,7 +76,7 @@ export function calcularPendencias(
   const filtradas = pendentes.filter((linha) => noPeriodo(linha, periodo, hoje))
 
   const saldoAtual = saldoPago(doEscopo)
-  const atrasadas = pendentes.filter((linha) => linha.date < hoje)
+  const saldoComAtrasadas = saldoAtual + somarComSinal(pendentes.filter((linha) => linha.date < hoje))
 
   return {
     total: filtradas.length,
@@ -86,9 +86,13 @@ export function calcularPendencias(
     payableCents: somar(filtradas.filter((linha) => linha.type !== 'entrada')),
     projectedBalance30dCents: saldoProjetado(doEscopo, hoje, 30),
     projection: [
-      // Onde o saldo estaria se tudo o que venceu já tivesse sido pago e recebido.
-      { milestone: 'atrasadas', balanceCents: saldoAtual + somarComSinal(atrasadas) },
-      { milestone: 'hoje', balanceCents: saldoAtual },
+      // Marcos acumulados: cada um soma os pendentes que vencem até ele, atrasados
+      // inclusive, para a dívida vencida não sumir dos pontos seguintes.
+      { milestone: 'atrasadas', balanceCents: saldoComAtrasadas },
+      {
+        milestone: 'hoje',
+        balanceCents: saldoComAtrasadas + somarComSinal(pendentes.filter((linha) => linha.date === hoje)),
+      },
       ...MARCOS_DA_PROJECAO.map((dias) => ({
         milestone: `+${dias}d`,
         balanceCents: saldoProjetado(doEscopo, hoje, dias),

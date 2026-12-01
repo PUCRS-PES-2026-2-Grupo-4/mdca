@@ -12,7 +12,7 @@ describe('obterResumoFinanceiro', () => {
       saidas: 45890,
       saldo: 45310,
       planejado: 50600,
-      saldoProjetado30d: 4520,
+      saldoProjetado30d: -19480,
     })
     expect(resumo.recorrentesAtivos).toBe(7)
     expect(resumo.ultimos[0]).toMatchObject({ id: 91, descricao: 'Contrato Dev — Sprint 14', valor: 28500, projetoId: 3 })

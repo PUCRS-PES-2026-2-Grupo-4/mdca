@@ -18,9 +18,9 @@ func SaldoPago(rows []TxRow) int64 {
 }
 
 // SaldoProjetado is the balance as of today + days: the paid balance plus
-// pending items due in [today, today+days] plus the projected recurrences in
-// the same window. Overdue pendents are excluded — they are today's debt,
-// not forecast (mock comment in calculos/saldos.ts).
+// every pending item due up to today+days, overdue included, plus the
+// projected recurrences in the window. Overdue debt is still owed, so it
+// stays in every later point (mock: calculos/saldos.ts).
 func SaldoProjetado(rows []TxRow, today string, days int) int64 {
 	var active []TxRow
 	for _, row := range rows {
@@ -31,7 +31,7 @@ func SaldoProjetado(rows []TxRow, today string, days int) int64 {
 	balance := SaldoPago(active)
 	upto := somaDias(today, days)
 	for _, row := range active {
-		if row.Status == StatusPendente && row.Date >= today && row.Date <= upto {
+		if row.Status == StatusPendente && row.Date <= upto {
 			balance += row.Sign()
 		}
 	}

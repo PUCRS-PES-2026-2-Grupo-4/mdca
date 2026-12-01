@@ -11,13 +11,13 @@ describe('buscarPendencias', () => {
     expect(busca.grupos[0]).toMatchObject({ chave: 'atrasadas', atrasadas: true })
     expect(busca.grupos[0].itens[0]).toMatchObject({ id: 79, descricao: 'Folha de pagamento — Agosto', valor: 32000 })
     expect(busca.grupos[1]).toMatchObject({ chave: '2026-08-26', atrasadas: false })
-    expect(busca.metricas).toEqual({ saldoAtual: 35510, aReceber: 16000, aPagar: 45800, saldoProjetado30d: 4520 })
+    expect(busca.metricas).toEqual({ saldoAtual: 35510, aReceber: 16000, aPagar: 45800, saldoProjetado30d: -19480 })
     expect(busca.projecao).toEqual([
       { marco: 'atrasadas', saldo: 11510 },
-      { marco: 'hoje', saldo: 35510 },
-      { marco: '+7d', saldo: 22910 },
-      { marco: '+14d', saldo: 110 },
-      { marco: '+30d', saldo: 4520 },
+      { marco: 'hoje', saldo: 11510 },
+      { marco: '+7d', saldo: -1090 },
+      { marco: '+14d', saldo: -23890 },
+      { marco: '+30d', saldo: -19480 },
     ])
   })
 

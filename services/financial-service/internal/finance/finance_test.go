@@ -82,22 +82,23 @@ func TestSaldoPago(t *testing.T) {
 	}
 }
 
-func TestSaldoProjetadoExcludesOverdueAndAddsRecurrences(t *testing.T) {
+func TestSaldoProjetadoIncludesOverdueAndAddsRecurrences(t *testing.T) {
 	today := "2026-08-25"
 	rows := []TxRow{
 		{ID: 1, Type: TypeEntrada, Status: StatusPago, AmountCents: 50000},
-		{ID: 2, Type: TypeSaida, Status: StatusPendente, AmountCents: 500, Date: "2026-08-01"},  // overdue → out
+		{ID: 2, Type: TypeSaida, Status: StatusPendente, AmountCents: 500, Date: "2026-08-01"},  // overdue → in
 		{ID: 3, Type: TypeSaida, Status: StatusPendente, AmountCents: 300, Date: "2026-08-30"},  // in window
 		{ID: 4, Type: TypeSaida, Status: StatusPendente, AmountCents: 9999, Date: "2026-10-01"}, // beyond window
 		{
-			ID: 5, Type: TypeSaida, Status: StatusPendente, AmountCents: 10000, Date: "2026-08-20",
+			ID: 5, Type: TypeSaida, Status: StatusPendente, AmountCents: 10000, Date: "2026-08-20", // overdue → in
 			Recurrence: &Recurrence{Frequency: FrequencySemanal, EndMode: EndModeNunca},
 		},
 	}
 	// Weekly series from 2026-08-20: 08-27, 09-03, 09-10, 09-17, 09-24 in the
-	// [today, +30d] window → 5 × -10000. Plus paid 50000 and pending -300.
+	// (today, +30d] window → 5 × -10000. Plus paid 50000 and pendents
+	// -500 -300 -10000.
 	got := SaldoProjetado(rows, today, 30)
-	want := int64(50000 - 300 - 5*10000)
+	want := int64(50000 - 500 - 300 - 10000 - 5*10000)
 	if got != want {
 		t.Errorf("SaldoProjetado = %d, want %d", got, want)
 	}
@@ -369,17 +370,46 @@ func TestProjecaoSaldo(t *testing.T) {
 	if milestones[0].Milestone != "atrasadas" || milestones[0].Balance != current-500000 {
 		t.Errorf("atrasadas = %+v", milestones[0])
 	}
-	if milestones[1].Balance != current {
+	if milestones[1].Balance != current-500000 {
 		t.Errorf("hoje = %+v", milestones[1])
 	}
-	if milestones[2].Balance != current-200000 {
+	if milestones[2].Balance != current-700000 {
 		t.Errorf("+7d = %+v", milestones[2])
 	}
-	if milestones[3].Balance != current-200000 { // 09-15 beyond +14d (2026-09-08)
+	if milestones[3].Balance != current-700000 { // 09-15 beyond +14d (2026-09-08)
 		t.Errorf("+14d = %+v", milestones[3])
 	}
-	if milestones[4].Balance != current-500000 {
-		t.Errorf("+30d = %+v; overdue must not re-enter the windowed projection", milestones[4])
+	if milestones[4].Balance != current-1000000 {
+		t.Errorf("+30d = %+v; overdue must stay in every later milestone", milestones[4])
+	}
+}
+
+// Regression: real data from 2026-12-01 had the chart rise from atrasadas to
+// hoje (overdue debt dropped) and hoje ignoring the pendent due today.
+func TestProjecaoSaldoKeepsOverdueAndDueToday(t *testing.T) {
+	today := "2026-12-01"
+	scope := []TxRow{
+		{ID: 1, Type: TypeEntrada, Status: StatusPago, AmountCents: 1065000, Date: "2026-11-10"},
+		{ID: 2, Type: TypeSaida, Status: StatusPendente, AmountCents: 10000, Date: "2026-11-25"},  // overdue
+		{ID: 3, Type: TypeSaida, Status: StatusPendente, AmountCents: 25000, Date: "2026-12-01"},  // today
+		{ID: 4, Type: TypeSaida, Status: StatusPendente, AmountCents: 200000, Date: "2026-12-05"}, // +7d
+		{ID: 5, Type: TypeSaida, Status: StatusCancelado, AmountCents: 99900, Date: "2026-12-03"},
+	}
+	milestones := ProjecaoSaldo(scope, SaldoPago(scope), today)
+	want := []Milestone{
+		{Milestone: "atrasadas", Balance: 1055000},
+		{Milestone: "hoje", Balance: 1030000},
+		{Milestone: "+7d", Balance: 830000},
+		{Milestone: "+14d", Balance: 830000},
+		{Milestone: "+30d", Balance: 830000},
+	}
+	for i := range want {
+		if milestones[i] != want[i] {
+			t.Errorf("milestone %d = %+v, want %+v", i, milestones[i], want[i])
+		}
+	}
+	if got := SaldoProjetado(scope, today, 30); got != 830000 {
+		t.Errorf("SaldoProjetado 30d = %d, want 830000 (= +30d milestone)", got)
 	}
 }
 

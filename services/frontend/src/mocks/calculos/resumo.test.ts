@@ -24,7 +24,7 @@ describe('resumo da Visão geral', () => {
       incomeCents: 9_120_000,
       expensesCents: 4_589_000,
       plannedCents: 5_060_000,
-      projectedBalance30dCents: 452_000,
+      projectedBalance30dCents: -1_948_000,
       activeRecurringCount: 7,
     })
   })
@@ -101,13 +101,13 @@ describe('saldos', () => {
     expect(saldoPago(db.transacoes.listar())).toBe(3_551_000)
   })
 
-  it('a projeção cresce com a janela: pendentes vencidos ficam de fora', () => {
+  it('a projeção cresce com a janela: pendentes vencidos entram em todos os marcos', () => {
     const linhas = db.transacoes.listar()
 
-    expect(saldoProjetado(linhas, HOJE, 0)).toBe(3_551_000)
-    expect(saldoProjetado(linhas, HOJE, 7)).toBe(2_291_000)
-    expect(saldoProjetado(linhas, HOJE, 14)).toBe(11_000)
-    expect(saldoProjetado(linhas, HOJE, 30)).toBe(452_000)
+    expect(saldoProjetado(linhas, HOJE, 0)).toBe(1_151_000)
+    expect(saldoProjetado(linhas, HOJE, 7)).toBe(-109_000)
+    expect(saldoProjetado(linhas, HOJE, 14)).toBe(-2_389_000)
+    expect(saldoProjetado(linhas, HOJE, 30)).toBe(-1_948_000)
   })
 })
 
