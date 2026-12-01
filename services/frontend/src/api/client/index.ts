@@ -58,6 +58,14 @@ export type ArquivoBaixado = {
   nome?: string
 }
 
+/**
+ * URL completa de um caminho da API, para quem faz a requisição sozinho (ex.: o widget de
+ * captcha, que busca o desafio por conta própria). O resto usa `api.*`.
+ */
+export function urlDaApi(caminho: string, query?: Query): string {
+  return montarUrl(caminho, query)
+}
+
 function montarUrl(caminho: string, query?: Query): string {
   const parametros = new URLSearchParams()
 
@@ -101,8 +109,16 @@ type Requisicao = OpcoesDeRequisicao & {
   corpo?: unknown
 }
 
-/** Rotas que não renovam a sessão num 401: nelas o 401 é a própria resposta (senha ou refresh token recusados). */
-const SEM_RENOVACAO = ['/auth/login', '/auth/refresh']
+/**
+ * Rotas que não renovam a sessão num 401: nelas o 401 é a própria resposta (senha ou refresh token
+ * recusados), ou a rota é pública e nada tem a ver com a sessão (recuperação de senha). Entrada que
+ * termina em `/` vale para tudo abaixo dela.
+ */
+const SEM_RENOVACAO = ['/auth/login', '/auth/refresh', '/auth/password-reset/']
+
+function renovaNo401(caminho: string): boolean {
+  return !SEM_RENOVACAO.some((rota) => (rota.endsWith('/') ? caminho.startsWith(rota) : caminho === rota))
+}
 
 let renovacaoEmCurso: Promise<boolean> | null = null
 
@@ -175,7 +191,7 @@ async function requisitar(caminho: string, requisicao: Requisicao): Promise<Resp
   // a renovação ou a repetição corria, a sessão atual é a que vale (como em `trocarRefreshToken`).
   const refreshToken = lerSessao()?.refreshToken
 
-  if (resposta.status === 401 && lerSessao() && !SEM_RENOVACAO.includes(caminho)) {
+  if (resposta.status === 401 && lerSessao() && renovaNo401(caminho)) {
     if (await renovarSessao()) {
       const tokenRenovado = lerSessao()?.accessToken
       resposta = await enviar(caminho, requisicao)

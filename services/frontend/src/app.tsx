@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { queryClient } from './api/client/query-client.ts'
 import { aoEncerrarSessao } from './api/client/sessao.ts'
 import ToastProvider from './components/feedback/toast/index.tsx'
+import { ehTelaPublica } from './pages/exigir-sessao.ts'
 import { router } from './router.tsx'
 
 function App() {
@@ -13,7 +14,7 @@ function App() {
     () =>
       aoEncerrarSessao((motivo) => {
         const { pathname, href } = router.state.location
-        if (pathname === '/login') return
+        if (ehTelaPublica(pathname)) return
 
         // Expirou: avisa e guarda onde o usuário estava. Saiu em outra aba: como o botão de sair,
         // login sem aviso e sem voltar para cá.

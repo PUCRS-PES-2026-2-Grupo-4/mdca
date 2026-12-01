@@ -1,7 +1,7 @@
 import { createRoute, redirect } from '@tanstack/react-router'
 import { rootRoute } from '../../root-route.tsx'
 import ErroDeSessao from '../erro-de-sessao.tsx'
-import { exigirSessao } from '../exigir-sessao.ts'
+import { exigirPapel, exigirSessao } from '../exigir-sessao.ts'
 import GestaoEducandos from './educandos/index.tsx'
 import GestaoEquipe from './equipe/index.tsx'
 import GestaoProjetos from './projetos/index.tsx'
@@ -9,6 +9,7 @@ import GestaoVisaoGeral from './visao-geral/index.tsx'
 import { GestaoLayout } from './layout.tsx'
 import GestaoAtividades from './atividades/index.tsx'
 import GestaoAuditoria from './auditoria/index.tsx'
+import ConfiguracoesEmail from './configuracoes-email/index.tsx'
 
 const gestaoLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -62,6 +63,14 @@ const auditoriaRoute = createRoute({
   component: GestaoAuditoria,
 })
 
+// Só admin: o layout já exigiu sessão e o módulo; aqui, o papel.
+const configuracoesEmailRoute = createRoute({
+  getParentRoute: () => gestaoLayoutRoute,
+  path: 'configuracoes/email',
+  beforeLoad: exigirPapel('admin'),
+  component: ConfiguracoesEmail,
+})
+
 export const gestaoRoute = gestaoLayoutRoute.addChildren([
   indexRoute,
   visaoGeralRoute,
@@ -70,4 +79,5 @@ export const gestaoRoute = gestaoLayoutRoute.addChildren([
   equipeRoute,
   atividadesRoute,
   auditoriaRoute,
+  configuracoesEmailRoute,
 ])
