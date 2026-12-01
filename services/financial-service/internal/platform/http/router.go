@@ -33,7 +33,7 @@ func NewRouter(
 	objects storage.ObjectStore,
 ) http.Handler {
 	router := gin.New()
-	router.Use(gin.Logger(), gin.Recovery())
+	router.Use(gin.Logger(), gin.Recovery(), cors)
 
 	router.GET("/health", health)
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))

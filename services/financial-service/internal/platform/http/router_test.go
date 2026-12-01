@@ -111,3 +111,35 @@ func TestSwaggerDocumentsAllRoutes(t *testing.T) {
 		t.Errorf("unexpected number of documented paths: got %d, want 27", len(document.Paths))
 	}
 }
+
+// The front on Cloudflare Pages calls this service from another origin: the
+// preflight of an authenticated route must pass without a token, and downloads
+// must expose the file name.
+func TestNewRouterAllowsCrossOrigin(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := NewRouter(nil, nil, "", nil)
+
+	preflight := httptest.NewRequest(http.MethodOptions, "/api/v1/transactions/pending/export.ics", nil)
+	preflight.Header.Set("Origin", "https://mdca.pages.dev")
+	preflight.Header.Set("Access-Control-Request-Method", http.MethodPost)
+	preflight.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, preflight)
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("preflight: got %d, want %d", recorder.Code, http.StatusNoContent)
+	}
+	if got := recorder.Header().Get("Access-Control-Allow-Methods"); !strings.Contains(got, http.MethodPost) {
+		t.Errorf("Access-Control-Allow-Methods: got %q, want POST", got)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/health", nil)
+	request.Header.Set("Origin", "https://mdca.pages.dev")
+	recorder = httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	if got := recorder.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("Access-Control-Allow-Origin: got %q, want *", got)
+	}
+	if got := recorder.Header().Get("Access-Control-Expose-Headers"); got != "Content-Disposition" {
+		t.Errorf("Access-Control-Expose-Headers: got %q, want Content-Disposition", got)
+	}
+}
