@@ -10,6 +10,8 @@ from management_service.services.pessoa import (
     PESSOA_SELECT,
     PROJETOS_DA_PESSOA,
     Cursor,
+    adicionar_projetos,
+    criar_ou_reaproveitar_pessoa,
     remover_pessoa_sem_papel,
     salvar_pessoa,
     substituir_projetos,
@@ -108,14 +110,15 @@ class EducandoService:
     @staticmethod
     def criar_educando(cpf: str, dados: dict[str, Any]) -> str:
         """Pessoa, educando, responsáveis e projetos numa transação.
-        Se o CPF já existe com outro papel, a pessoa é reaproveitada."""
+        Se o CPF já é de alguém com outro papel e o nome bate, a pessoa é reaproveitada
+        (veja `criar_ou_reaproveitar_pessoa`); nome diferente vira 409."""
         colunas = ("cpf", *EDUCANDO_COLUNAS)
         try:
             with get_cursor() as cur:
                 cur.execute("SELECT 1 FROM educando WHERE cpf = %s;", (cpf,))
                 if cur.fetchone():
                     raise ConflictError("Educando", cpf, "CPF já cadastrado como educando.")
-                salvar_pessoa(cur, cpf, dados)
+                criar_ou_reaproveitar_pessoa(cur, cpf, dados, "Educando")
                 cur.execute(
                     f"""
                     INSERT INTO educando ({", ".join(colunas)})
@@ -124,7 +127,7 @@ class EducandoService:
                     _dados_educando(cpf, dados),
                 )
                 _substituir_responsaveis(cur, cpf, dados.get("responsaveis", []))
-                substituir_projetos(cur, cpf, dados.get("projeto_ids", []))
+                adicionar_projetos(cur, cpf, dados.get("projeto_ids", []))
         except UniqueViolation as e:
             raise ConflictError("Educando", cpf, "CPF já cadastrado como educando.") from e
         logger.info("educando_criado", cpf=cpf)

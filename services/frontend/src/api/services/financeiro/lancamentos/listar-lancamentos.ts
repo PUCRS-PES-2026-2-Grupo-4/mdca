@@ -34,7 +34,8 @@ export async function listarLancamentos(
       entradas: paraNumero(resposta.metrics.income),
       saidas: paraNumero(resposta.metrics.expenses),
       saldo: paraNumero(resposta.metrics.balance),
-      pendentes: paraNumero(resposta.metrics.pending),
+      aReceber: paraNumero(resposta.metrics.receivable),
+      aPagar: paraNumero(resposta.metrics.payable),
     },
   }
 }

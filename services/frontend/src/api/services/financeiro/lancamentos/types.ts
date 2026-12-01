@@ -89,8 +89,10 @@ export type MetricasDeLancamentos = {
   saidas: number
   /** Entradas pagas menos saídas pagas. */
   saldo: number
-  /** Soma dos pendentes, de qualquer tipo. */
-  pendentes: number
+  /** Entradas pendentes. */
+  aReceber: number
+  /** Saídas e planejados pendentes. */
+  aPagar: number
 }
 
 export type BuscaDeLancamentos = {

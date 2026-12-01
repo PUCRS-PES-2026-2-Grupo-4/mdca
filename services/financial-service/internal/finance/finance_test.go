@@ -65,7 +65,7 @@ func TestCalcMetrics(t *testing.T) {
 		{ID: 6, Type: TypeEntrada, Status: StatusCancelado, AmountCents: 99999},
 	}
 	metrics := CalcMetrics(rows)
-	if metrics.Income != 90000 || metrics.Expenses != 45000 || metrics.Balance != 45000 || metrics.Pending != 25000 {
+	if metrics.Income != 90000 || metrics.Expenses != 45000 || metrics.Balance != 45000 || metrics.Receivable != 8000 || metrics.Payable != 17000 {
 		t.Errorf("CalcMetrics = %+v", metrics)
 	}
 }

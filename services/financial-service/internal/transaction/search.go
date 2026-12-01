@@ -65,10 +65,11 @@ func (h *Handler) search(c *gin.Context) {
 		Transactions: details,
 		Count:        len(matched),
 		Metrics: finance.SearchMetricsDTO{
-			Income:   finance.FormatCents(metrics.Income),
-			Expenses: finance.FormatCents(metrics.Expenses),
-			Balance:  finance.FormatCents(metrics.Balance),
-			Pending:  finance.FormatCents(metrics.Pending),
+			Income:     finance.FormatCents(metrics.Income),
+			Expenses:   finance.FormatCents(metrics.Expenses),
+			Balance:    finance.FormatCents(metrics.Balance),
+			Receivable: finance.FormatCents(metrics.Receivable),
+			Payable:    finance.FormatCents(metrics.Payable),
 		},
 	})
 }

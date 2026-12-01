@@ -16,7 +16,7 @@ describe('mock server: GET /transactions/search (contrato 1.2)', () => {
 
     expect(status).toBe(200)
     expect(corpo.count).toBe(15)
-    expect(corpo.metrics).toEqual({ income: '91200.00', expenses: '45890.00', balance: '45310.00', pending: '50600.00' })
+    expect(corpo.metrics).toEqual({ income: '91200.00', expenses: '45890.00', balance: '45310.00', receivable: '8000.00', payable: '42600.00' })
     expect(corpo.transactions.find((transacao) => transacao.id === 90)).toEqual({
       id: 90,
       description: 'Doação mensal — Parceiro A',
@@ -58,18 +58,18 @@ describe('mock server: GET /transactions/search (contrato 1.2)', () => {
   })
 
   it.each([
-    ['?month=2026-08&type=entrada', 6, { pending: '8000.00' }],
+    ['?month=2026-08&type=entrada', 6, { receivable: '8000.00', payable: '0.00' }],
     ['?month=2026-08&type=entrada,saida', 12, {}],
-    ['?month=2026-08&status=cancelado', 1, { income: '0.00', pending: '0.00' }],
+    ['?month=2026-08&status=cancelado', 1, { income: '0.00', receivable: '0.00', payable: '0.00' }],
     ['?month=2026-08&status=pago,pendente', 14, {}],
     ['?month=2026-08&categoryId=7', 2, { expenses: '14190.00' }],
     ['?month=2026-08&categoryId=1,3', 4, {}],
-    ['?month=2026-08&projectId=1', 4, { income: '48000.00', pending: '5600.00' }],
+    ['?month=2026-08&projectId=1', 4, { income: '48000.00', receivable: '0.00', payable: '5600.00' }],
     ['?month=2026-08&accountId=4', 2, {}],
-    ['?month=2026-08&search=doacao', 3, { income: '16200.00', pending: '8000.00' }],
+    ['?month=2026-08&search=doacao', 3, { income: '16200.00', receivable: '8000.00', payable: '0.00' }],
     ['?month=2026-08&search=DOAÇÃO', 3, {}],
     ['?month=2026-07', 3, { balance: '-9800.00' }],
-    ['?month=2026-09', 3, { income: '0.00', pending: '15700.00' }],
+    ['?month=2026-09', 3, { income: '0.00', receivable: '8000.00', payable: '7700.00' }],
     ['?month=2026-08&type=saida&projectId=3&status=pago', 1, { expenses: '28500.00' }],
   ])('filtra %s', async (query, quantos, metricas) => {
     const { status, corpo } = await buscar(query)

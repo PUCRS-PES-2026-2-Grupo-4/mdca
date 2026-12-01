@@ -90,6 +90,29 @@ describe('Lançamentos: detalhe ao clicar na linha', () => {
   })
 })
 
+describe('Lançamentos: card de pendentes em dezembro de 2026', () => {
+  it('a receber e a pagar não se somam: o valor é o a pagar, o a receber vem à parte', async () => {
+    // Caso real: pendentes −99,90, −800 (planejado), +300 (entrada), −2000 e −250.
+    const [modelo] = db.transacoes.listar()
+    for (const [type, amountCents] of [
+      ['saida', 9_990],
+      ['planejado', 80_000],
+      ['entrada', 30_000],
+      ['saida', 200_000],
+      ['saida', 25_000],
+    ] as const) {
+      db.transacoes.inserir({ ...modelo, type, status: 'pendente', amountCents, date: '2026-12-10', recurrence: null, description: `Pendente ${amountCents}` })
+    }
+    renderizar(<FinanceiroLancamentos inicial={{ mes: '2026-12' }} hoje="2026-12-01" />)
+    await screen.findByText('Pendente 30000', {}, CARREGAMENTO)
+
+    expect(screen.queryByText(/3\.449,90/)).toBeNull()
+    const card = screen.getByText('A pagar', { selector: '.stat-title' }).closest('.stat')!
+    expect(card.textContent).toMatch(/R\$\s3\.149,90/)
+    expect(card.textContent).toMatch(/a receber R\$\s300,00/)
+  })
+})
+
 describe('Lançamentos: "+ Novo lançamento" abre sempre limpo (#329)', () => {
   const pdf = () => new File(['%PDF-1.4'], 'recibo.pdf', { type: 'application/pdf' })
   type Usuario = ReturnType<typeof userEvent.setup>

@@ -85,12 +85,12 @@ func bindName(context *gin.Context) (string, bool) {
 	}
 	name := strings.TrimSpace(body.Name)
 	if name == "" {
-		writeError(context, http.StatusBadRequest, "name é obrigatório.")
+		writeError(context, http.StatusBadRequest, "o nome do parceiro é obrigatório")
 		return "", false
 	}
 	// partners.name is VARCHAR(120): Postgres counts characters, not bytes.
 	if utf8.RuneCountInString(name) > maxNameLength {
-		writeError(context, http.StatusBadRequest, fmt.Sprintf("name muito longo: máximo %d caracteres.", maxNameLength))
+		writeError(context, http.StatusBadRequest, fmt.Sprintf("Nome muito longo: máximo %d caracteres.", maxNameLength))
 		return "", false
 	}
 	return name, true

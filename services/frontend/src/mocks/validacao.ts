@@ -45,7 +45,7 @@ function referencia(
   nome: string,
 ): number {
   const id = corpo[campo]
-  if (typeof id !== 'number' || !Number.isInteger(id)) throw new EntradaInvalida(400, `${campo} é obrigatório.`)
+  if (typeof id !== 'number' || !Number.isInteger(id)) throw new EntradaInvalida(400, `O campo ${nome} é obrigatório.`)
   if (!linhas.some((linha) => linha.id === id)) throw new EntradaInvalida(422, `${nome} ${id} não existe.`)
 
   return id
@@ -56,23 +56,23 @@ function recorrencia(valor: unknown): LinhaRecorrencia | null {
 
   const { frequency, end } = valor as Partial<LinhaRecorrencia>
   if (!frequency || !FREQUENCIAS.includes(frequency)) {
-    throw new EntradaInvalida(400, `recurrence.frequency inválida. Use ${FREQUENCIAS.join(', ')}.`)
+    throw new EntradaInvalida(400, `Frequência inválida. Use ${FREQUENCIAS.join(', ')}.`)
   }
   if (!end || end.mode === 'nunca') return { frequency, end: { mode: 'nunca' } }
   if (end.mode === 'ocorrencias') {
     if (!/^[1-9]\d*$/.test(end.value ?? '')) {
-      throw new EntradaInvalida(400, 'recurrence.end.value deve ser o número de ocorrências.')
+      throw new EntradaInvalida(400, 'Informe um número de ocorrências maior que zero.')
     }
 
     return { frequency, end: { mode: 'ocorrencias', value: end.value } }
   }
   if (end.mode === 'data') {
-    if (!dataValida(end.value)) throw new EntradaInvalida(400, 'recurrence.end.value deve ser uma data yyyy-mm-dd.')
+    if (!dataValida(end.value)) throw new EntradaInvalida(400, 'Data final inválida. Use aaaa-mm-dd.')
 
     return { frequency, end: { mode: 'data', value: end.value } }
   }
 
-  throw new EntradaInvalida(400, 'recurrence.end.mode inválido. Use nunca, ocorrencias, data.')
+  throw new EntradaInvalida(400, 'Término da recorrência inválido. Use nunca, ocorrencias, data.')
 }
 
 /**
@@ -84,24 +84,24 @@ export function validarTransactionInput(entrada: unknown): Omit<LinhaTransacao, 
   const corpo = entrada as Record<string, unknown> & Partial<TransactionInputDto>
 
   if (typeof corpo.description !== 'string' || !corpo.description.trim()) {
-    throw new EntradaInvalida(400, 'description é obrigatória.')
+    throw new EntradaInvalida(400, 'O campo Descrição é obrigatório.')
   }
   if (caracteres(corpo.description.trim()) > MAXIMO_DESCRICAO) {
-    throw new EntradaInvalida(400, `description muito longa: máximo ${MAXIMO_DESCRICAO} caracteres.`)
+    throw new EntradaInvalida(400, `Descrição muito longa: máximo ${MAXIMO_DESCRICAO} caracteres.`)
   }
   if (typeof corpo.type !== 'string' || !TIPOS.includes(corpo.type)) {
-    throw new EntradaInvalida(400, `type inválido. Use ${TIPOS.join(', ')}.`)
+    throw new EntradaInvalida(400, `Tipo inválido. Use ${TIPOS.join(', ')}.`)
   }
   if (corpo.status === 'cancelado') {
     throw new EntradaInvalida(400, 'Para cancelar, use POST /transactions/{id}/cancellation com o motivo.')
   }
   if (corpo.status !== 'pago' && corpo.status !== 'pendente') {
-    throw new EntradaInvalida(400, 'status inválido. Use pago, pendente.')
+    throw new EntradaInvalida(400, 'Status inválido. Use pago, pendente.')
   }
   if (typeof corpo.amount !== 'string' || !VALOR.test(corpo.amount) || Number(corpo.amount) <= 0) {
-    throw new EntradaInvalida(400, 'amount inválido. Use um decimal maior que zero, como "1500.50".')
+    throw new EntradaInvalida(400, 'Valor inválido. Use um valor maior que zero, como 1500.50.')
   }
-  if (!dataValida(corpo.date)) throw new EntradaInvalida(400, 'date inválida. Use yyyy-mm-dd.')
+  if (!dataValida(corpo.date)) throw new EntradaInvalida(400, 'Data inválida. Use aaaa-mm-dd.')
 
   const partnerId =
     corpo.partnerId === undefined || corpo.partnerId === null
@@ -133,7 +133,7 @@ export function validarTransactionInput(entrada: unknown): Omit<LinhaTransacao, 
 
 /** Motivo obrigatório de cancelar e de excluir: vai para a auditoria. */
 export function motivoObrigatorio(valor: unknown): string {
-  if (typeof valor !== 'string' || !valor.trim()) throw new EntradaInvalida(400, 'Informe o motivo (reason).')
+  if (typeof valor !== 'string' || !valor.trim()) throw new EntradaInvalida(400, 'Informe o motivo.')
 
   return valor.trim()
 }
@@ -147,10 +147,10 @@ export function validarBudgetInput(entrada: unknown): Omit<LinhaOrcamento, 'id'>
 
   const projectId = referencia(corpo, 'projectId', db.projetos.listar(), 'Projeto')
   if (typeof corpo.amount !== 'string' || !VALOR.test(corpo.amount) || Number(corpo.amount) <= 0) {
-    throw new EntradaInvalida(400, 'amount inválido. Use um valor maior que zero, como "1500.50".')
+    throw new EntradaInvalida(400, 'Valor total inválido. Use um valor maior que zero, como 1500.50.')
   }
   if (!PERIODOS_DE_ORCAMENTO.includes(corpo.period as PeriodoDeOrcamento)) {
-    throw new EntradaInvalida(400, `period inválido. Use ${PERIODOS_DE_ORCAMENTO.join(', ')}.`)
+    throw new EntradaInvalida(400, `Período inválido. Use ${PERIODOS_DE_ORCAMENTO.join(', ')}.`)
   }
 
   return {
@@ -170,7 +170,7 @@ export function validarCategoryInput(entrada: unknown): Omit<LinhaCategoria, 'id
   const name = typeof corpo.name === 'string' ? corpo.name.trim() : ''
   if (!name) throw new EntradaInvalida(400, 'o nome da categoria é obrigatório')
   if (corpo.kind !== undefined && !TIPOS_DE_CATEGORIA.includes(corpo.kind)) {
-    throw new EntradaInvalida(400, `kind inválido. Use ${TIPOS_DE_CATEGORIA.join(', ')}.`)
+    throw new EntradaInvalida(400, `Tipo inválido. Use ${TIPOS_DE_CATEGORIA.join(', ')}.`)
   }
 
   return { name, kind: corpo.kind ?? 'despesa' }
@@ -184,7 +184,7 @@ export function validarPartnerInput(entrada: unknown): { name: string } {
   const name = typeof corpo.name === 'string' ? corpo.name.trim() : ''
   if (!name) throw new EntradaInvalida(400, 'o nome do parceiro é obrigatório')
   if (caracteres(name) > MAXIMO_NOME_DE_PARCEIRO) {
-    throw new EntradaInvalida(400, `name muito longo: máximo ${MAXIMO_NOME_DE_PARCEIRO} caracteres.`)
+    throw new EntradaInvalida(400, `Nome muito longo: máximo ${MAXIMO_NOME_DE_PARCEIRO} caracteres.`)
   }
 
   return { name }

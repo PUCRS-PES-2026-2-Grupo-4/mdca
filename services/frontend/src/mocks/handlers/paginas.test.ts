@@ -20,7 +20,8 @@ describe('mock server: GET /pages/visao-geral (contrato 1.1)', () => {
       income: '91200.00',
       expenses: '45890.00',
       balance: '45310.00',
-      planned: '50600.00',
+      receivable: '8000.00',
+      payable: '42600.00',
       projectedBalance30d: '-19480.00',
     })
     expect(corpo.activeRecurringCount).toBe(7)
@@ -53,22 +54,24 @@ describe('mock server: GET /pages/visao-geral (contrato 1.1)', () => {
       income: '1200.00',
       expenses: '17390.00',
       balance: '-16190.00',
-      planned: '32000.00',
+      receivable: '0.00',
+      payable: '32000.00',
     })
     expect(corpo.totalByProject).toEqual({
       income: '91200.00',
       expenses: '45890.00',
       balance: '45310.00',
-      planned: '50600.00',
+      receivable: '8000.00',
+      payable: '42600.00',
     })
   })
 
-  it('julho fecha negativo; setembro só tem planejado', async () => {
+  it('julho fecha negativo; setembro só tem pendentes', async () => {
     const julho = await pedir('/pages/visao-geral?month=2026-07')
     const setembro = await pedir('/pages/visao-geral?month=2026-09')
 
-    expect(julho.corpo.result).toMatchObject({ balance: '-9800.00', planned: '0.00' })
-    expect(setembro.corpo.result).toMatchObject({ income: '0.00', expenses: '0.00', planned: '15700.00' })
+    expect(julho.corpo.result).toMatchObject({ balance: '-9800.00', receivable: '0.00', payable: '0.00' })
+    expect(setembro.corpo.result).toMatchObject({ income: '0.00', expenses: '0.00', receivable: '8000.00', payable: '7700.00' })
     expect(setembro.corpo.expensesByCategory).toEqual([])
   })
 

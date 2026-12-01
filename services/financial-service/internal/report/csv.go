@@ -19,6 +19,8 @@ func writeCSV(w io.Writer, tables []Table) error {
 		return err
 	}
 	out := csv.NewWriter(w)
+	// Planilhas em pt-BR leem "," como decimal, então o separador de campo é ";".
+	out.Comma = ';'
 	for i, table := range tables {
 		if i > 0 {
 			if err := out.Write(nil); err != nil {
@@ -64,7 +66,7 @@ func csvCell(cell any) string {
 	case int:
 		return strconv.Itoa(value)
 	case Money:
-		return finance.FormatCents(int64(value))
+		return strings.Replace(finance.FormatCents(int64(value)), ".", ",", 1)
 	case Date:
 		return time.Time(value).Format("02/01/2006")
 	case nil:

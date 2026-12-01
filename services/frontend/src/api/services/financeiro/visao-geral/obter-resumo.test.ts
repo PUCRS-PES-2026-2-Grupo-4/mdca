@@ -11,7 +11,8 @@ describe('obterResumoFinanceiro', () => {
       entradas: 91200,
       saidas: 45890,
       saldo: 45310,
-      planejado: 50600,
+      aReceber: 8000,
+      aPagar: 42600,
       saldoProjetado30d: -19480,
     })
     expect(resumo.recorrentesAtivos).toBe(7)
@@ -25,9 +26,10 @@ describe('obterResumoFinanceiro', () => {
       receitas: 1200,
       despesas: 17390,
       saldo: -16190,
-      planejado: 32000,
+      aReceber: 0,
+      aPagar: 32000,
     })
-    expect(resumo.totalPorProjeto).toEqual({ receitas: 91200, despesas: 45890, saldo: 45310, planejado: 50600 })
+    expect(resumo.totalPorProjeto).toEqual({ receitas: 91200, despesas: 45890, saldo: 45310, aReceber: 8000, aPagar: 42600 })
   })
 
   it('propaga o erro do servidor como ApiError', async () => {

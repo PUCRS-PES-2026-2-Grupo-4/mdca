@@ -76,7 +76,8 @@ export const transacoes = [
         income: dinheiro(metricas.incomeCents),
         expenses: dinheiro(metricas.expensesCents),
         balance: dinheiro(metricas.balanceCents),
-        pending: dinheiro(metricas.pendingCents),
+        receivable: dinheiro(metricas.receivableCents),
+        payable: dinheiro(metricas.payableCents),
       },
     }
 
@@ -201,7 +202,7 @@ export const transacoes = [
     const corpo = (await request.json().catch(() => null)) as { date?: unknown } | null
     const data = corpo?.date ?? hoje()
     if (typeof data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data))) {
-      return erro(400, 'date inválida. Use yyyy-mm-dd.')
+      return erro(400, 'Data inválida. Use aaaa-mm-dd.')
     }
 
     registrarAuditoria(request, 'pago', pendente, {

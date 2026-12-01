@@ -309,7 +309,11 @@ func exportCell(row DetailRow, column string, projectNames map[int64]string, att
 	case ColumnType:
 		return label(typeLabels, row.Type)
 	case ColumnAmount:
-		return report.Money(amountCents(row))
+		// O sinal fica no valor: a coluna Tipo pode não ser exportada.
+		if row.Type == finance.TypeEntrada {
+			return report.Money(amountCents(row))
+		}
+		return report.Money(-amountCents(row))
 	case ColumnCategory:
 		return row.CategoryName
 	case ColumnProject:
@@ -335,17 +339,17 @@ func exportCell(row DetailRow, column string, projectNames map[int64]string, att
 	}
 }
 
-// totalsTable sums the exported rows by group (category or project id), one
-// column per type plus Saldo = Entradas − Saídas. Every listed status counts
-// (filter statuses to "pago" for realized totals) except cancelado, which
-// contributes nothing, as everywhere in the service. Groups are sorted by
-// label in Portuguese collation, then by id (distinct projects may share a
-// name); the last line is the overall total.
+// totalsTable sums the exported rows by group (category or project id):
+// Entradas and Saídas are paid rows, A receber and A pagar are pending ones
+// (planejado is always a payable), and Saldo = Entradas − Saídas (paid only).
+// Cancelado contributes nothing, as everywhere in the service. Groups are
+// sorted by label in Portuguese collation, then by id (distinct projects may
+// share a name); the last line is the overall total.
 func totalsTable(groupHeader string, rows []DetailRow, idOf func(DetailRow) int64, labelOf func(DetailRow) string) report.Table {
 	type totals struct {
-		id                        int64
-		label                     string
-		income, expenses, planned int64
+		id                                    int64
+		label                                 string
+		income, expenses, receivable, payable int64
 	}
 	byGroup := map[int64]*totals{}
 	overall := totals{label: "Total geral"}
@@ -360,14 +364,17 @@ func totalsTable(groupHeader string, rows []DetailRow, idOf func(DetailRow) int6
 			byGroup[id] = sums
 		}
 		cents := amountCents(row)
+		paid, inflow := row.Status == finance.StatusPago, row.Type == finance.TypeEntrada
 		for _, target := range []*totals{sums, &overall} {
-			switch row.Type {
-			case finance.TypeEntrada:
+			switch {
+			case paid && inflow:
 				target.income += cents
-			case finance.TypeSaida:
+			case paid:
 				target.expenses += cents
-			case finance.TypePlanejado:
-				target.planned += cents
+			case inflow:
+				target.receivable += cents
+			default:
+				target.payable += cents
 			}
 		}
 	}
@@ -389,10 +396,10 @@ func totalsTable(groupHeader string, rows []DetailRow, idOf func(DetailRow) int6
 
 	line := func(sums *totals) []any {
 		return []any{sums.label, report.Money(sums.income), report.Money(sums.expenses),
-			report.Money(sums.planned), report.Money(sums.income - sums.expenses)}
+			report.Money(sums.receivable), report.Money(sums.payable), report.Money(sums.income - sums.expenses)}
 	}
 	table := report.Table{
-		Headers: []string{groupHeader, "Entradas", "Saídas", "Planejado", "Saldo"},
+		Headers: []string{groupHeader, "Entradas", "Saídas", "A receber", "A pagar", "Saldo"},
 		Rows:    make([][]any, 0, len(groups)+1),
 	}
 	for _, sums := range groups {

@@ -368,15 +368,15 @@ func TestBudgetWriteValidationOrder(t *testing.T) {
 	}{
 		{"unknown budget beats a malformed body", http.MethodPut, "/api/v1/budgets/99", `{broken`, http.StatusNotFound, "Orçamento não encontrado."},
 		{"unknown budget with a valid body", http.MethodPut, "/api/v1/budgets/99", `{"projectId":1,"amount":"1.00","period":"Mensal"}`, http.StatusNotFound, "Orçamento não encontrado."},
-		{"missing projectId", http.MethodPost, "/api/v1/budgets", `{"amount":"10.00","period":"Mensal"}`, http.StatusBadRequest, "projectId é obrigatório."},
-		{"projectId zero", http.MethodPost, "/api/v1/budgets", `{"projectId":0,"amount":"10.00","period":"Mensal"}`, http.StatusBadRequest, "projectId é obrigatório."},
-		{"projectId as string", http.MethodPost, "/api/v1/budgets", `{"projectId":"1","amount":"10.00","period":"Mensal"}`, http.StatusBadRequest, "projectId é obrigatório."},
+		{"missing projectId", http.MethodPost, "/api/v1/budgets", `{"amount":"10.00","period":"Mensal"}`, http.StatusBadRequest, "O campo Projeto é obrigatório."},
+		{"projectId zero", http.MethodPost, "/api/v1/budgets", `{"projectId":0,"amount":"10.00","period":"Mensal"}`, http.StatusBadRequest, "O campo Projeto é obrigatório."},
+		{"projectId as string", http.MethodPost, "/api/v1/budgets", `{"projectId":"1","amount":"10.00","period":"Mensal"}`, http.StatusBadRequest, "O campo Projeto é obrigatório."},
 		{"unknown project", http.MethodPost, "/api/v1/budgets", `{"projectId":99,"amount":"10.00","period":"Mensal"}`, http.StatusUnprocessableEntity, "Projeto 99 não existe."},
 		{"project is checked before amount", http.MethodPost, "/api/v1/budgets", `{"projectId":99,"amount":"0.00","period":"Mensal"}`, http.StatusUnprocessableEntity, "Projeto 99 não existe."},
 		{"zero amount", http.MethodPost, "/api/v1/budgets", `{"projectId":1,"amount":"0.00","period":"Mensal"}`, http.StatusBadRequest, badAmountMessage},
 		{"garbage amount", http.MethodPost, "/api/v1/budgets", `{"projectId":1,"amount":"mil","period":"Mensal"}`, http.StatusBadRequest, badAmountMessage},
 		{"amount is checked before period", http.MethodPost, "/api/v1/budgets", `{"projectId":1,"amount":"0.00","period":"Diário"}`, http.StatusBadRequest, badAmountMessage},
-		{"invalid period", http.MethodPost, "/api/v1/budgets", `{"projectId":1,"amount":"10.00","period":"Diário"}`, http.StatusBadRequest, "period inválido. Use Mensal, Semestral, Anual."},
+		{"invalid period", http.MethodPost, "/api/v1/budgets", `{"projectId":1,"amount":"10.00","period":"Diário"}`, http.StatusBadRequest, "Período inválido. Use Mensal, Semestral, Anual."},
 		{"null body", http.MethodPost, "/api/v1/budgets", `null`, http.StatusBadRequest, "Corpo inválido."},
 	}
 	for _, tc := range cases {

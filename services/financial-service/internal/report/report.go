@@ -22,7 +22,7 @@ var Formats = []string{FormatCSV, FormatXLSX}
 // ErrUnsupportedFormat is returned for any format outside Formats.
 var ErrUnsupportedFormat = errors.New("formato de relatório não suportado")
 
-// Money is an amount in cents. CSV writes it as a decimal string ("1500.50");
+// Money is an amount in cents. CSV writes it with a decimal comma ("1500,50");
 // XLSX writes a number with two decimals.
 type Money int64
 

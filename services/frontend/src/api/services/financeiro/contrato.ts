@@ -108,7 +108,10 @@ export type TransactionSearchResponseDto = {
     income: string
     expenses: string
     balance: string
-    pending: string
+    /** Entradas pendentes. */
+    receivable: string
+    /** Saídas e planejados pendentes. */
+    payable: string
   }
 }
 
@@ -135,7 +138,8 @@ export type ProjectResultDto = {
   income: string
   expenses: string
   balance: string
-  planned: string
+  receivable: string
+  payable: string
 }
 
 /** Resposta de `GET /pages/visao-geral`: tudo o que a tela mostra, numa chamada. */
@@ -145,8 +149,10 @@ export type VisaoGeralResponseDto = {
     income: string
     expenses: string
     balance: string
-    /** Soma dos pendentes do mês, de qualquer tipo. */
-    planned: string
+    /** Entradas pendentes do mês. */
+    receivable: string
+    /** Saídas e planejados pendentes do mês. */
+    payable: string
     projectedBalance30d: string
   }
   latestTransactions: TransactionSummaryDto[]

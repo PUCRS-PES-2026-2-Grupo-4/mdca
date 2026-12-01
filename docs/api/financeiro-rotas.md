@@ -65,10 +65,11 @@ Page route, screen `visao-geral`. This stays a single page route. Replaces `obte
     "income": "90000.00",           // paid income in the month
     "expenses": "78690.00",         // paid expenses in the month
     "balance": "11310.00",
-    "planned": "17800.00",          // sum of the month's pending items (any type)
+    "receivable": "8000.00",        // pending entradas of the month → "a receber"
+    "payable": "9800.00",           // pending saídas + planejados of the month → "A pagar"
     "projectedBalance30d": "22820.00"
   },
-  "latestTransactions": [ /* TransactionSummary, up to 3 paid items, date <= today */ ],
+  "latestTransactions": [ /* TransactionSummary, up to 3 paid items of the month, date <= today */ ],
   "activeRecurringCount": 6,
   "upcomingDue": [ /* TransactionSummary, up to 3 nearest pending items */ ],
   "budgetUsage": [
@@ -77,9 +78,9 @@ Page route, screen `visao-geral`. This stays a single page route. Replaces `obte
   "expensesByCategory": [ { "categoryId": 3, "categoryName": "Pessoal", "amount": "60500.00", "pct": 76.9 } ],
   "incomeByCategory":   [ { "categoryId": 1, "categoryName": "Doações",  "amount": "23000.00", "pct": 25.5 } ],
   "byProject": [
-    { "projectId": 1, "projectName": "Reforço Escolar", "income": "…", "expenses": "…", "balance": "…", "planned": "…" }
+    { "projectId": 1, "projectName": "Reforço Escolar", "income": "…", "expenses": "…", "balance": "…", "receivable": "…", "payable": "…" }
   ],
-  "totalByProject": { "income": "…", "expenses": "…", "balance": "…", "planned": "…" }
+  "totalByProject": { "income": "…", "expenses": "…", "balance": "…", "receivable": "…", "payable": "…" }
 }
 ```
 
@@ -133,7 +134,8 @@ Reuse-oriented extras (not used by the screen today, cheap to support; they alre
     "income": "…",                  // paid income      → "Entradas pagas"
     "expenses": "…",                // paid expenses    → "Saídas pagas"
     "balance": "…",                 // income - expenses → "Saldo do mês" / "Saldo filtrado"
-    "pending": "…"                  // sum of pending items → "Pendentes"
+    "receivable": "…",              // pending entradas → "a receber" (sub line of "Pendentes")
+    "payable": "…"                  // pending saídas + planejados → "Pendentes" (a pagar)
   }
 }
 ```
@@ -462,7 +464,7 @@ The reads for the selects are the lookup routes in 1.5. Maintenance routes:
 `POST /partners` takes only `{ "name": "…" }` and answers `201` with the created lookup
 (`{ "id": 6, "name": "Novo Parceiro" }`). A blank name is `400`; a duplicate name is `409`. The name is
 stored trimmed and may have at most 120 characters (`partners.name` is `VARCHAR(120)`), counted in
-characters, not bytes; a longer one is `400` `name muito longo: máximo 120 caracteres.`
+characters, not bytes; a longer one is `400` `Nome muito longo: máximo 120 caracteres.`
 
 Account writes (`POST`/`PATCH /projects/{projectId}/accounts[/{id}]`) store every field trimmed and limit
 it the same way, in characters after trimming: `name` and `bank` up to 120, `number` and `agency` up to 40.
@@ -535,14 +537,16 @@ button sends the screen's choices; the response is the file itself.
   use the screen's labels (`Data`, `Descrição`, `Entrada`, `Saída`, `Pago`, …); `recurrence` is the
   frequency (`Mensal`, …) or `Não`; `attachments` is the file count; `project` falls back to
   `Projeto <id>` when the management service is down.
-- CSV: UTF-8 with BOM, comma-separated, amounts as decimal strings (`1500.50`), dates `dd/mm/yyyy`;
+- `Valor` carries the sign: `entrada` positive, `saida`/`planejado` negative (the `Tipo` column may be
+  left out).
+- CSV: UTF-8 with BOM, `;`-separated, amounts with a decimal comma (`-1300,00`), dates `dd/mm/yyyy`;
   text cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading `'` (formula injection).
   XLSX (`excelize`): one sheet `Relatório`, amounts as numbers (`#,##0.00`), dates as date cells.
 - With `includeTotals`, two tables follow the rows, each after a blank row: totals by category and by
-  project (grouped by id, sorted by name in pt-BR collation), with `Entradas`, `Saídas`, `Planejado`,
-  `Saldo` (= Entradas − Saídas) and a `Total geral` line. The totals sum every listed status except
-  `cancelado` (listed, but counts for nothing, as everywhere in the service); unlike the Lançamentos
-  cards, pending rows are included — send `statuses: ["pago"]` for realized totals.
+  project (grouped by id, sorted by name in pt-BR collation), with a `Total geral` line and positive
+  amounts: `Entradas` (paid `entrada`), `Saídas` (paid `saida`), `A receber` (pending `entrada`),
+  `A pagar` (pending `saida` + `planejado`) and `Saldo` (= Entradas − Saídas, paid only). `cancelado`
+  rows are listed but count for nothing, as everywhere in the service.
 - At most 50 000 transactions per file: a larger result answers `422` ("Refine os filtros").
 - Errors: `400 { "error": … }` for a malformed body (including trailing content) or any rule above;
   `422` over the row cap.
@@ -570,7 +574,7 @@ Fields/behaviors the UI uses that the `financial-service` (`migrations/…initia
    `202610010001`); the input has no `accountId`, so budgets are created with
    `NULL` and `PUT` preserves the existing value.
 2. **`DELETE` body vs. query** for the reason: **query** — `DELETE /transactions/{id}?reason=…`.
-   Missing/blank → 400 `Informe o motivo (reason).` The reason goes to the audit
+   Missing/blank → 400 `Informe o motivo.` The reason goes to the audit
    log (1.7); the cancellation reason also lives in `transactions.cancel_reason`.
 3. **Prefix:** keep `/pages/*`. Static segments (`/transactions/search`,
    `/transactions/pending/search`) sit next to `/transactions/{id}` — confirmed
@@ -640,10 +644,10 @@ extras); `GET /transactions` and `GET /transactions/{id}` return the enriched
 | `projection` (1.3) | `hoje` = paid balance; `+Nd` = paid balance + pending items due in `[today, today+N]` + projected recurrences in the same window (overdue items excluded, as the dashboard does today); `atrasadas` = paid balance + net overdue. |
 | `POST /transactions/{id}/payment` (2.1) | Response `{ "transaction": TransactionDetail, "pending": TransactionDetail \| null }`. The created transaction is `pago`, dated `date ?? today`, and a `planejado` becomes a `saida`. A non-recurring pending item is consumed (`pending: null`, its attachments move to the created transaction); a recurring one keeps its id and moves to its next occurrence (or is consumed if the recurrence ended). `404` unknown id, `409` not pending, `400` malformed `date`. |
 | Budgets (1.4, 2.2) | `overLimit` = `realized > amount`; `available` = `amount − realized`; `planned` = pending `saida` + `planejado`; for `Semestral`/`Anual` the window is the semester/calendar year that contains `month`. `BudgetInput` has no `accountId` (4.1). `income` = paid `entrada`, `expenses` = `realized`, `balance` = `income − expenses`, all in the same window; `available` goes negative when over the limit. `POST`/`PUT` answer with the card computed for the current month. `400` malformed amount/period, `422` unknown project, `404` unknown budget. |
-| `budgetUsage` (1.1) | `spent` = paid `saida` of the project inside the budget's window around `month` (same window as 1.4), so it is the same number as `realized` in `GET /budgets/search`; `pct` = `spent / total × 100`, one decimal, not capped at 100. `projectedBalance30d`, `latestTransactions`, `upcomingDue` and `activeRecurringCount` are relative to **today**, not to `month`. |
+| `budgetUsage` (1.1) | `spent` = paid `saida` of the project inside the budget's window around `month` (same window as 1.4), so it is the same number as `realized` in `GET /budgets/search`; `pct` = `spent / total × 100`, one decimal, not capped at 100. `projectedBalance30d`, `upcomingDue` and `activeRecurringCount` are relative to **today**, not to `month`; `latestTransactions` is the paid items of `month` dated up to today. Receivables and payables are never summed together. |
 | Export `.ics` (2.4) | One all-day `VEVENT` per pending item on its due date, `SUMMARY` = `A pagar`/`A receber` + description + amount. The file name comes from `Content-Disposition` (`<today>-<period>-<projects>.ics`); the frontend falls back to `pendencias.ics`. Same filters and same `400` as 1.3. |
 | Attachments (2.1) | `pdf`, `png`, `jpg` up to 5 MB; anything else is `400`. The type comes from the content (signature at byte 0), not from the part's `Content-Type`; the name's extension must match it (`.pdf`; `.png`; `.jpg`/`.jpeg`; case-insensitive), so a name without extension is `400` too. The name may have at most 255 characters, counted after cleanup (path removed, surrounding spaces trimmed, control characters dropped, invalid UTF-8 → U+FFFD); it is checked after the extension and before the size, and a longer name is `400`, not truncated. Messages: `O conteúdo do arquivo não é um PDF, PNG ou JPG válido.`, `A extensão do arquivo não corresponde ao conteúdo. Envie PDF, PNG ou JPG.`, `Nome do arquivo muito longo (máx. 255 caracteres).`, `Arquivo maior que 5 MB.` Creating a transaction with files is two steps (`POST /transactions`, then one upload per file), so partial success is possible. |
-| Text limits (2.1, 2.3) | Limits follow the `VARCHAR(n)` columns and count characters (Unicode code points, as Postgres does), not bytes, after trimming surrounding spaces; a longer value is `400`, never truncated. Transaction `description` ≤ 200 (`POST`/`PUT /transactions`, checked after "required" and before `type`): `description muito longa: máximo 200 caracteres.` Partner `name` ≤ 120 (`POST /partners`): `name muito longo: máximo 120 caracteres.` The mock counts the same way (`[...s].length`). The form fields use `maxLength` (200 for the description, 120 for the partner name), which counts UTF-16 units, so with characters outside the BMP (emoji) the form is stricter than the API, never looser. |
+| Text limits (2.1, 2.3) | Limits follow the `VARCHAR(n)` columns and count characters (Unicode code points, as Postgres does), not bytes, after trimming surrounding spaces; a longer value is `400`, never truncated. Transaction `description` ≤ 200 (`POST`/`PUT /transactions`, checked after "required" and before `type`): `Descrição muito longa: máximo 200 caracteres.` Partner `name` ≤ 120 (`POST /partners`): `Nome muito longo: máximo 120 caracteres.` The mock counts the same way (`[...s].length`). The form fields use `maxLength` (200 for the description, 120 for the partner name), which counts UTF-16 units, so with characters outside the BMP (emoji) the form is stricter than the API, never looser. |
 | Audit log (1.7) | Proposed by the frontend (#102), not in the `financial-service` yet (#26, #187). It replaces decision 4.2's "validated but not persisted": the delete reason is stored in the entry. Delete becomes soft so "Restaurar" can work. The mock records one entry per write, with the user read from the token (`sub`); with the real auth-service (`npm run dev:auth`) the mock only knows its own seed users, so an unknown `sub` shows as `usuário {sub}`. Paying a pending item records `pago` on the pending item. |
 | "Geral" | Treated as a regular project row (the UI uses it as one), since `projectId` is required. |
 | Left as proposed | `/pages/*` prefix (4.3), recurrences only projected (4.5), Portuguese enum values end to end (4.7). |
