@@ -8,6 +8,7 @@ import ConfirmDialog from '../../../components/modals/confirm-dialog/index.tsx'
 import { PageHeader } from '../../../components/layout/page-header/index.tsx'
 import { ActionBar } from '../../../components/layout/action-bar/index.tsx'
 import TextField from '../../../components/inputs/text-field/index.tsx'
+import DetailList from '../../../components/data-display/detail-list/index.tsx'
 import DataTable, { type DataTableColumn } from '../../../components/tables/data-table/index.tsx'
 import ErrorState from '../../../components/feedback/error-state/index.tsx'
 import { PencilIcon } from '../../../components/icons/pencil-icon/index.tsx'
@@ -22,6 +23,8 @@ import { projetosQueryOptions } from '../../../api/services/gestao/projetos/list
 import type { Financiador, NovoFinanciador } from '../../../api/services/gestao/projetos/types.ts'
 import { invalidarGestao } from '../../../api/services/gestao/invalidar.ts'
 import { formatarCnpj } from '../../../lib/format.ts'
+import { BotaoExpandir } from '../comum/botao-expandir.tsx'
+import { alternarNoConjunto } from '../comum/linhas-abertas.ts'
 
 type FinanciadorFormState = {
   cnpj: string
@@ -56,6 +59,7 @@ function GestaoFinanciadores() {
   const [form, setForm] = useState<FinanciadorFormState>(formVazio)
   const [erros, setErros] = useState<Partial<Record<keyof FinanciadorFormState, string>>>({})
   const [financiadorParaExcluir, setFinanciadorParaExcluir] = useState<Financiador | null>(null)
+  const [abertos, setAbertos] = useState<Set<string>>(() => new Set())
 
   const financiadoresQuery = useQuery(financiadoresQueryOptions())
   const financiadores = financiadoresQuery.data ?? []
@@ -172,7 +176,49 @@ function GestaoFinanciadores() {
     }
   }
 
+  const secoesFinanciador = (financiador: Financiador) => [
+    {
+      title: 'Contato',
+      items: [
+        { label: 'CNPJ', value: formatarCnpj(financiador.cnpj) },
+        { label: 'Representante', value: financiador.representante },
+        { label: 'Telefone', value: financiador.telefone },
+      ],
+    },
+    {
+      title: 'Endereço',
+      items: [
+        { label: 'CEP', value: financiador.enderecoCep },
+        { label: 'Bairro', value: financiador.enderecoBairro },
+        { label: 'Número', value: financiador.enderecoNumero },
+      ],
+    },
+    {
+      title: 'Projetos financiados',
+      items: [
+        {
+          label: 'Projetos',
+          value: projetosDoFinanciador(financiador.cnpj)
+            .map((projeto) => projeto.nome)
+            .join(', '),
+        },
+      ],
+    },
+  ]
+
   const columns: DataTableColumn<Financiador>[] = [
+    {
+      key: 'expandir',
+      header: '',
+      width: '48px',
+      render: (row) => (
+        <BotaoExpandir
+          aberto={abertos.has(row.cnpj)}
+          nome={row.nome}
+          onClick={() => setAbertos((atual) => alternarNoConjunto(atual, row.cnpj))}
+        />
+      ),
+    },
     { key: 'nome', header: 'Nome', render: (row) => <span className="font-semibold">{row.nome}</span> },
     { key: 'cnpj', header: 'CNPJ', render: (row) => formatarCnpj(row.cnpj) },
     { key: 'representante', header: 'Representante', render: (row) => celulaOuPlaceholder(row.representante) },
@@ -234,6 +280,9 @@ function GestaoFinanciadores() {
             columns={columns}
             rows={financiadores}
             getRowId={(row) => row.cnpj}
+            renderExpandedRow={(row) =>
+              abertos.has(row.cnpj) ? <DetailList className="p-4" sections={secoesFinanciador(row)} /> : null
+            }
             loading={financiadoresQuery.isPending}
             emptyMessage="Nenhum financiador cadastrado ainda."
             emptyAction={

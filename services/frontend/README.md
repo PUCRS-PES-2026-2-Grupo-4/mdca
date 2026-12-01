@@ -78,7 +78,9 @@ frontend/
     │       ├── projetos/
     │       ├── educandos/
     │       ├── equipe/
+    │       ├── financiadores/
     │       ├── atividades/
+    │       ├── comum/            # campos e detalhes de pessoa, linha expandida
     │       └── configuracoes-email/  # SMTP (só admin)
     │
     ├── lib/                  # funções puras compartilhadas (formatação, datas, regras)
@@ -103,8 +105,9 @@ frontend/
     │   ├── buttons/          # button, icon-button
     │   ├── cards/            # card, option-card, stat-card
     │   ├── charts/           # bar-list
-    │   ├── data-display/     # legend, progress-bar
+    │   ├── data-display/     # legend, progress-bar, detail-list
     │   ├── feedback/         # toast (provider + useToast), error-state
+    │   ├── forms/            # form-section
     │   ├── filters/          # filter-bar, filter-menu, filter-chip, chip-group,
     │   │                     # period-stepper
     │   ├── icons/            # grid, money, pencil, trash, switch, logout
@@ -438,6 +441,7 @@ itens por prop.
 | `cards/stat-card` | Indicador numérico (`label`, `value`, `sub`, `tone`) |
 | `charts/bar-list` | Ranking em barras horizontais (`items`, `color`, `onItemClick`, `footer`) |
 | `data-display/legend` | Item de legenda (bolinha + rótulo) |
+| `data-display/detail-list` | Pares rótulo/valor em seções, para mostrar todos os campos de um registro (`sections`); valor vazio vira `—` |
 | `data-display/file-gallery` | Galeria de arquivos: imagens com miniatura, os demais com link para abrir (`files`, `emptyMessage`) |
 | `data-display/progress-bar` | Barra de progresso com rótulo e valor (`value`, `max`, `color`, `size`) |
 | `feedback/toast` | `ToastProvider` + `useToast()`: fila de mensagens curtas |
@@ -448,7 +452,8 @@ itens por prop.
 | `filters/period-stepper` | Navegação entre períodos (anterior · rótulo · próximo) |
 | `filters/filter-bar` | Barra de filtros: controles numa linha e os ativos abaixo |
 | `icons/*` | Ícones SVG que usam `currentColor` |
-| `inputs/text-field` | Campo de texto com label, hint e erro |
+| `forms/form-section` | Grupo de campos com título; `collapsible` vira um bloco que abre e fecha, para campos opcionais |
+| `inputs/text-field` | Campo de texto com label, hint e erro; `suggestions` sugere valores sem prender o texto |
 | `inputs/search-field` | Busca com ícone e botão de limpar |
 | `inputs/date-field` | Campo de data; trafega ISO, exibe no formato do locale |
 | `inputs/currency-field` | Campo monetário; devolve número (`currency`, `locale`) |
@@ -462,7 +467,7 @@ itens por prop.
 | `layout/page-header` | Título e subtítulo da tela |
 | `layout/action-bar` | Linha de ação abaixo do cabeçalho |
 | `lists/list` · `lists/list-row` | Lista com ícone, título, metadados, valor e ações; `onClick` torna a linha clicável sem afetar as ações; `opensDialog` anuncia que ela abre um diálogo |
-| `modals/modal` | Modal sobre o `<dialog>` nativo |
+| `modals/modal` | Modal sobre o `<dialog>` nativo; `size="lg"` para formulários longos |
 | `modals/confirm-dialog` | Confirmação, com motivo opcional (`requireReason`) |
 | `tables/data-table` | Tabela com colunas configuráveis, ordenação, carregando e vazio |
 | `toggles/theme-toggle` | Alterna entre os temas `dark` e `light` (controlado) |

@@ -11,9 +11,18 @@ export interface ModalProps {
    * também desabilita os próprios botões de fechar.
    */
   travado?: boolean
+  /** `lg` para formulários longos, com campos lado a lado. */
+  size?: ModalSize
 }
 
-export function Modal({ isOpen, onClose, title, children, travado = false }: ModalProps) {
+export type ModalSize = 'md' | 'lg'
+
+const sizeClasses: Record<ModalSize, string> = {
+  md: '',
+  lg: 'w-11/12 max-w-3xl',
+}
+
+export function Modal({ isOpen, onClose, title, children, travado = false, size = 'md' }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
 
   // Outra aba entrou com outra sessão: fecha. É formulário se tem um <form> além do do fundo.
@@ -56,7 +65,7 @@ export function Modal({ isOpen, onClose, title, children, travado = false }: Mod
 
   return (
     <dialog ref={dialogRef} className="modal" onCancel={handleCancel} onClose={handleClose}>
-      <div className="modal-box bg-base-200 border border-base-300">
+      <div className={`modal-box bg-base-200 border border-base-300 ${sizeClasses[size]}`}>
         <button
           onClick={onClose}
           disabled={travado}

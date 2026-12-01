@@ -34,6 +34,8 @@ import Select from '../../components/inputs/select/index.tsx'
 import Switch from '../../components/inputs/switch/index.tsx'
 import TextField from '../../components/inputs/text-field/index.tsx'
 import Textarea from '../../components/inputs/textarea/index.tsx'
+import FormSection from '../../components/forms/form-section/index.tsx'
+import DetailList from '../../components/data-display/detail-list/index.tsx'
 import { ActionBar } from '../../components/layout/action-bar/index.tsx'
 import { PageHeader } from '../../components/layout/page-header/index.tsx'
 import List from '../../components/lists/list/index.tsx'
@@ -232,6 +234,20 @@ function Componentes() {
             </div>
             <div className="w-48">
               <TextField label="Pequeno" size="sm" placeholder="sm" />
+            </div>
+            <div className="w-64">
+              <TextField label="Com sugestões" placeholder="Digite ou escolha" suggestions={['Própria', 'Alugada', 'Cedida']} />
+            </div>
+          </Demo>
+
+          <Demo nome="FormSection" pasta="forms/form-section" classes="collapse · collapse-arrow">
+            <div className="w-full max-w-md space-y-4">
+              <FormSection title="Identificação">
+                <TextField label="Nome *" placeholder="Nome completo" />
+              </FormSection>
+              <FormSection title="Endereço" description="Opcional: começa fechada" collapsible>
+                <TextField label="CEP" placeholder="00000-000" />
+              </FormSection>
             </div>
           </Demo>
 
@@ -483,6 +499,29 @@ function Componentes() {
             <StatCard label="Entradas pagas" value="R$ 66.200,00" sub="12 lançamentos" tone="success" />
             <StatCard label="Saídas pagas" value="R$ 42.690,00" tone="error" />
             <StatCard label="Saldo" value="R$ 23.510,00" sub="+18% sobre julho" tone={modulo} />
+          </Demo>
+
+          <Demo nome="DetailList" pasta="data-display/detail-list" classes="grid · dl">
+            <div className="w-full">
+              <DetailList
+                sections={[
+                  {
+                    title: 'Contato',
+                    items: [
+                      { label: 'Telefone', value: '(51) 3333-1000' },
+                      { label: 'E-mail', value: null },
+                    ],
+                  },
+                  {
+                    title: 'Endereço',
+                    items: [
+                      { label: 'Bairro', value: 'Centro' },
+                      { label: 'Número', value: '500' },
+                    ],
+                  },
+                ]}
+              />
+            </div>
           </Demo>
 
           <Demo nome="FileGallery" pasta="data-display/file-gallery" classes="rounded-box · link">
